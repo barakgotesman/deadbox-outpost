@@ -53,6 +53,21 @@ export const PARTICLES = {
   life: 0.55,
 } as const;
 
+/** Colours of the four player slots: body, cap and the CSS colour used by the HUD and name tags. */
+export interface PlayerColors {
+  torso: number;
+  cap: number;
+  css: string;
+}
+
+/** Player colours by id. Slot 0 keeps the original orange, so single-player looks as it always did. */
+export const PLAYER_COLORS: readonly PlayerColors[] = [
+  { torso: 0xf08a24, cap: 0x7a1f1f, css: '#f08a24' },
+  { torso: 0x3b8fe0, cap: 0x14325c, css: '#3b8fe0' },
+  { torso: 0x46c46a, cap: 0x1b5a2e, css: '#46c46a' },
+  { torso: 0xb45be0, cap: 0x4a1d63, css: '#b45be0' },
+];
+
 /** Camera shake impulses (meters of camera offset) and decay rate. */
 export const SHAKE = {
   hurt: 0.3,

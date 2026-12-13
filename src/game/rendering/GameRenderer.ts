@@ -11,11 +11,12 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { WEAPONS } from '../../../shared/config/game';
-import { CROWD_CAPACITY, EXPLOSION, PARTICLES, SHADOW, SHAKE } from '../../../shared/config/render';
+import { PLAYER, WEAPONS } from '../../../shared/config/game';
+import { CROWD_CAPACITY, EXPLOSION, PARTICLES, PLAYER_COLORS, SHADOW, SHAKE } from '../../../shared/config/render';
 import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/types';
 import { CameraRig } from './cameras';
 import { PlayerRig } from './characters';
+import { NameTags, type TagTarget } from './nameTags';
 import { ZombieCrowd } from './enemyCrowd';
 import { BarrelView } from './barrelView';
 import { ExplosionFx } from './explosions';
@@ -68,7 +69,10 @@ export class GameRenderer {
   /** Latest player position, used to scale explosion shake by distance. */
   private lastPx = 0;
   private lastPz = 0;
-  private player: PlayerRig | null = null;
+  /** One character rig per player id, created when the player is first seen. */
+  private readonly rigs = new Map<number, PlayerRig>();
+  private nameTags: NameTags | null = null;
+  private names: ReadonlyMap<number, string> = new Map();
   private time = 0;
   private aimX = 0;
   private aimZ = -1;
@@ -123,13 +127,13 @@ export class GameRenderer {
     if (this.fxLayer) {
       this.floats = new FloatingTexts(this.fxLayer);
       this.hurt = new HurtFlash(this.fxLayer);
+      this.nameTags = new NameTags(this.fxLayer);
     }
     this.crowd = new ZombieCrowd(this.scene, this.disposables, this.shadows);
     this.projectiles = new ProjectileView(this.scene, this.disposables);
     this.pickups = new PickupView(this.scene, this.disposables);
     this.barrelView = new BarrelView(this.scene, this.disposables);
     this.explosions = new ExplosionFx(this.scene, this.disposables);
-    this.player = new PlayerRig(this.scene, this.disposables);
 
     this.input = new InputController(renderer.domElement);
     this.input.onAction = (a) => this.handleAction(a);
@@ -147,6 +151,36 @@ export class GameRenderer {
    */
   private handleAction(a: InputAction): void {
     if (import.meta.env.DEV && a === 'stress') this.stressRequested = true;
+  }
+
+  /**
+   * Tells the renderer which player this client controls: their rig gets the ring, and their hurt
+   * flash, shake and score popups are the ones shown.
+   * @param id Player id.
+   */
+  setLocalPlayer(id: number): void {
+    this.localId = id;
+  }
+
+  /**
+   * Sets the display names shown above other players.
+   * @param names Name per player id.
+   */
+  setPlayerNames(names: ReadonlyMap<number, string>): void {
+    this.names = names;
+  }
+
+  /**
+   * The character rig of a player, created the first time it is needed.
+   * @param id Player id.
+   */
+  private rigFor(id: number): PlayerRig {
+    let rig = this.rigs.get(id);
+    if (!rig) {
+      rig = new PlayerRig(this.scene, this.disposables, PLAYER_COLORS[id % PLAYER_COLORS.length], id === this.localId);
+      this.rigs.set(id, rig);
+    }
+    return rig;
   }
 
   /**
@@ -215,11 +249,13 @@ export class GameRenderer {
    * @param paused True while the game is paused: effects still settle with `dt`, but the animation clock does not advance.
    */
   draw(state: GameState, alpha: number, events: readonly GameEvent[], dt: number, paused = false): void {
-    const { renderer, crowd, player, shadows, decals, tracers, sun } = this;
-    if (!renderer || !crowd || !player || !shadows || !decals || !tracers || !sun) return;
+    const { renderer, crowd, shadows, decals, tracers, sun } = this;
+    if (!renderer || !crowd || !shadows || !decals || !tracers || !sun) return;
     if (!paused) this.time += dt;
 
-    const p = state.players.find((pl) => pl.id === this.localId) ?? state.players[0];
+    // The camera follows the local player; once they are down it follows the first player still up.
+    const local = state.players.find((pl) => pl.id === this.localId) ?? state.players[0];
+    const p = local.hp > 0 ? local : (state.players.find((pl) => pl.hp > 0) ?? local);
     const px = p.prevX + (p.x - p.prevX) * alpha;
     const pz = p.prevZ + (p.z - p.prevZ) * alpha;
 
@@ -233,10 +269,25 @@ export class GameRenderer {
     sun.target.position.set(f.x, 0, f.z);
 
     shadows.begin();
-    shadows.add(px, pz, 1.0);
-    const speed = Math.hypot(p.x - p.prevX, p.z - p.prevZ) / (1 / 60);
-    player.setWeapon(p.weapon);
-    player.update(px, pz, p.dirX, p.dirZ, speed, this.time, dt);
+    const tags: TagTarget[] = [];
+    for (const pl of state.players) {
+      const rig = this.rigFor(pl.id);
+      const alive = pl.hp > 0;
+      rig.setVisible(alive);
+      if (!alive) {
+        if (pl.id !== this.localId) tags.push({ id: pl.id, sx: 0, sy: 0, hp: 0, alive: false });
+        continue;
+      }
+      const x = pl.prevX + (pl.x - pl.prevX) * alpha;
+      const z = pl.prevZ + (pl.z - pl.prevZ) * alpha;
+      shadows.add(x, z, 1.0);
+      // Speed only swings the legs; remote players interpolate over a snapshot (50 ms), not a tick.
+      const speed = Math.hypot(pl.x - pl.prevX, pl.z - pl.prevZ) / (1 / 60);
+      rig.setWeapon(pl.weapon);
+      rig.update(x, z, pl.dirX, pl.dirZ, speed, this.time, dt);
+      if (pl.id !== this.localId) tags.push({ id: pl.id, ...this.toScreen(x, 2.3, z), hp: pl.hp / PLAYER.maxHp, alive: true });
+    }
+    this.nameTags?.update(tags, this.names);
     crowd.update(state.zombies, alpha, this.time, px, pz);
     this.barrelView?.update(state.barrels, shadows, this.time);
     this.projectiles?.update(state.projectiles, alpha, this.time);
@@ -257,16 +308,16 @@ export class GameRenderer {
    * @param e Event.
    */
   private applyEvent(e: GameEvent): void {
-    const { decals, tracers, player } = this;
-    if (!decals || !tracers || !player) return;
+    const { decals, tracers } = this;
+    if (!decals || !tracers) return;
     switch (e.type) {
       case 'shot': {
         // Tracers start at the muzzle (the simulation spawns the shot there) at the barrel height.
         tracers.spawn(e.fromX, e.fromZ, e.toX, e.toZ, WEAPONS[e.weapon].muzzle.height);
         // Per-shot effects fire once per trigger pull, not once per shotgun pellet.
-        if (e.first && e.player === this.localId) {
-          player.kick(e.weapon);
-          this.rig.kick(WEAPONS[e.weapon].shake);
+        if (e.first) {
+          this.rigs.get(e.player)?.kick(e.weapon);
+          if (e.player === this.localId) this.rig.kick(WEAPONS[e.weapon].shake);
         }
         break;
       }
@@ -333,6 +384,19 @@ export class GameRenderer {
   }
 
   /**
+   * Projects a world point to CSS pixels inside the canvas.
+   * @param x World x.
+   * @param y World height.
+   * @param z World z.
+   */
+  private toScreen(x: number, y: number, z: number): { sx: number; sy: number } {
+    const el = this.renderer?.domElement;
+    if (!el) return { sx: 0, sy: 0 };
+    this.hit.set(x, y, z).project(this.rig.camera);
+    return { sx: (this.hit.x * 0.5 + 0.5) * el.clientWidth, sy: (-this.hit.y * 0.5 + 0.5) * el.clientHeight };
+  }
+
+  /**
    * Moves the DOM weapon label above the player's head.
    * @param px Player world x.
    * @param pz Player world z.
@@ -366,6 +430,9 @@ export class GameRenderer {
     this.input = null;
     this.floats?.dispose();
     this.hurt?.dispose();
+    this.nameTags?.dispose();
+    this.nameTags = null;
+    this.rigs.clear();
     this.floats = null;
     this.hurt = null;
     this.particles = null;

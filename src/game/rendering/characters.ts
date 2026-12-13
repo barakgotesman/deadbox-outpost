@@ -8,6 +8,7 @@ import {
   type Scene,
 } from 'three';
 import { WEAPONS, type WeaponId } from '../../../shared/config/game';
+import type { PlayerColors } from '../../../shared/config/render';
 import type { Disposables } from './disposables';
 import { createWeaponModels, type WeaponModel } from './weaponModels';
 
@@ -26,8 +27,15 @@ export class PlayerRig {
   /**
    * @param scene Scene to add the rig to.
    * @param d Disposal registry.
+   * @param colors Body and cap colours of this player's slot.
+   * @param withRing True for the local player: a bright ring under them keeps them findable in a crowd.
    */
-  constructor(scene: Scene, d: Disposables) {
+  constructor(
+    scene: Scene,
+    d: Disposables,
+    colors: PlayerColors,
+    private readonly withRing: boolean,
+  ) {
     /**
      * Creates a coloured box mesh.
      * @param w Width.
@@ -41,11 +49,11 @@ export class PlayerRig {
       if (hang) geo.translate(0, -h / 2, 0);
       return new Mesh(d.track(geo), d.track(new MeshLambertMaterial({ color })));
     };
-    const torso = box(0.56, 0.64, 0.32, 0xf08a24);
+    const torso = box(0.56, 0.64, 0.32, colors.torso);
     torso.position.y = 0.92;
     const head = box(0.44, 0.44, 0.44, 0xf2c48d);
     head.position.y = 1.46;
-    const cap = box(0.48, 0.16, 0.48, 0x7a1f1f);
+    const cap = box(0.48, 0.16, 0.48, colors.cap);
     cap.position.y = 1.72;
     this.legL = box(0.2, 0.6, 0.22, 0x23324a, true);
     this.legL.position.set(-0.14, 0.6, 0);
@@ -75,6 +83,7 @@ export class PlayerRig {
       d.track(new MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.85, depthWrite: false })),
     );
     ring.position.y = 0.06;
+    ring.visible = withRing;
 
     this.group.add(torso, head, cap, this.legL, this.legR, armL, armR);
     for (const m of Object.values(this.models)) this.group.add(m.root);
@@ -86,6 +95,15 @@ export class PlayerRig {
   }
 
   private readonly ring: Mesh;
+
+  /**
+   * Shows or hides the whole character (a downed player disappears from the field).
+   * @param visible True to show.
+   */
+  setVisible(visible: boolean): void {
+    this.group.visible = visible;
+    this.ring.visible = visible && this.withRing;
+  }
 
   /**
    * Shows the model of the equipped weapon and hides the others.

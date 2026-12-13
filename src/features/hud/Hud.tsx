@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import type { HudSnapshot } from '../../game/session/LocalSession';
+import type { HudSnapshot } from '../../game/session/types';
 
 /**
  * Top-right score and combo multiplier.
@@ -29,7 +29,12 @@ export const PlayerLabel = forwardRef<HTMLDivElement, { snap: HudSnapshot | null
 ) {
   const pct = snap ? Math.max(0, Math.round((snap.hp / snap.maxHp) * 100)) : 100;
   return (
-    <div ref={ref} className="pointer-events-none absolute left-0 top-0 text-center font-mono text-xs font-bold text-white [text-shadow:0_1px_0_#000]">
+    <div
+      ref={ref}
+      // The renderer positions this every frame; hide it while the player is down.
+      style={{ visibility: snap && !snap.localAlive ? 'hidden' : 'visible' }}
+      className="pointer-events-none absolute left-0 top-0 text-center font-mono text-xs font-bold text-white [text-shadow:0_1px_0_#000]"
+    >
       <div>
         {snap?.weapon ?? 'PISTOL'}:{snap?.ammo ?? 'INF'}
       </div>

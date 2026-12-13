@@ -16,9 +16,14 @@ Original browser top-down zombie-survival shooter. Read `CLAUDE.md` for the full
 | `npm run host` | Builds, then runs the LAN host (room, lobby, authoritative match) on this computer only |
 | `npm run host:lan` | Same, but reachable from other devices on your network (see below) |
 
-### LAN host (work in progress)
+### LAN co-op (up to 4 players)
 
-The host server and protocol are built and tested (`server/`, `shared/protocol/`, [docs/protocol.md](docs/protocol.md)); the in-game "Open room" / "Join room" screens and the browser connection are **not built yet**, so for now the host can only be exercised by the automated tests or a raw WebSocket client. `npm run host:lan` binds every network interface, which exposes the port to your local network and may trigger a firewall prompt; only use it on a network you trust. Rules for co-op are in [docs/gameplay.md](docs/gameplay.md).
+1. **One player is the host.** On that computer run `npm run host:lan` (or `npm run host` to keep it on this computer only). It builds the game, then prints the address and a room code, for example `http://192.168.1.20:3000`.
+2. **Everyone opens that address** in a browser (phones too). The first player presses **OPEN ROOM** and becomes the host; the others press **JOIN ROOM**. Names are remembered per browser.
+3. **The lobby** shows the room code, the players and the address. Only the host sees **START GAME**. Nobody can join once the match has started.
+4. **In the match** every player has their own score, kills, combo and weapon unlocks (shown on the scoreboard). Friendly fire is off. A downed player spectates a teammate until everyone is down, then the host can **Play again**. Enemy numbers grow with the party size. The Esc menu does not pause a LAN match.
+
+`npm run host:lan` binds every network interface, which exposes the port to your local network and may trigger a firewall prompt: allow Node.js on private networks, and only use it on a network you trust. The protocol is documented in [docs/protocol.md](docs/protocol.md) and the rules in [docs/gameplay.md](docs/gameplay.md). If you run the plain dev server (`npm run dev`) there is no host, so OPEN ROOM and JOIN ROOM will say so.
 
 ## Controls
 

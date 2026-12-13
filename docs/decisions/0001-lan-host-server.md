@@ -17,10 +17,10 @@ A small Node process (`npm run host`) serves the built client and a WebSocket en
 ## Plan
 
 1. Multi-player simulation in `shared/` (done: `players[]`, per-player input, scoring, scaling).
-2. Protocol schemas and versioning.
-3. Server: lobby, rooms, authoritative loop (60 Hz sim, about 20 Hz snapshots), input validation and rate limits.
-4. Browser client (`src/net`) and a `RemoteSession` with snapshot interpolation.
-5. UI: host and join screens, lobby with host-only Start, scoreboard, spectator view, per-player results.
-6. Tests: schemas, rate limits, fake-client integration, then two real devices over Wi-Fi.
+2. Protocol schemas and versioning. Done.
+3. Server: lobby, rooms, authoritative loop (60 Hz sim, about 20 Hz snapshots), input validation and rate limits. Done.
+4. Browser client (`src/net`) and a `RemoteSession` with snapshot interpolation. Done.
+5. UI: host and join screens, lobby with host-only Start, scoreboard, spectator view, per-player results. Done.
+6. Tests: schemas, rate limits, fake-client integration (done), then two real devices over Wi-Fi (still to do).
 
 Rules for scoring, friendly fire, spectating, disconnects and difficulty are in `docs/gameplay.md`.

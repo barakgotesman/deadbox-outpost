@@ -5,6 +5,7 @@ import {
   type ClientMessage,
   type ErrorCode,
   type LobbyMessage,
+  type RoomInfo,
   type ServerMessage,
 } from '../shared/protocol/messages';
 import { encodeSnapshot } from '../shared/protocol/snapshot';
@@ -387,6 +388,18 @@ export class Room {
    */
   private send(conn: Connection, msg: ServerMessage): void {
     conn.send(JSON.stringify(msg));
+  }
+
+  /** Summary of the room for the pre-join status endpoint. */
+  info(): RoomInfo {
+    return {
+      hasHost: this.members.length > 0,
+      phase: this.phase,
+      players: this.members.length,
+      maxPlayers: NET.maxPlayers,
+      roomCode: this.code,
+      joinUrls: [...this.joinUrls],
+    };
   }
 
   /**

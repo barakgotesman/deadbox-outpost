@@ -1,7 +1,7 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { WEAPON_ORDER, type WeaponId } from '../../../shared/config/game';
 import { cycleWeapon } from '../../../shared/engine/weaponCycle';
-import type { HudSnapshot, WeaponSlot } from '../../game/session/LocalSession';
+import type { HudSnapshot, WeaponSlot } from '../../game/session/types';
 import { GunIcon } from './GunIcon';
 
 /** Horizontal drag (px) that counts as a swipe. */

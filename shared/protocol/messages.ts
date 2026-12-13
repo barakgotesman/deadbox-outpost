@@ -160,6 +160,21 @@ export type ServerMessage = z.infer<typeof serverMessageSchema>;
 export type LobbyMessage = z.infer<typeof lobbySchema>;
 
 /**
+ * What the browser can learn about the host's room before joining (`GET /api/room`), so the menu can
+ * say "no room is open yet" or "the match already started" instead of failing silently.
+ */
+export const roomInfoSchema = z.object({
+  /** True once somebody (the host player) is in the room. */
+  hasHost: z.boolean(),
+  phase: z.enum(['lobby', 'playing', 'over']),
+  players: z.number().int().min(0).max(NET.maxPlayers),
+  maxPlayers: z.number().int(),
+  roomCode: z.string(),
+  joinUrls: z.array(z.string().max(200)).max(8),
+});
+export type RoomInfo = z.infer<typeof roomInfoSchema>;
+
+/**
  * Parses an untrusted client message from raw socket text.
  * @param raw Text received from the socket.
  * @returns The validated message, or null if it is not valid JSON or does not match any schema.

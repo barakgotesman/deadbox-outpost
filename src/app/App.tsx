@@ -2,15 +2,17 @@ import { useState } from 'react';
 import { clearRun, loadRun, type SavedRun } from '../storage/runSave';
 import { GameScreen } from '../features/game/GameScreen';
 import { StartScreen } from '../features/menu/StartScreen';
+import { OnlineFlow } from '../features/online/OnlineFlow';
 import { RotatePrompt } from '../features/touch/RotatePrompt';
+import { LocalSession } from '../game/session/LocalSession';
 import { useDeviceMode } from '../hooks/useDeviceMode';
 
-/** Top-level screens of the POC. */
-type Screen = 'menu' | 'playing';
+/** Top-level screens. */
+type Screen = 'menu' | 'playing' | 'online-host' | 'online-join';
 
 /**
- * Composition root: routes between the start screen and the game, and forces landscape on touch
- * devices by covering everything (and pausing the game) while the screen is in portrait.
+ * Composition root: routes between the start screen, a local game and the LAN flow, and forces
+ * landscape on touch devices by covering everything (and pausing the game) while the screen is in portrait.
  */
 export function App() {
   const [screen, setScreen] = useState<Screen>('menu');
@@ -19,9 +21,15 @@ export function App() {
   const { isTouch, isPortrait } = useDeviceMode();
   const blocked = isTouch && isPortrait;
 
+  /** Back to the menu, re-reading the save (a quit saves first, so Continue shows up). */
+  const toMenu = (): void => {
+    setSave(loadRun());
+    setScreen('menu');
+  };
+
   return (
     <>
-      {screen === 'menu' ? (
+      {screen === 'menu' && (
         <StartScreen
           save={save}
           onPlay={() => {
@@ -35,17 +43,20 @@ export function App() {
             setResume(true);
             setScreen('playing');
           }}
+          onOpenRoom={() => setScreen('online-host')}
+          onJoinRoom={() => setScreen('online-join')}
         />
-      ) : (
+      )}
+      {screen === 'playing' && (
         <GameScreen
-          resume={resume}
-          onExit={() => {
-            // GameScreen saves before exiting, so re-read to show Continue on the menu.
-            setSave(loadRun());
-            setScreen('menu');
-          }}
+          // Saved data is validated by loadRun; null (none or invalid) falls back to a fresh run.
+          createSession={(renderer) => new LocalSession(renderer, undefined, resume ? (loadRun()?.state ?? null) : null)}
+          onExit={toMenu}
           paused={blocked}
         />
+      )}
+      {(screen === 'online-host' || screen === 'online-join') && (
+        <OnlineFlow mode={screen === 'online-host' ? 'host' : 'join'} onExit={toMenu} paused={blocked} />
       )}
       {blocked && <RotatePrompt />}
     </>

@@ -1,93 +1,32 @@
 import {
-  AUTO_AIM,
-  COMBO,
   DEFAULT_SEED,
   MAX_CATCHUP_STEPS,
   MAX_FRAME_DELTA,
-  PLAYER,
   TICK_DT,
   WEAPONS,
   WEAPON_ORDER,
   type WeaponId,
 } from '../../../shared/config/game';
-import { CROWD_CAPACITY, DEBUG_STRESS_COUNT, HUD_SNAPSHOT_INTERVAL, TOUCH_UI } from '../../../shared/config/render';
-import { nearestTarget } from '../../../shared/engine/targeting';
-import type { TouchReading } from '../touch/TouchInput';
+import { CROWD_CAPACITY, DEBUG_STRESS_COUNT, HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
+import { buildHudSnapshot } from './hudSnapshot';
+import { applyTouchInput } from './touchInput';
+import type { GameSession, GameView, HudSnapshot, SessionDebug, TouchSource } from './types';
 import { debugSpawn, debugUnlockAll } from '../../../shared/state/debug';
 import { createState } from '../../../shared/state/createState';
 import { step } from '../../../shared/state/step';
 import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/types';
 
-/** What the session needs from a renderer; keeps the session free of Three.js types. */
-export interface GameView {
-  /** Reads current device input mapped into world space. */
-  readInput(): InputSnapshot;
-  /**
-   * Draws the current state interpolated by `alpha`. While `paused`, transient effects (shake, muzzle
-   * flash, recoil, particles) still settle with `dt`, but the animation clock stays frozen.
-   */
-  draw(state: GameState, alpha: number, events: readonly GameEvent[], dt: number, paused?: boolean): void;
-  /** Clears persistent visual effects for a new run. */
-  reset(): void;
-  /** True once per dev stress-key press. */
-  consumeStressRequest(): boolean;
-}
-
-/** One weapon slot as shown in the HUD bar. */
-export interface WeaponSlot {
-  id: WeaponId;
-  key: number;
-  label: string;
-  unlocked: boolean;
-  active: boolean;
-  ammo: string;
-  /** Ammo left as a fraction of the cap (0..1), or null for infinite ammo. */
-  ammoFraction: number | null;
-}
+// Types used to live here; re-exported so existing imports keep working.
+export type { GameView, HudSnapshot, SessionDebug, TouchSource, WeaponSlot } from './types';
 
 /** Seconds an unlock banner stays up. */
 const NOTICE_SECONDS = 3;
-
-/** Source of touch input (the on-screen sticks). */
-export interface TouchSource {
-  /** Current stick state. */
-  read(): TouchReading;
-  /** Releases held sticks (used when pausing). */
-  releaseAll(): void;
-}
-
-/** Small, throttled snapshot of state for the React HUD (never per-entity data). */
-export interface HudSnapshot {
-  score: number;
-  kills: number;
-  multiplier: number;
-  streak: number;
-  /** Remaining combo window, 0..1. */
-  comboFraction: number;
-  hp: number;
-  maxHp: number;
-  weapon: string;
-  ammo: string;
-  /** One entry per weapon slot for the weapon bar. */
-  slots: WeaponSlot[];
-  /** Transient banner text (e.g. an unlock), or null. */
-  notice: string | null;
-  gameOver: boolean;
-  seconds: number;
-}
-
-/** Live loop diagnostics for the dev overlay. */
-export interface SessionDebug {
-  fps: number;
-  zombies: number;
-  tick: number;
-}
 
 /**
  * Runs the shared simulation in the browser with a fixed timestep and renders with interpolation.
  * The loop lives outside React; the HUD gets a throttled snapshot via `onState`.
  */
-export class LocalSession {
+export class LocalSession implements GameSession {
   private state: GameState;
   private rafId = 0;
   private running = false;
@@ -273,78 +212,18 @@ export class LocalSession {
   };
 
   /**
-   * Overlays touch input on the device input: sticks move the player; the aim point follows the
-   * manual stick when dragged, otherwise the nearest enemy in range (auto-aim and auto-fire).
+   * Overlays touch input on the device input (sticks move; auto-aim and auto-fire at the nearest enemy).
    * @param base Input read from the renderer (mouse/keyboard).
    */
   private applyTouch(base: InputSnapshot): InputSnapshot {
     if (!this.touch) return base;
-    const t = this.touch.read();
-    const p = this.state.players[0];
-    let aimX = p.x + p.dirX * TOUCH_UI.manualAimDistance;
-    let aimZ = p.z + p.dirZ * TOUCH_UI.manualAimDistance;
-    let fire = false;
-    if (t.aiming) {
-      aimX = p.x + t.aimDirX * TOUCH_UI.manualAimDistance;
-      aimZ = p.z + t.aimDirZ * TOUCH_UI.manualAimDistance;
-      fire = true;
-    } else {
-      const target = nearestTarget(this.state.zombies, p.x, p.z, AUTO_AIM.range);
-      if (target) {
-        aimX = target.x;
-        aimZ = target.z;
-        fire = true;
-      }
-    }
-    return { moveX: t.moveX, moveZ: t.moveZ, aimX, aimZ, fire, selectWeapon: base.selectWeapon };
-  }
-
-  /**
-   * Ammo label for a weapon.
-   * @param id Weapon.
-   */
-  private ammoText(id: WeaponId): string {
-    return WEAPONS[id].startAmmo === null ? 'INF' : String(this.state.players[0].ammo[id]);
-  }
-
-  /**
-   * Ammo as a fraction of the weapon cap.
-   * @param id Weapon.
-   * @returns 0..1, or null when the weapon has infinite ammo.
-   */
-  private ammoFraction(id: WeaponId): number | null {
-    const max = WEAPONS[id].maxAmmo;
-    return max === null ? null : Math.min(1, this.state.players[0].ammo[id] / max);
+    return applyTouchInput(this.touch.read(), base, this.state.players[0], this.state.zombies);
   }
 
   /** Pushes a HUD snapshot to subscribers. */
   private emit(): void {
-    const s = this.state;
     // The local player is always player 0 in a local session.
-    const me = s.players[0];
-    const snap: HudSnapshot = {
-      score: me.score,
-      kills: me.kills,
-      multiplier: me.combo.multiplier,
-      streak: me.combo.streak,
-      comboFraction: Math.min(1, me.combo.timer / COMBO.window),
-      hp: me.hp,
-      maxHp: PLAYER.maxHp,
-      weapon: WEAPONS[me.weapon].label,
-      ammo: this.ammoText(me.weapon),
-      slots: WEAPON_ORDER.map((id, i) => ({
-        id,
-        key: i + 1,
-        label: WEAPONS[id].label,
-        unlocked: me.unlocked.includes(id),
-        active: me.weapon === id,
-        ammo: this.ammoText(id),
-        ammoFraction: this.ammoFraction(id),
-      })),
-      notice: this.notice,
-      gameOver: s.gameOver,
-      seconds: s.time,
-    };
+    const snap = buildHudSnapshot(this.state, 0, () => 'You', this.notice);
     for (const cb of this.listeners) cb(snap);
   }
 }

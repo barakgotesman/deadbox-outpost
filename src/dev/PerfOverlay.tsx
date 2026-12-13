@@ -1,10 +1,10 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { GameRenderer, RenderStats } from '../game/rendering/GameRenderer';
-import type { LocalSession, SessionDebug } from '../game/session/LocalSession';
+import type { GameSession, SessionDebug } from '../game/session/types';
 
 /** Props for {@link PerfOverlay}. */
 interface PerfOverlayProps {
-  sessionRef: RefObject<LocalSession | null>;
+  sessionRef: RefObject<GameSession | null>;
   rendererRef: RefObject<GameRenderer | null>;
 }
 

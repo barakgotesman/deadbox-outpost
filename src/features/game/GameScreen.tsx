@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { clearRun, loadRun, saveRun } from '../../storage/runSave';
+import { clearRun, saveRun } from '../../storage/runSave';
 import { PauseMenu } from '../pause/PauseMenu';
 import { canFullscreen, toggleFullscreen } from '../../utils/fullscreen';
 import { GameRenderer } from '../../game/rendering/GameRenderer';
-import { LocalSession, type HudSnapshot } from '../../game/session/LocalSession';
+import { LocalSession } from '../../game/session/LocalSession';
+import type { GameSession, HudSnapshot } from '../../game/session/types';
 import { GameOver } from '../game-over/GameOver';
 import { Hud, PlayerLabel, UnlockNotice } from '../hud/Hud';
+import { Scoreboard, SpectatorBanner } from '../hud/Scoreboard';
 import { WeaponBar } from '../hud/WeaponBar';
 import { PerfOverlay } from '../../dev/PerfOverlay';
 import { TouchInput } from '../../game/touch/TouchInput';
@@ -13,43 +15,50 @@ import { useDeviceMode } from '../../hooks/useDeviceMode';
 import { TouchControls } from '../touch/TouchControls';
 import { TOUCH_UI } from '../../../shared/config/render';
 
-/** How often the run is autosaved while playing (ms). */
+/** How often a local run is autosaved while playing (ms). */
 const AUTOSAVE_MS = 5000;
 
 /** Props for {@link GameScreen}. */
 interface GameScreenProps {
+  /** Builds the session once the renderer is ready: a local game, or a match on a LAN host. */
+  createSession: (renderer: GameRenderer) => GameSession;
   onExit: () => void;
-  /** Continue the saved run instead of starting a new one. */
-  resume: boolean;
   /** True while the game must be frozen (e.g. a phone held in portrait). */
   paused: boolean;
+  /** True in a LAN match: the host keeps running while menus are open, and nothing is saved locally. */
+  online?: boolean;
+  /** In a LAN match: whether this player is the host (only the host can start a new match). */
+  isHost?: boolean;
 }
 
 /**
  * Mounts the renderer and session, and overlays the HUD.
  * The loop runs outside React; this component only receives throttled snapshots.
  * On touch devices it adds the on-screen sticks, auto-aim and a closer camera.
- * @param props Exit handler, resume flag and pause flag.
+ * @param props Session factory, exit handler, pause flag and online info.
  */
-export function GameScreen({ onExit, resume, paused }: GameScreenProps) {
+export function GameScreen({ createSession, onExit, paused, online = false, isHost = false }: GameScreenProps) {
   const { isTouch } = useDeviceMode();
   const [touch] = useState(() => new TouchInput());
   const containerRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
   const fxRef = useRef<HTMLDivElement>(null);
-  const sessionRef = useRef<LocalSession | null>(null);
+  const sessionRef = useRef<GameSession | null>(null);
   const rendererRef = useRef<GameRenderer | null>(null);
+  const snapRef = useRef<HudSnapshot | null>(null);
+  // The factory is only read when the session is built, so a new function identity must not rebuild it.
+  const createRef = useRef(createSession);
   const [snap, setSnap] = useState<HudSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [userPaused, setUserPaused] = useState(false);
 
-  /** Writes the current run to browser storage (no-op once the run is over). */
+  /** Writes the current local run to browser storage (does nothing online or once the run is over). */
   const saveNow = useCallback((): void => {
     const session = sessionRef.current;
-    if (session) saveRun(session.exportState());
+    if (session instanceof LocalSession) saveRun(session.exportState());
   }, []);
 
-  /** Pauses and saves; the pause menu then offers Resume or Quit. */
+  /** Opens the pause menu; a local run is saved first. Online the match keeps running behind it. */
   const pauseNow = useCallback((): void => {
     setUserPaused(true);
     saveNow();
@@ -71,10 +80,11 @@ export function GameScreen({ onExit, resume, paused }: GameScreenProps) {
       return;
     }
     renderer.playerLabel = labelRef.current;
-    // Saved data is validated by loadRun; null (none or invalid) falls back to a fresh run.
-    const saved = resume ? loadRun() : null;
-    const session = new LocalSession(renderer, undefined, saved?.state ?? null);
-    const off = session.onState(setSnap);
+    const session = createRef.current(renderer);
+    const off = session.onState((s) => {
+      snapRef.current = s;
+      setSnap(s);
+    });
     sessionRef.current = session;
     rendererRef.current = renderer;
     session.start();
@@ -86,15 +96,15 @@ export function GameScreen({ onExit, resume, paused }: GameScreenProps) {
       sessionRef.current = null;
       rendererRef.current = null;
     };
-    // The run is intentionally not saved here: StrictMode's mount/unmount/mount would overwrite the save.
-  }, [resume]);
+    // A local run is intentionally not saved here: StrictMode's mount/unmount/mount would overwrite the save.
+  }, []);
 
-  // Autosave every few seconds, when the tab is hidden and when the page is closed; Esc pauses.
+  // Local runs autosave every few seconds, when the tab is hidden and when the page closes. Esc pauses.
   useEffect(() => {
-    const id = window.setInterval(saveNow, AUTOSAVE_MS);
-    /** Pauses and saves when the tab is hidden. */
+    const id = online ? 0 : window.setInterval(saveNow, AUTOSAVE_MS);
+    /** Pauses and saves when the tab is hidden (a LAN match cannot pause, so it is left alone). */
     const onVisibility = (): void => {
-      if (document.hidden) pauseNow();
+      if (document.hidden && !online) pauseNow();
     };
     /** Saves when the page is being closed or reloaded. */
     const onPageHide = (): void => saveNow();
@@ -104,7 +114,7 @@ export function GameScreen({ onExit, resume, paused }: GameScreenProps) {
      */
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return;
-      if (sessionRef.current?.exportState().gameOver) return;
+      if (snapRef.current?.gameOver) return;
       setUserPaused((p) => {
         if (!p) saveNow();
         return !p;
@@ -114,18 +124,18 @@ export function GameScreen({ onExit, resume, paused }: GameScreenProps) {
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('keydown', onKey);
     return () => {
-      window.clearInterval(id);
+      if (id) window.clearInterval(id);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('keydown', onKey);
     };
-  }, [saveNow, pauseNow]);
+  }, [saveNow, pauseNow, online]);
 
-  // A finished run is not resumable.
+  // A finished local run is not resumable.
   const gameOver = snap?.gameOver ?? false;
   useEffect(() => {
-    if (gameOver) clearRun();
-  }, [gameOver]);
+    if (gameOver && !online) clearRun();
+  }, [gameOver, online]);
 
   // Switch between mouse/keyboard and touch control without rebuilding the renderer.
   useEffect(() => {
@@ -133,9 +143,10 @@ export function GameScreen({ onExit, resume, paused }: GameScreenProps) {
     rendererRef.current?.setZoomScale(isTouch ? TOUCH_UI.zoomScale : 1);
   }, [isTouch, touch]);
 
+  // Open menus freeze a local game, but never a LAN match: the host keeps simulating regardless.
   useEffect(() => {
-    sessionRef.current?.setPaused(paused || userPaused);
-  }, [paused, userPaused]);
+    sessionRef.current?.setPaused(paused || (userPaused && !online));
+  }, [paused, userPaused, online]);
 
   if (error) {
     return (
@@ -154,13 +165,15 @@ export function GameScreen({ onExit, resume, paused }: GameScreenProps) {
       <div ref={fxRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
       <PlayerLabel ref={labelRef} snap={snap} />
       {snap && <Hud snap={snap} />}
+      {snap && <Scoreboard snap={snap} />}
       {snap && <WeaponBar snap={snap} onSelect={isTouch ? (id) => sessionRef.current?.selectWeapon(id) : undefined} />}
       {isTouch && <TouchControls input={touch} />}
       {snap?.notice && <UnlockNotice text={snap.notice} />}
+      {snap && !snap.localAlive && !snap.gameOver && snap.spectating && <SpectatorBanner name={snap.spectating} />}
       {!snap?.gameOver && !userPaused && (
         <div className="absolute left-3 top-3 z-20 flex gap-2">
           <button
-            aria-label="Pause"
+            aria-label="Menu"
             onClick={pauseNow}
             className="rounded bg-black/40 px-3 py-1 text-sm font-bold text-white/80 hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-white"
           >
@@ -179,6 +192,7 @@ export function GameScreen({ onExit, resume, paused }: GameScreenProps) {
       )}
       {userPaused && !snap?.gameOver && (
         <PauseMenu
+          online={online}
           onResume={() => setUserPaused(false)}
           onQuit={() => {
             saveNow();
@@ -188,7 +202,12 @@ export function GameScreen({ onExit, resume, paused }: GameScreenProps) {
       )}
       {import.meta.env.DEV && <PerfOverlay sessionRef={sessionRef} rendererRef={rendererRef} />}
       {snap?.gameOver && (
-        <GameOver snap={snap} onRestart={() => sessionRef.current?.restart()} onExit={onExit} />
+        <GameOver
+          snap={snap}
+          online={online}
+          onRestart={!online || isHost ? () => sessionRef.current?.restart() : undefined}
+          onExit={onExit}
+        />
       )}
     </div>
   );

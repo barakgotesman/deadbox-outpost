@@ -102,6 +102,12 @@ export async function startHost(options: HostOptions): Promise<HostHandle> {
   const root = options.staticDir ? resolve(options.staticDir) : null;
 
   const http: Server = createServer((req, res) => {
+    // Room status for the menu (no secrets: just who is in and what phase it is).
+    if (req.method === 'GET' && (req.url ?? '').split('?')[0] === '/api/room') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify(room.info()));
+      return;
+    }
     if (root) serveStatic(root, req, res);
     else res.writeHead(404).end('Not found');
   });

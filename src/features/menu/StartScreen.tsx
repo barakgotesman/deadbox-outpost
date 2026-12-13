@@ -8,13 +8,17 @@ interface StartScreenProps {
   save: SavedRun | null;
   onPlay: () => void;
   onContinue: () => void;
+  /** Open a LAN room and become its host. */
+  onOpenRoom: () => void;
+  /** Join a LAN room somebody else opened. */
+  onJoinRoom: () => void;
 }
 
 /**
  * Title screen with the controls list.
  * @param props Saved run and start handlers.
  */
-export function StartScreen({ save, onPlay, onContinue }: StartScreenProps) {
+export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom }: StartScreenProps) {
   const { isTouch } = useDeviceMode();
   return (
     <main className="flex h-full flex-col items-center justify-center gap-6 bg-gradient-to-b from-emerald-950 to-black text-white">
@@ -41,6 +45,21 @@ export function StartScreen({ save, onPlay, onContinue }: StartScreenProps) {
       >
         {save ? 'NEW GAME' : 'PLAY'}
       </button>
+      <div className="flex gap-3">
+        <button
+          onClick={onOpenRoom}
+          className="rounded bg-white/15 px-6 py-2 font-bold outline-offset-4 hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white"
+        >
+          OPEN ROOM
+        </button>
+        <button
+          onClick={onJoinRoom}
+          className="rounded bg-white/15 px-6 py-2 font-bold outline-offset-4 hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white"
+        >
+          JOIN ROOM
+        </button>
+      </div>
+      <p className="max-w-sm text-center text-xs text-emerald-200/70">Co-op for up to 4 players on the same network (one player runs the host).</p>
       {needsHomeScreenInstall() && (
         <p className="max-w-xs rounded bg-white/10 px-4 py-2 text-center text-sm text-amber-200">
           Fullscreen on iPhone: tap Share, then &quot;Add to Home Screen&quot;, and open the game from the new icon.
