@@ -7,6 +7,7 @@ import {
   UNLOCKS,
   WEAPONS,
   type EnemyKind,
+  type WeaponDef,
 } from '../config/game';
 import { OBSTACLES } from '../engine/arena';
 import { rayCircle, resolveStatic } from '../engine/collision';
@@ -84,7 +85,7 @@ function movePlayer(state: GameState, input: InputSnapshot, dt: number): void {
 }
 
 /**
- * Updates aim direction and fires the pistol (hitscan) when ready.
+ * Updates aim direction and fires the current weapon (hitscan) when ready.
  * @param state Game state.
  * @param input Player input.
  * @param dt Tick length.
@@ -114,11 +115,31 @@ function aimAndFire(state: GameState, input: InputSnapshot, dt: number): void {
   p.fireCooldown = def.fireInterval;
   if (def.startAmmo !== null) p.ammo[p.weapon]--;
 
-  const baseAngle = Math.atan2(p.dirX, p.dirZ);
+  // Shots leave the barrel, not the player's centre: the gun is held to the right and sticks out forward.
+  // `right` is the character-local +X axis for a character facing (dirX, dirZ).
+  const rightX = p.dirZ;
+  const rightZ = -p.dirX;
+  const ox = p.x + p.dirX * def.muzzle.forward + rightX * def.muzzle.side;
+  const oz = p.z + p.dirZ * def.muzzle.forward + rightZ * def.muzzle.side;
+
+  // Aim from the muzzle at the target point so the bullet converges on the cursor instead of running
+  // parallel to the facing direction (which would miss by the gun's side offset at close range).
+  let fx = input.aimX - ox;
+  let fz = input.aimZ - oz;
+  const flen = Math.hypot(fx, fz);
+  // Too close to the barrel (or invalid) to aim from the muzzle: fall back to the facing direction.
+  if (!Number.isFinite(flen) || flen < def.muzzle.forward * 0.5) {
+    fx = p.dirX;
+    fz = p.dirZ;
+  } else {
+    fx /= flen;
+    fz /= flen;
+  }
+  const baseAngle = Math.atan2(fx, fz);
   for (let n = 0; n < def.pellets; n++) {
-    // Pellet angle is drawn from the seeded RNG so shotgun spread stays deterministic.
-    const angle = def.pellets > 1 ? baseAngle + nextRange(state.rng, -def.spread / 2, def.spread / 2) : baseAngle;
-    fireRay(state, def, angle, n === 0);
+    // Spread comes from the seeded RNG so every weapon stays deterministic.
+    const angle = def.spread > 0 ? baseAngle + nextRange(state.rng, -def.spread / 2, def.spread / 2) : baseAngle;
+    fireRay(state, def, ox, oz, angle, n === 0);
   }
 }
 
@@ -126,30 +147,32 @@ function aimAndFire(state: GameState, input: InputSnapshot, dt: number): void {
  * Casts one hitscan ray: it ends at the nearest of an obstacle, a zombie or max range.
  * @param state Game state.
  * @param def Weapon stats.
+ * @param ox Ray origin x (the muzzle).
+ * @param oz Ray origin z (the muzzle).
  * @param angle Ray angle (0 = +Z, matching the character yaw convention).
  * @param first True for the first ray of a trigger pull (drives one-per-shot effects like recoil).
  */
-function fireRay(state: GameState, def: (typeof WEAPONS)[keyof typeof WEAPONS], angle: number, first: boolean): void {
+function fireRay(state: GameState, def: WeaponDef, ox: number, oz: number, angle: number, first: boolean): void {
   const p = state.player;
   const dx = Math.sin(angle);
   const dz = Math.cos(angle);
   let best: number = def.range;
   for (const o of OBSTACLES) {
-    const d = rayCircle(p.x, p.z, dx, dz, o.x, o.z, o.radius);
+    const d = rayCircle(ox, oz, dx, dz, o.x, o.z, o.radius);
     if (d >= 0 && d < best) best = d;
   }
   let target: Zombie | null = null;
   for (const z of state.zombies) {
     if (z.hp <= 0) continue;
-    const d = rayCircle(p.x, p.z, dx, dz, z.x, z.z, ENEMIES[z.kind].radius);
+    const d = rayCircle(ox, oz, dx, dz, z.x, z.z, ENEMIES[z.kind].radius);
     if (d >= 0 && d < best) {
       best = d;
       target = z;
     }
   }
-  const toX = p.x + dx * best;
-  const toZ = p.z + dz * best;
-  state.events.push({ type: 'shot', weapon: p.weapon, fromX: p.x, fromZ: p.z, toX, toZ, first });
+  const toX = ox + dx * best;
+  const toZ = oz + dz * best;
+  state.events.push({ type: 'shot', weapon: p.weapon, fromX: ox, fromZ: oz, toX, toZ, first });
   if (target) {
     target.hp -= def.damage;
     // Shove the zombie along the shot; the movement pass resolves any collision this causes.

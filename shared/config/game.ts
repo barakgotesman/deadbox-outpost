@@ -52,9 +52,25 @@ export const PLAYER = {
 } as const;
 
 /** Identifier of a player weapon. */
-export type WeaponId = 'pistol' | 'shotgun';
+export type WeaponId = 'pistol' | 'shotgun' | 'smg' | 'minigun';
 
-/** Stats of one hitscan weapon. `pellets > 1` fires a spread; `ammo` is null for infinite. */
+/**
+ * Where shots leave the gun, in character-local space (+Z forward, +X to the character's right).
+ * The simulation spawns every shot here and the renderer builds each gun model to end at the same
+ * point, so tracers visibly come out of the barrel.
+ */
+export interface MuzzleDef {
+  /** Distance of the barrel tip in front of the player centre (m). */
+  readonly forward: number;
+  /** Sideways offset of the gun from the centre line (m); positive = right hand. */
+  readonly side: number;
+  /** Height of the barrel above the ground (m). */
+  readonly height: number;
+  /** Muzzle-flash size multiplier (visual). */
+  readonly flash: number;
+}
+
+/** Stats of one hitscan weapon. `pellets > 1` fires a spread; `startAmmo` is null for infinite. */
 export interface WeaponDef {
   readonly label: string;
   readonly fireInterval: number;
@@ -62,10 +78,13 @@ export interface WeaponDef {
   readonly damage: number;
   readonly range: number;
   readonly pellets: number;
-  /** Total spread cone in radians (pellet angles are uniform inside it). */
+  /** Total spread cone in radians (each pellet/bullet angle is uniform inside it). */
   readonly spread: number;
   /** Distance a zombie is shoved back by one hit. */
   readonly knockback: number;
+  /** Camera shake impulse per trigger pull (m, visual feedback). */
+  readonly shake: number;
+  readonly muzzle: MuzzleDef;
   /** Ammo granted when the weapon is unlocked; null = infinite. */
   readonly startAmmo: number | null;
   /** Ammo refunded per kill (keeps a good streak supplied). */
@@ -83,6 +102,8 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     pellets: 1,
     spread: 0,
     knockback: 0.12,
+    shake: 0.05,
+    muzzle: { forward: 0.66, side: 0.3, height: 1.12, flash: 1 },
     startAmmo: null,
     ammoPerKill: 0,
     maxAmmo: null,
@@ -95,18 +116,50 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     pellets: 8,
     spread: 0.38,
     knockback: 0.45,
+    shake: 0.22,
+    muzzle: { forward: 1.08, side: 0.3, height: 1.12, flash: 2 },
     startAmmo: 24,
     ammoPerKill: 1,
     maxAmmo: 60,
   },
+  smg: {
+    label: 'SMG',
+    fireInterval: 0.1,
+    damage: 1,
+    range: 22,
+    pellets: 1,
+    spread: 0.07,
+    knockback: 0.1,
+    shake: 0.04,
+    muzzle: { forward: 0.86, side: 0.3, height: 1.12, flash: 1.3 },
+    startAmmo: 90,
+    ammoPerKill: 3,
+    maxAmmo: 240,
+  },
+  minigun: {
+    label: 'MINIGUN',
+    fireInterval: 0.055,
+    damage: 1,
+    range: 24,
+    pellets: 1,
+    spread: 0.12,
+    knockback: 0.1,
+    shake: 0.06,
+    muzzle: { forward: 1.22, side: 0.3, height: 1.1, flash: 1.6 },
+    startAmmo: 200,
+    ammoPerKill: 6,
+    maxAmmo: 500,
+  },
 };
 
 /** Weapon slot order (matches number keys 1..n). */
-export const WEAPON_ORDER: readonly WeaponId[] = ['pistol', 'shotgun'];
+export const WEAPON_ORDER: readonly WeaponId[] = ['pistol', 'shotgun', 'smg', 'minigun'];
 
 /** Combo milestones that unlock weapons. Unlocks last for the run; points are never spent. */
 export const UNLOCKS: readonly { readonly weapon: WeaponId; readonly multiplier: number }[] = [
   { weapon: 'shotgun', multiplier: 2 },
+  { weapon: 'smg', multiplier: 3 },
+  { weapon: 'minigun', multiplier: 4 },
 ];
 
 /** Enemy archetypes. Names and looks are original; behaviour differs only through these stats. */

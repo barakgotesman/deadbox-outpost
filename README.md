@@ -16,7 +16,7 @@ Original browser top-down zombie-survival shooter. Read `CLAUDE.md` for the full
 
 ## Controls
 
-WASD / arrows move, mouse aims, hold left button to fire, `1` / `2` switch weapons, `T` (dev only) adds 50 enemies.
+WASD / arrows move, mouse aims, hold left button to fire, `1`-`4` switch weapons, `T` (dev only) adds 50 enemies.
 
 ### Phones and tablets
 
@@ -34,3 +34,14 @@ All art is procedural (primitives and canvas textures), so no third-party assets
 
 - **Shambler** (walker): slow baseline horde, 3 HP, 100 points.
 - **Sprinter** (runner): fast, 2 HP, 200 points. Phases in 15 s into a run and ramps up to 40% of spawns over the next 2 minutes. Red head and torso so it reads apart from walkers. Stats in `ENEMIES` in `shared/config/game.ts`.
+
+## Weapons
+
+| Slot | Weapon | Unlock | Notes |
+|---|---|---|---|
+| 1 | Pistol | start | infinite ammo |
+| 2 | Shotgun | combo x2 | 8 pellets, strong knockback |
+| 3 | SMG | combo x3 | fast, slight spread (not in the original arsenal list; added at Barak's request) |
+| 4 | Minigun | combo x4 | very fast, spinning barrels |
+
+Each weapon has its own held model. Bullets leave the barrel: the simulation spawns every shot at the weapon's muzzle (`WEAPONS[id].muzzle` in `shared/config/game.ts`) and aims from there at the target, and the renderer builds each gun model so its tip sits on that point.

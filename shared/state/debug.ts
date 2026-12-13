@@ -1,4 +1,4 @@
-import { ARENA_HALF_SIZE, ENEMIES } from '../config/game';
+import { ARENA_HALF_SIZE, ENEMIES, WEAPONS, WEAPON_ORDER } from '../config/game';
 import { nextFloat, nextRange } from '../engine/rng';
 import type { GameState } from './types';
 
@@ -30,5 +30,16 @@ export function debugSpawn(state: GameState, count: number, capacity: number): v
       speed: def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance),
       attackCooldown: 0,
     });
+  }
+}
+
+/**
+ * Dev helper: unlocks every weapon with full ammo so the whole arsenal can be tried immediately.
+ * @param state Game state (mutated).
+ */
+export function debugUnlockAll(state: GameState): void {
+  for (const id of WEAPON_ORDER) {
+    if (!state.unlocked.includes(id)) state.unlocked.push(id);
+    state.player.ammo[id] = WEAPONS[id].maxAmmo ?? 0;
   }
 }

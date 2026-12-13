@@ -29,13 +29,13 @@ export function StartScreen({ onPlay }: StartScreenProps) {
           <li>Left thumb: move</li>
           <li>Auto-aim and auto-fire at the nearest enemy</li>
           <li>Right thumb: drag to aim yourself</li>
-          <li>Tap the weapon buttons to switch (shotgun unlocks at combo x2)</li>
+          <li>Tap the weapon buttons to switch (new guns unlock as your combo grows)</li>
         </ul>
       ) : (
         <ul className="text-sm text-emerald-100/80">
           <li>WASD / arrows: move</li>
           <li>Mouse: aim, hold left button: shoot</li>
-          <li>1 / 2: switch weapon (shotgun unlocks at combo x2)</li>
+          <li>1-4: switch weapon (new guns unlock as your combo grows)</li>
           {import.meta.env.DEV && <li>T: spawn +50 zombies (dev)</li>}
         </ul>
       )}

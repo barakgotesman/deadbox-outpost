@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMBO, TICK_DT, UNLOCKS, WEAPONS, ZOMBIE } from '../../shared/config/game';
+import { COMBO, TICK_DT, UNLOCKS, WEAPONS, WEAPON_ORDER, ZOMBIE } from '../../shared/config/game';
 import { createState } from '../../shared/state/createState';
 import { step } from '../../shared/state/step';
 import { EMPTY_INPUT, type GameState, type InputSnapshot } from '../../shared/state/types';
@@ -98,5 +98,76 @@ describe('weapons', () => {
     addZombie(s, 5, 6, 0, 50);
     step(s, fireX(), TICK_DT);
     expect(s.zombies.find((z) => z.id === 5)?.x).toBeGreaterThan(6);
+  });
+});
+
+describe('muzzle and new guns', () => {
+  it('shots start at the barrel tip, offset to the gun side', () => {
+    const s = createState(1);
+    s.player.dirX = 1;
+    s.player.dirZ = 0;
+    step(s, fireX(), TICK_DT);
+    const shot = s.events.find((e) => e.type === 'shot');
+    expect(shot?.type === 'shot' ? shot.fromX : NaN).toBeCloseTo(WEAPONS.pistol.muzzle.forward);
+    // Facing +X, the character's right hand is toward -Z.
+    expect(shot?.type === 'shot' ? shot.fromZ : NaN).toBeCloseTo(-WEAPONS.pistol.muzzle.side);
+  });
+
+  it('bullets converge on the aim point from the muzzle, so a point-blank target is hit', () => {
+    const s = createState(2);
+    s.player.dirX = 1;
+    s.player.dirZ = 0;
+    addZombie(s, 3, 1.6, 0, 50);
+    step(s, { ...EMPTY_INPUT, aimX: 1.6, aimZ: 0, fire: true }, TICK_DT);
+    expect(s.zombies.find((z) => z.id === 3)?.hp).toBeLessThan(50);
+  });
+
+  it('single-bullet guns apply spread deterministically', () => {
+    /** Creates a state with the SMG equipped and plenty of ammo. */
+    const make = (): GameState => {
+      const s = createState(11);
+      s.unlocked.push('smg');
+      s.player.weapon = 'smg';
+      s.player.ammo.smg = 50;
+      return s;
+    };
+    const a = make();
+    const b = make();
+    const angles: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      for (const s of [a, b]) {
+        s.player.fireCooldown = 0;
+        step(s, fireX(), TICK_DT);
+      }
+      const ev = a.events.filter((e) => e.type === 'shot').pop();
+      if (ev?.type === 'shot') angles.push(Math.atan2(ev.toZ - ev.fromZ, ev.toX - ev.fromX));
+    }
+    expect(JSON.stringify(a.events)).toBe(JSON.stringify(b.events));
+    expect(new Set(angles.map((v) => v.toFixed(4))).size).toBeGreaterThan(5);
+  });
+
+  it('fires faster with the smg and minigun than the pistol, and uses ammo', () => {
+    expect(WEAPONS.smg.fireInterval).toBeLessThan(WEAPONS.pistol.fireInterval);
+    expect(WEAPONS.minigun.fireInterval).toBeLessThan(WEAPONS.smg.fireInterval);
+    const s = createState(5);
+    s.unlocked.push('minigun');
+    s.player.weapon = 'minigun';
+    s.player.ammo.minigun = 10;
+    step(s, fireX(), TICK_DT);
+    expect(s.player.ammo.minigun).toBe(9);
+  });
+
+  it('unlock milestones rise with weapon power', () => {
+    const order = UNLOCKS.map((u) => u.weapon);
+    expect(order).toEqual(['shotgun', 'smg', 'minigun']);
+    const mult = UNLOCKS.map((u) => u.multiplier);
+    expect([...mult].sort((x, y) => x - y)).toEqual(mult);
+  });
+
+  it('every weapon has a muzzle in front of the player and a slot', () => {
+    for (const id of WEAPON_ORDER) {
+      expect(WEAPONS[id].muzzle.forward).toBeGreaterThan(0.4);
+      expect(WEAPONS[id].muzzle.height).toBeGreaterThan(0.5);
+    }
   });
 });

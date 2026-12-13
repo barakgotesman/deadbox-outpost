@@ -161,15 +161,16 @@ export class Tracers {
    * @param fromZ Start z.
    * @param toX End x.
    * @param toZ End z.
+   * @param height Height of the shot above the ground (the barrel).
    */
-  spawn(fromX: number, fromZ: number, toX: number, toZ: number): void {
+  spawn(fromX: number, fromZ: number, toX: number, toZ: number, height: number): void {
     const i = this.next;
     this.next = (this.next + 1) % this.meshes.length;
     const m = this.meshes[i];
     const dx = toX - fromX;
     const dz = toZ - fromZ;
     const len = Math.hypot(dx, dz);
-    m.position.set(fromX + dx / 2, 1.0, fromZ + dz / 2);
+    m.position.set(fromX + dx / 2, height, fromZ + dz / 2);
     m.rotation.set(0, Math.atan2(dx, dz), 0);
     m.scale.set(1, 1, Math.max(0.01, len));
     m.visible = true;

@@ -11,10 +11,12 @@ import {
   MeshBasicMaterial,
   type Scene,
 } from 'three';
+import { WEAPONS, type WeaponId } from '../../../shared/config/game';
 import { CROWD_CAPACITY } from '../../../shared/config/render';
 import type { Zombie } from '../../../shared/state/types';
 import type { Disposables } from './disposables';
 import type { BlobShadows } from './effects';
+import { createWeaponModels, type WeaponModel } from './weaponModels';
 
 const dummy = new Object3D();
 
@@ -160,12 +162,14 @@ export class ZombieCrowd {
   }
 }
 
-/** The player's blocky rig: warm orange torso, skin-tone head with a dark cap, and a pistol. */
+/** The player's blocky rig: warm orange torso, skin-tone head with a dark cap, and the held gun (one model per weapon). */
 export class PlayerRig {
   readonly group = new Group();
   private readonly legL: Mesh;
   private readonly legR: Mesh;
-  private readonly gun: Mesh;
+  private readonly models: Record<WeaponId, WeaponModel>;
+  private weapon: WeaponId = 'pistol';
+  private spin = 0;
   private recoil = 0;
   private readonly flash: Mesh;
   private flashTime = 0;
@@ -204,15 +208,15 @@ export class PlayerRig {
     const armR = box(0.16, 0.5, 0.16, 0xf2c48d, true);
     armR.position.set(0.34, 1.16, 0);
     armR.rotation.x = -Math.PI / 2.2;
-    this.gun = box(0.12, 0.14, 0.5, 0x1b1b1f);
-    this.gun.position.set(0.3, 1.12, 0.42);
+    this.models = createWeaponModels(d);
+    this.models.pistol.root.visible = true;
 
     // Muzzle flash: a bright box at the gun tip, shown for a few frames after each shot.
     this.flash = new Mesh(
       d.track(new BoxGeometry(0.3, 0.3, 0.3)),
       d.track(new MeshBasicMaterial({ color: 0xffe9a0 })),
     );
-    this.flash.position.set(0.3, 1.12, 0.85);
+    this.flash.position.set(0.3, 1.12, 0.7);
     this.flash.visible = false;
     this.group.add(this.flash);
 
@@ -223,7 +227,8 @@ export class PlayerRig {
     );
     ring.position.y = 0.06;
 
-    this.group.add(torso, head, cap, this.legL, this.legR, armL, armR, this.gun);
+    this.group.add(torso, head, cap, this.legL, this.legR, armL, armR);
+    for (const m of Object.values(this.models)) this.group.add(m.root);
     this.group.traverse((o) => {
       o.castShadow = true;
     });
@@ -234,13 +239,28 @@ export class PlayerRig {
   private readonly ring: Mesh;
 
   /**
-   * Kicks the gun backward and shows the muzzle flash; both decay in `update`.
-   * @param big True for a heavier weapon (larger flash).
+   * Shows the model of the equipped weapon and hides the others.
+   * @param id Weapon to hold.
    */
-  kick(big: boolean): void {
+  setWeapon(id: WeaponId): void {
+    if (id === this.weapon) return;
+    this.models[this.weapon].root.visible = false;
+    this.models[id].root.visible = true;
+    this.weapon = id;
+  }
+
+  /**
+   * Kicks the gun backward and shows the muzzle flash at the barrel tip; both decay in `update`.
+   * @param id Weapon that fired (sets flash position and size).
+   */
+  kick(id: WeaponId): void {
+    const m = WEAPONS[id].muzzle;
     this.recoil = 1;
-    this.flashTime = 0.06;
-    this.flash.scale.setScalar(big ? 2 : 1);
+    this.flashTime = 0.05;
+    this.spin = 1;
+    // The flash sits just past the barrel tip, the same point the bullets spawn from.
+    this.flash.position.set(m.side, m.height, m.forward + 0.08 * m.flash);
+    this.flash.scale.setScalar(m.flash);
   }
 
   /**
@@ -261,7 +281,11 @@ export class PlayerRig {
     this.legL.rotation.x = swing;
     this.legR.rotation.x = -swing;
     this.recoil = Math.max(0, this.recoil - dt * 9);
-    this.gun.position.z = 0.42 - this.recoil * 0.12;
+    this.models[this.weapon].root.position.z = -this.recoil * 0.1;
+    // Minigun barrels spin up on firing and wind down afterwards.
+    this.spin = Math.max(0, this.spin - dt * 2.5);
+    const spinner = this.models[this.weapon].spinner;
+    if (spinner) spinner.rotation.z += this.spin * 40 * dt;
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.flash.visible = this.flashTime > 0;
     this.ring.position.x = x;

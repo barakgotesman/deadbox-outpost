@@ -13,7 +13,7 @@ import {
 import { CROWD_CAPACITY, DEBUG_STRESS_COUNT, HUD_SNAPSHOT_INTERVAL, TOUCH_UI } from '../../../shared/config/render';
 import { nearestTarget } from '../../../shared/engine/targeting';
 import type { TouchReading } from '../touch/TouchInput';
-import { debugSpawn } from '../../../shared/state/debug';
+import { debugSpawn, debugUnlockAll } from '../../../shared/state/debug';
 import { createState } from '../../../shared/state/createState';
 import { step } from '../../../shared/state/step';
 import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/types';
@@ -107,7 +107,17 @@ export class LocalSession {
     private readonly view: GameView,
     private readonly seed: number = DEFAULT_SEED,
   ) {
-    this.state = createState(seed);
+    this.state = this.newState(seed);
+  }
+
+  /**
+   * Creates a run's initial state. In dev, `?arsenal=1` starts with every weapon unlocked.
+   * @param seed RNG seed.
+   */
+  private newState(seed: number): GameState {
+    const s = createState(seed);
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('arsenal')) debugUnlockAll(s);
+    return s;
   }
 
   /** Starts the loop. Safe to call once; a second call is ignored. */
@@ -127,7 +137,7 @@ export class LocalSession {
 
   /** Starts a fresh run with a new seed. */
   restart(): void {
-    this.state = createState((this.seed + this.state.tick + 1) >>> 0);
+    this.state = this.newState((this.seed + this.state.tick + 1) >>> 0);
     this.accumulator = 0;
     this.pendingEvents = [];
     this.pendingSelect = null;

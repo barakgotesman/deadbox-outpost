@@ -55,8 +55,6 @@ export const PARTICLES = {
 
 /** Camera shake impulses (meters of camera offset) and decay rate. */
 export const SHAKE = {
-  pistol: 0.05,
-  shotgun: 0.22,
   hurt: 0.3,
   kill: 0.03,
   decay: 9,
@@ -83,3 +81,9 @@ export const TOUCH_UI = {
   /** Camera zoom multiplier on touch devices (smaller = closer) so characters stay readable on small screens. */
   zoomScale: 0.8,
 } as const;
+
+/**
+ * Held guns are drawn this much thicker and taller than their true proportions so each model reads at
+ * the game's camera distance. Length is untouched, so the barrel tip stays on the muzzle point.
+ */
+export const GUN_THICKNESS = 1.7;

@@ -11,6 +11,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { WEAPONS } from '../../../shared/config/game';
 import { CROWD_CAPACITY, PARTICLES, SHADOW, SHAKE } from '../../../shared/config/render';
 import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/types';
 import { CameraRig } from './cameras';
@@ -212,6 +213,7 @@ export class GameRenderer {
     shadows.begin();
     shadows.add(px, pz, 1.0);
     const speed = Math.hypot(p.x - p.prevX, p.z - p.prevZ) / (1 / 60);
+    player.setWeapon(p.weapon);
     player.update(px, pz, p.dirX, p.dirZ, speed, this.time, dt);
     crowd.update(state.zombies, alpha, this.time, px, pz);
     shadows.end();
@@ -233,11 +235,12 @@ export class GameRenderer {
     if (!decals || !tracers || !player) return;
     switch (e.type) {
       case 'shot': {
-        tracers.spawn(e.fromX, e.fromZ, e.toX, e.toZ);
+        // Tracers start at the muzzle (the simulation spawns the shot there) at the barrel height.
+        tracers.spawn(e.fromX, e.fromZ, e.toX, e.toZ, WEAPONS[e.weapon].muzzle.height);
         // Per-shot effects fire once per trigger pull, not once per shotgun pellet.
         if (e.first) {
-          player.kick(e.weapon === 'shotgun');
-          this.rig.kick(e.weapon === 'shotgun' ? SHAKE.shotgun : SHAKE.pistol);
+          player.kick(e.weapon);
+          this.rig.kick(WEAPONS[e.weapon].shake);
         }
         break;
       }
