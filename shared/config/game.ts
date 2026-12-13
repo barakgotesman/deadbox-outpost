@@ -109,18 +109,52 @@ export const UNLOCKS: readonly { readonly weapon: WeaponId; readonly multiplier:
   { weapon: 'shotgun', multiplier: 2 },
 ];
 
-export const ZOMBIE = {
-  radius: 0.45,
-  hp: 3,
+/** Enemy archetypes. Names and looks are original; behaviour differs only through these stats. */
+export type EnemyKind = 'walker' | 'runner';
+
+/** Stats of one enemy kind. */
+export interface EnemyDef {
+  readonly label: string;
+  readonly radius: number;
+  readonly hp: number;
   /** Speed is base +/- variance so a horde does not move in lockstep. */
-  speed: 2.0,
-  speedVariance: 0.5,
-  contactDamage: 10,
-  attackCooldown: 0.8,
-  /** Extra reach beyond touching radii at which a zombie can hit. */
-  attackReach: 0.15,
-  killScore: 100,
-} as const;
+  readonly speed: number;
+  readonly speedVariance: number;
+  readonly contactDamage: number;
+  readonly attackCooldown: number;
+  /** Extra reach beyond touching radii at which the enemy can hit. */
+  readonly attackReach: number;
+  readonly killScore: number;
+}
+
+/** All enemy kinds. Walkers are the baseline horde; runners are fast, fragile and worth more. */
+export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
+  walker: {
+    label: 'Shambler',
+    radius: 0.45,
+    hp: 3,
+    speed: 2.0,
+    speedVariance: 0.5,
+    contactDamage: 10,
+    attackCooldown: 0.8,
+    attackReach: 0.15,
+    killScore: 100,
+  },
+  runner: {
+    label: 'Sprinter',
+    radius: 0.38,
+    hp: 2,
+    speed: 4.4,
+    speedVariance: 0.5,
+    contactDamage: 8,
+    attackCooldown: 0.7,
+    attackReach: 0.15,
+    killScore: 200,
+  },
+};
+
+/** The baseline enemy. */
+export const ZOMBIE: EnemyDef = ENEMIES.walker;
 
 export const SPAWN = {
   /** Zombies alive at t=0. */
@@ -135,6 +169,12 @@ export const SPAWN = {
   minPlayerDistance: 22,
   /** Distance of spawn ring from the arena edge (inside it). */
   edgeInset: 1,
+  /** Runners start appearing after this many seconds. */
+  runnerStartTime: 15,
+  /** Seconds after the start time over which the runner share ramps up to its maximum. */
+  runnerRampSeconds: 120,
+  /** Maximum fraction of new spawns that are runners. */
+  runnerChanceMax: 0.4,
 } as const;
 
 export const COMBO = {
@@ -149,3 +189,9 @@ export const COMBO = {
 export const SEPARATION_CELL_SIZE = 2;
 
 export const DEFAULT_SEED = 1337;
+
+/** Auto-aim used by touch controls (never by mouse and keyboard). */
+export const AUTO_AIM = {
+  /** Only enemies within this distance (m) are auto-targeted and auto-fired at. */
+  range: 11,
+} as const;

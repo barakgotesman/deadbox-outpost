@@ -21,7 +21,7 @@ function fireX(extra: Partial<InputSnapshot> = {}): InputSnapshot {
  * @param hp Hit points.
  */
 function addZombie(s: GameState, id: number, x: number, z: number, hp: number = ZOMBIE.hp): void {
-  s.zombies.push({ id, x, z, prevX: x, prevZ: z, hp, speed: 0, attackCooldown: 0 });
+  s.zombies.push({ id, kind: 'walker', x, z, prevX: x, prevZ: z, hp, speed: 0, attackCooldown: 0 });
 }
 
 describe('weapons', () => {

@@ -8,6 +8,16 @@ export class CameraRig {
   private aspect = 1;
   private snapped = false;
   private shakeAmount = 0;
+  private zoom = 1;
+
+  /**
+   * Scales the visible area (smaller = closer).
+   * @param scale Zoom multiplier applied to the visible height.
+   */
+  setZoom(scale: number): void {
+    this.zoom = scale;
+    this.applyFrustum();
+  }
 
   /**
    * Adds a camera shake impulse; impulses stack up to a cap and decay over time.
@@ -29,7 +39,7 @@ export class CameraRig {
 
   /** Rebuilds the orthographic frustum for the current aspect. */
   private applyFrustum(): void {
-    const h = CAMERA.viewHeight * CAMERA.tiltedViewScale;
+    const h = CAMERA.viewHeight * CAMERA.tiltedViewScale * this.zoom;
     const c = this.camera;
     c.top = h / 2;
     c.bottom = -h / 2;

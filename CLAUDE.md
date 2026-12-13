@@ -353,7 +353,7 @@ Document confirmed rules in `docs/gameplay.md` and protocol decisions in `docs/p
 
 ## 9. Accessibility and usability
 
-- The primary target is desktop browser play. Mobile support is not currently a requirement; do not compromise desktop controls or performance to build a mobile layout without approval.
+- The primary target is desktop browser play. **Touch (phone/tablet) play is supported as of the POC, at Barak's request**: landscape only (a rotate prompt pauses the game in portrait), floating move stick, and auto-aim/auto-fire at the nearest enemy with a drag-to-override aim stick (touch only; mouse and keyboard are never auto-aimed). Do not compromise desktop controls or performance for it.
 - Menus and settings should be keyboard navigable and have visible focus states.
 - UI text must have sufficient contrast and clear hierarchy.
 - Important game states (paused, disconnected, game over, loading, errors) must be communicated clearly.

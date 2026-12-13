@@ -2,10 +2,11 @@ import {
   ARENA_HALF_SIZE,
   PLAYER,
   SEPARATION_CELL_SIZE,
+  ENEMIES,
   SPAWN,
   UNLOCKS,
   WEAPONS,
-  ZOMBIE,
+  type EnemyKind,
 } from '../config/game';
 import { OBSTACLES } from '../engine/arena';
 import { rayCircle, resolveStatic } from '../engine/collision';
@@ -140,7 +141,7 @@ function fireRay(state: GameState, def: (typeof WEAPONS)[keyof typeof WEAPONS], 
   let target: Zombie | null = null;
   for (const z of state.zombies) {
     if (z.hp <= 0) continue;
-    const d = rayCircle(p.x, p.z, dx, dz, z.x, z.z, ZOMBIE.radius);
+    const d = rayCircle(p.x, p.z, dx, dz, z.x, z.z, ENEMIES[z.kind].radius);
     if (d >= 0 && d < best) {
       best = d;
       target = z;
@@ -156,6 +157,19 @@ function fireRay(state: GameState, def: (typeof WEAPONS)[keyof typeof WEAPONS], 
     target.z += dz * def.knockback;
     state.events.push({ type: 'hit', x: toX, z: toZ, dirX: dx, dirZ: dz });
   }
+}
+
+/**
+ * Chooses the kind of the next spawn. Runners phase in after a delay and ramp up to a cap, so the
+ * opening is learnable and pressure rises with time.
+ * @param state Game state (RNG advances).
+ */
+function pickKind(state: GameState): EnemyKind {
+  const t = (state.time - SPAWN.runnerStartTime) / SPAWN.runnerRampSeconds;
+  // Always draw so the RNG stream does not depend on whether runners are active yet.
+  const roll = nextFloat(state.rng);
+  const chance = Math.max(0, Math.min(1, t)) * SPAWN.runnerChanceMax;
+  return roll < chance ? 'runner' : 'walker';
 }
 
 /**
@@ -175,14 +189,17 @@ function spawnZombies(state: GameState): void {
       const x = edge === 0 ? -lim : edge === 1 ? lim : along;
       const z = edge === 2 ? -lim : edge === 3 ? lim : along;
       if (Math.hypot(x - state.player.x, z - state.player.z) < SPAWN.minPlayerDistance) continue;
+      const kind = pickKind(state);
+      const def = ENEMIES[kind];
       state.zombies.push({
         id: state.nextId++,
+        kind,
         x,
         z,
         prevX: x,
         prevZ: z,
-        hp: ZOMBIE.hp,
-        speed: ZOMBIE.speed + nextRange(state.rng, -ZOMBIE.speedVariance, ZOMBIE.speedVariance),
+        hp: def.hp,
+        speed: def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance),
         attackCooldown: 0,
       });
       break;
@@ -202,12 +219,11 @@ function updateZombies(state: GameState, dt: number): void {
   grid.clear();
   for (let i = 0; i < zombies.length; i++) grid.insert(i, zombies[i].x, zombies[i].z);
 
-  const minDist = ZOMBIE.radius * 2;
-  const reach = ZOMBIE.radius + PLAYER.radius + ZOMBIE.attackReach;
-
   for (let i = 0; i < zombies.length; i++) {
     const z = zombies[i];
     if (z.hp <= 0) continue;
+    const def = ENEMIES[z.kind];
+    const reach = def.radius + PLAYER.radius + def.attackReach;
 
     let dx = player.x - z.x;
     let dz = player.z - z.z;
@@ -225,6 +241,8 @@ function updateZombies(state: GameState, dt: number): void {
       const o = zombies[j];
       const ox = z.x - o.x;
       const oz = z.z - o.z;
+      // Personal-space distance is the sum of both radii, so mixed crowds spread correctly.
+      const minDist = def.radius + ENEMIES[o.kind].radius;
       const d2 = ox * ox + oz * oz;
       if (d2 >= minDist * minDist || d2 < 1e-8) return;
       const d = Math.sqrt(d2);
@@ -237,16 +255,16 @@ function updateZombies(state: GameState, dt: number): void {
     const advance = dist > reach * 0.9 ? 1 : 0;
     scratch.x = z.x + (dx * advance * z.speed + sx * z.speed) * dt;
     scratch.z = z.z + (dz * advance * z.speed + sz * z.speed) * dt;
-    resolveStatic(scratch, ZOMBIE.radius, OBSTACLES, ARENA_HALF_SIZE);
+    resolveStatic(scratch, def.radius, OBSTACLES, ARENA_HALF_SIZE);
     z.x = scratch.x;
     z.z = scratch.z;
 
     // Contact attack with a per-zombie cooldown.
     z.attackCooldown = Math.max(0, z.attackCooldown - dt);
     if (dist <= reach && z.attackCooldown <= 0 && player.hp > 0) {
-      z.attackCooldown = ZOMBIE.attackCooldown;
-      player.hp = Math.max(0, player.hp - ZOMBIE.contactDamage);
-      state.events.push({ type: 'playerHurt', amount: ZOMBIE.contactDamage });
+      z.attackCooldown = def.attackCooldown;
+      player.hp = Math.max(0, player.hp - def.contactDamage);
+      state.events.push({ type: 'playerHurt', amount: def.contactDamage });
     }
   }
 
@@ -259,7 +277,7 @@ function updateZombies(state: GameState, dt: number): void {
       continue;
     }
     const mult = registerKill(state.combo);
-    const points = ZOMBIE.killScore * mult;
+    const points = ENEMIES[z.kind].killScore * mult;
     state.score += points;
     state.kills++;
     grantKillRewards(state);

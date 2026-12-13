@@ -1,4 +1,4 @@
-import type { WeaponId } from '../config/game';
+import type { EnemyKind, WeaponId } from '../config/game';
 import type { ComboState } from '../engine/combo';
 import type { Rng } from '../engine/rng';
 
@@ -37,6 +37,7 @@ export interface Player {
 /** One zombie. `id` is stable for the lifetime of the run. */
 export interface Zombie {
   id: number;
+  kind: EnemyKind;
   x: number;
   z: number;
   prevX: number;

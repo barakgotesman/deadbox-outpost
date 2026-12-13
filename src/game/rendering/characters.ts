@@ -34,12 +34,18 @@ interface PartSpec {
 /** Zombie rig: dark box head, pale limbs, tinted torso. Original look: pale + dark heads per art direction. */
 const ZOMBIE_PARTS: readonly PartSpec[] = [
   { size: [0.52, 0.62, 0.3], pivot: [0, 0.9, 0], hang: false, color: 0xffffff, role: 'static' },
-  { size: [0.42, 0.42, 0.42], pivot: [0, 1.42, 0], hang: false, color: 0x2a2a33, role: 'static' },
+  { size: [0.42, 0.42, 0.42], pivot: [0, 1.42, 0], hang: false, color: 0xffffff, role: 'static' },
   { size: [0.16, 0.56, 0.16], pivot: [-0.34, 1.16, 0], hang: true, color: 0xcfd8cf, role: 'armL' },
   { size: [0.16, 0.56, 0.16], pivot: [0.34, 1.16, 0], hang: true, color: 0xcfd8cf, role: 'armR' },
   { size: [0.2, 0.6, 0.22], pivot: [-0.14, 0.6, 0], hang: true, color: 0x59606b, role: 'legL' },
   { size: [0.2, 0.6, 0.22], pivot: [0.14, 0.6, 0], hang: true, color: 0x59606b, role: 'legR' },
 ];
+
+/** Head tints: walkers have dark heads, sprinters blood-red ones so the two read apart instantly. */
+const HEAD_WALKER = new Color(0x2a2a33);
+const HEAD_RUNNER = new Color(0x8a1414);
+/** Sprinter torso tint: saturated red-orange against the pale walkers. */
+const TORSO_RUNNER = new Color(0xd9482b);
 
 /** Torso tints; chosen per zombie id so a crowd is not one flat colour. */
 const TORSO_TINTS = [0xdfe6df, 0xc9d6cc, 0xe8e2d2, 0xbfcfd6, 0xd6dccb, 0xe2d6d6].map((c) => new Color(c));
@@ -101,7 +107,12 @@ export class ZombieCrowd {
       const zz = z.prevZ + (z.z - z.prevZ) * alpha;
       const yaw = Math.atan2(targetX - x, targetZ - zz);
       // Phase offset by id so the horde does not step in unison.
-      const phase = time * 5 + z.id * 1.7;
+      const runner = z.kind === 'runner';
+      // Sprinters cycle their gait almost twice as fast and pump their limbs harder.
+      const phase = time * (runner ? 10 : 5) + z.id * 1.7;
+      const limb = runner ? 1.0 : 0.6;
+      const armSway = runner ? 0.55 : 0.12;
+      const size = runner ? 0.92 : 1;
       const swing = Math.sin(phase);
       const bob = Math.abs(swing) * 0.06;
       const cos = Math.cos(yaw);
@@ -113,36 +124,39 @@ export class ZombieCrowd {
         switch (part.role) {
           // Arms stretched forward (-90deg about X) with a small sway.
           case 'armL':
-            pitch = -Math.PI / 2 + swing * 0.12;
+            pitch = -Math.PI / 2 + swing * armSway;
             break;
           case 'armR':
-            pitch = -Math.PI / 2 - swing * 0.12;
+            pitch = -Math.PI / 2 - swing * armSway;
             break;
           case 'legL':
-            pitch = swing * 0.6;
+            pitch = swing * limb;
             break;
           case 'legR':
-            pitch = -swing * 0.6;
+            pitch = -swing * limb;
             break;
           default:
             break;
         }
         // Rotate the local pivot offset about Y by yaw to get its world position.
-        const lx = part.pivot[0];
-        const lz = part.pivot[2];
-        dummy.position.set(x + lx * cos + lz * sin, part.pivot[1] + (part.role === 'static' ? bob : 0), zz - lx * sin + lz * cos);
+        const lx = part.pivot[0] * size;
+        const lz = part.pivot[2] * size;
+        dummy.position.set(x + lx * cos + lz * sin, part.pivot[1] * size + (part.role === 'static' ? bob : 0), zz - lx * sin + lz * cos);
         dummy.rotation.set(pitch, yaw, 0, 'YXZ');
+        dummy.scale.set(size, size, size);
         dummy.updateMatrix();
         this.meshes[p].setMatrixAt(i, dummy.matrix);
       }
-      this.meshes[0].setColorAt(i, TORSO_TINTS[z.id % TORSO_TINTS.length]);
-      this.shadows.add(x, zz, 0.95);
+      this.meshes[0].setColorAt(i, runner ? TORSO_RUNNER : TORSO_TINTS[z.id % TORSO_TINTS.length]);
+      this.meshes[1].setColorAt(i, runner ? HEAD_RUNNER : HEAD_WALKER);
+      this.shadows.add(x, zz, 0.95 * size);
     }
     for (const m of this.meshes) {
       m.count = n;
       m.instanceMatrix.needsUpdate = true;
     }
     if (this.meshes[0].instanceColor) this.meshes[0].instanceColor.needsUpdate = true;
+    if (this.meshes[1].instanceColor) this.meshes[1].instanceColor.needsUpdate = true;
   }
 }
 

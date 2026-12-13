@@ -71,3 +71,15 @@ export const FLOAT_TEXT = {
 
 /** Seconds the red hurt flash takes to fade. */
 export const HURT_FLASH_SECONDS = 0.35;
+
+/** Touch-control tuning. Distances in CSS pixels unless noted. */
+export const TOUCH_UI = {
+  /** Radius of a joystick: dragging this far gives full deflection. */
+  stickRadius: 56,
+  /** Drag distance on the aim stick before it counts as manual aiming (below it, auto-aim stays on). */
+  aimDeadzone: 14,
+  /** How far ahead of the player (m) the manual aim point is placed. */
+  manualAimDistance: 8,
+  /** Camera zoom multiplier on touch devices (smaller = closer) so characters stay readable on small screens. */
+  zoomScale: 0.8,
+} as const;

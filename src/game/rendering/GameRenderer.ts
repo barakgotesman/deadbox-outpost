@@ -130,6 +130,14 @@ export class GameRenderer {
     if (import.meta.env.DEV && a === 'stress') this.stressRequested = true;
   }
 
+  /**
+   * Sets the camera zoom (touch devices zoom in so characters stay readable).
+   * @param scale Zoom multiplier; 1 is the default framing.
+   */
+  setZoomScale(scale: number): void {
+    this.rig.setZoom(scale);
+  }
+
   /** Clears persistent effects (decals, particles) when a new run starts. */
   reset(): void {
     this.decals?.clear();

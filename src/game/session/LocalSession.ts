@@ -1,4 +1,5 @@
 import {
+  AUTO_AIM,
   COMBO,
   DEFAULT_SEED,
   MAX_CATCHUP_STEPS,
@@ -9,7 +10,9 @@ import {
   WEAPON_ORDER,
   type WeaponId,
 } from '../../../shared/config/game';
-import { CROWD_CAPACITY, DEBUG_STRESS_COUNT, HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
+import { CROWD_CAPACITY, DEBUG_STRESS_COUNT, HUD_SNAPSHOT_INTERVAL, TOUCH_UI } from '../../../shared/config/render';
+import { nearestTarget } from '../../../shared/engine/targeting';
+import type { TouchReading } from '../touch/TouchInput';
 import { debugSpawn } from '../../../shared/state/debug';
 import { createState } from '../../../shared/state/createState';
 import { step } from '../../../shared/state/step';
@@ -39,6 +42,14 @@ export interface WeaponSlot {
 
 /** Seconds an unlock banner stays up. */
 const NOTICE_SECONDS = 3;
+
+/** Source of touch input (the on-screen sticks). */
+export interface TouchSource {
+  /** Current stick state. */
+  read(): TouchReading;
+  /** Releases held sticks (used when pausing). */
+  releaseAll(): void;
+}
 
 /** Small, throttled snapshot of state for the React HUD (never per-entity data). */
 export interface HudSnapshot {
@@ -84,6 +95,8 @@ export class LocalSession {
   private pendingEvents: GameEvent[] = [];
   private pendingSelect: WeaponId | null = null;
   private notice: string | null = null;
+  private touch: TouchSource | null = null;
+  private paused = false;
   private noticeTimer = 0;
 
   /**
@@ -124,6 +137,34 @@ export class LocalSession {
   }
 
   /**
+   * Switches control to touch: sticks drive movement, and aim/fire are automatic unless overridden.
+   * @param source Touch source, or null for mouse and keyboard.
+   */
+  setTouchSource(source: TouchSource | null): void {
+    this.touch = source;
+  }
+
+  /**
+   * Pauses or resumes the simulation (used while a phone is held in portrait).
+   * @param paused True to freeze.
+   */
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (paused) this.touch?.releaseAll();
+    // Skip the time spent paused so resuming does not trigger a catch-up burst.
+    this.lastTime = performance.now();
+    this.accumulator = 0;
+  }
+
+  /**
+   * Requests a weapon, as the on-screen weapon buttons do.
+   * @param id Weapon to equip (ignored by the simulation if locked).
+   */
+  selectWeapon(id: WeaponId): void {
+    this.pendingSelect = id;
+  }
+
+  /**
    * Latest input to apply on upcoming ticks.
    * @param input Input snapshot.
    */
@@ -159,7 +200,13 @@ export class LocalSession {
     this.lastTime = now;
     if (dt > 0) this.fps += (1 / dt - this.fps) * 0.1;
 
-    const fresh = this.view.readInput();
+    if (this.paused) {
+      // Frozen: keep drawing the last frame, but no input, no ticks.
+      this.lastTime = now;
+      this.view.draw(this.state, 0, [], 0);
+      return;
+    }
+    const fresh = this.applyTouch(this.view.readInput());
     // A weapon key press is a one-shot; hold it until a tick actually runs so it is never lost on a 0-tick frame.
     if (fresh.selectWeapon) this.pendingSelect = fresh.selectWeapon;
     this.sendInput(fresh);
@@ -183,7 +230,7 @@ export class LocalSession {
 
     for (const e of this.pendingEvents) {
       if (e.type === 'unlock') {
-        this.notice = `${WEAPONS[e.weapon].label} UNLOCKED - press ${WEAPON_ORDER.indexOf(e.weapon) + 1}`;
+        this.notice = `${WEAPONS[e.weapon].label} UNLOCKED - equipped (slot ${WEAPON_ORDER.indexOf(e.weapon) + 1})`;
         this.noticeTimer = NOTICE_SECONDS;
         this.hudTimer = HUD_SNAPSHOT_INTERVAL;
       }
@@ -202,6 +249,33 @@ export class LocalSession {
       this.emit();
     }
   };
+
+  /**
+   * Overlays touch input on the device input: sticks move the player; the aim point follows the
+   * manual stick when dragged, otherwise the nearest enemy in range (auto-aim and auto-fire).
+   * @param base Input read from the renderer (mouse/keyboard).
+   */
+  private applyTouch(base: InputSnapshot): InputSnapshot {
+    if (!this.touch) return base;
+    const t = this.touch.read();
+    const p = this.state.player;
+    let aimX = p.x + p.dirX * TOUCH_UI.manualAimDistance;
+    let aimZ = p.z + p.dirZ * TOUCH_UI.manualAimDistance;
+    let fire = false;
+    if (t.aiming) {
+      aimX = p.x + t.aimDirX * TOUCH_UI.manualAimDistance;
+      aimZ = p.z + t.aimDirZ * TOUCH_UI.manualAimDistance;
+      fire = true;
+    } else {
+      const target = nearestTarget(this.state.zombies, p.x, p.z, AUTO_AIM.range);
+      if (target) {
+        aimX = target.x;
+        aimZ = target.z;
+        fire = true;
+      }
+    }
+    return { moveX: t.moveX, moveZ: t.moveZ, aimX, aimZ, fire, selectWeapon: base.selectWeapon };
+  }
 
   /**
    * Ammo label for a weapon.

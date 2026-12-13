@@ -16,7 +16,11 @@ Original browser top-down zombie-survival shooter. Read `CLAUDE.md` for the full
 
 ## Controls
 
-WASD / arrows move, mouse aims, hold left button to fire, `T` (dev only) adds 50 zombies.
+WASD / arrows move, mouse aims, hold left button to fire, `1` / `2` switch weapons, `T` (dev only) adds 50 enemies.
+
+### Phones and tablets
+
+Touch devices are forced into landscape (a rotate prompt pauses the game in portrait). Left thumb moves with a floating stick. The game **auto-aims and auto-fires at the nearest enemy** in range; dragging the right-hand stick overrides it with manual aim (and fires while held). Weapon buttons at the bottom are tappable. For desktop testing in dev, open the page with `?touch=1`.
 
 ## Layout
 
@@ -25,3 +29,8 @@ WASD / arrows move, mouse aims, hold left button to fire, `T` (dev only) adds 50
 - `src/features/` React screens and HUD. `src/dev/` dev-only overlay.
 
 All art is procedural (primitives and canvas textures), so no third-party assets are used.
+
+## Enemies
+
+- **Shambler** (walker): slow baseline horde, 3 HP, 100 points.
+- **Sprinter** (runner): fast, 2 HP, 200 points. Phases in 15 s into a run and ramps up to 40% of spawns over the next 2 minutes. Red head and torso so it reads apart from walkers. Stats in `ENEMIES` in `shared/config/game.ts`.

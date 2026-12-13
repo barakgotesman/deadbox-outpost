@@ -4,18 +4,27 @@ import { LocalSession, type HudSnapshot } from '../../game/session/LocalSession'
 import { GameOver } from '../game-over/GameOver';
 import { Hud, PlayerLabel, UnlockNotice, WeaponBar } from '../hud/Hud';
 import { PerfOverlay } from '../../dev/PerfOverlay';
+import { TouchInput } from '../../game/touch/TouchInput';
+import { useDeviceMode } from '../../hooks/useDeviceMode';
+import { TouchControls } from '../touch/TouchControls';
+import { TOUCH_UI } from '../../../shared/config/render';
 
 /** Props for {@link GameScreen}. */
 interface GameScreenProps {
   onExit: () => void;
+  /** True while the game must be frozen (e.g. a phone held in portrait). */
+  paused: boolean;
 }
 
 /**
  * Mounts the renderer and session, and overlays the HUD.
  * The loop runs outside React; this component only receives throttled snapshots.
- * @param props Exit handler.
+ * On touch devices it adds the on-screen sticks, auto-aim and a closer camera.
+ * @param props Exit handler and pause flag.
  */
-export function GameScreen({ onExit }: GameScreenProps) {
+export function GameScreen({ onExit, paused }: GameScreenProps) {
+  const { isTouch } = useDeviceMode();
+  const [touch] = useState(() => new TouchInput());
   const containerRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
   const fxRef = useRef<HTMLDivElement>(null);
@@ -55,6 +64,16 @@ export function GameScreen({ onExit }: GameScreenProps) {
     };
   }, []);
 
+  // Switch between mouse/keyboard and touch control without rebuilding the renderer.
+  useEffect(() => {
+    sessionRef.current?.setTouchSource(isTouch ? touch : null);
+    rendererRef.current?.setZoomScale(isTouch ? TOUCH_UI.zoomScale : 1);
+  }, [isTouch, touch]);
+
+  useEffect(() => {
+    sessionRef.current?.setPaused(paused);
+  }, [paused]);
+
   if (error) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 bg-black text-white">
@@ -72,7 +91,8 @@ export function GameScreen({ onExit }: GameScreenProps) {
       <div ref={fxRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
       <PlayerLabel ref={labelRef} snap={snap} />
       {snap && <Hud snap={snap} />}
-      {snap && <WeaponBar snap={snap} />}
+      {snap && <WeaponBar snap={snap} onSelect={isTouch ? (id) => sessionRef.current?.selectWeapon(id) : undefined} />}
+      {isTouch && <TouchControls input={touch} />}
       {snap?.notice && <UnlockNotice text={snap.notice} />}
       {import.meta.env.DEV && <PerfOverlay sessionRef={sessionRef} rendererRef={rendererRef} />}
       {snap?.gameOver && (

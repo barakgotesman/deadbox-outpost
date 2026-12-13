@@ -13,7 +13,7 @@ interface GameOverProps {
  */
 export function GameOver({ snap, onRestart, onExit }: GameOverProps) {
   return (
-    <div role="dialog" aria-label="Game over" className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/70 text-white">
+    <div role="dialog" aria-label="Game over" className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/70 text-white">
       <h2 className="text-6xl font-black text-red-500">YOU DIED</h2>
       <p className="font-mono text-2xl">Score {snap.score}</p>
       <p className="text-emerald-100">

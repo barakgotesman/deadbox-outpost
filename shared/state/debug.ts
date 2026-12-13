@@ -1,9 +1,9 @@
-import { ARENA_HALF_SIZE, ZOMBIE } from '../config/game';
+import { ARENA_HALF_SIZE, ENEMIES } from '../config/game';
 import { nextFloat, nextRange } from '../engine/rng';
 import type { GameState } from './types';
 
 /**
- * Dev helper: adds zombies on the arena edge up to a capacity (stress-tests the 200+ crowd goal).
+ * Dev helper: adds enemies on the arena edge up to a capacity (stress-tests the 200+ crowd goal).
  * Uses the state RNG so it stays reproducible.
  * @param state Game state (mutated).
  * @param count Zombies to add.
@@ -16,14 +16,18 @@ export function debugSpawn(state: GameState, count: number, capacity: number): v
     const along = nextRange(state.rng, -lim, lim);
     const x = edge === 0 ? -lim : edge === 1 ? lim : along;
     const z = edge === 2 ? -lim : edge === 3 ? lim : along;
+    // Every fourth stress spawn is a runner so mixed crowds can be inspected without waiting.
+    const kind = i % 4 === 3 ? 'runner' : 'walker';
+    const def = ENEMIES[kind];
     state.zombies.push({
       id: state.nextId++,
+      kind,
       x,
       z,
       prevX: x,
       prevZ: z,
-      hp: ZOMBIE.hp,
-      speed: ZOMBIE.speed + nextRange(state.rng, -ZOMBIE.speedVariance, ZOMBIE.speedVariance),
+      hp: def.hp,
+      speed: def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance),
       attackCooldown: 0,
     });
   }

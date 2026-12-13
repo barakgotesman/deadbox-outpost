@@ -1,3 +1,5 @@
+import { useDeviceMode } from '../../hooks/useDeviceMode';
+
 /** Props for {@link StartScreen}. */
 interface StartScreenProps {
   onPlay: () => void;
@@ -8,6 +10,7 @@ interface StartScreenProps {
  * @param props Start handler.
  */
 export function StartScreen({ onPlay }: StartScreenProps) {
+  const { isTouch } = useDeviceMode();
   return (
     <main className="flex h-full flex-col items-center justify-center gap-6 bg-gradient-to-b from-emerald-950 to-black text-white">
       <h1 className="text-6xl font-black tracking-widest text-amber-400 drop-shadow-[0_4px_0_rgba(0,0,0,0.6)]">
@@ -21,12 +24,21 @@ export function StartScreen({ onPlay }: StartScreenProps) {
       >
         PLAY
       </button>
-      <ul className="text-sm text-emerald-100/80">
-        <li>WASD / arrows: move</li>
-        <li>Mouse: aim, hold left button: shoot</li>
-        <li>1 / 2: switch weapon (shotgun unlocks at combo x2)</li>
-        {import.meta.env.DEV && <li>T: spawn +50 zombies (dev)</li>}
-      </ul>
+      {isTouch ? (
+        <ul className="text-sm text-emerald-100/80">
+          <li>Left thumb: move</li>
+          <li>Auto-aim and auto-fire at the nearest enemy</li>
+          <li>Right thumb: drag to aim yourself</li>
+          <li>Tap the weapon buttons to switch (shotgun unlocks at combo x2)</li>
+        </ul>
+      ) : (
+        <ul className="text-sm text-emerald-100/80">
+          <li>WASD / arrows: move</li>
+          <li>Mouse: aim, hold left button: shoot</li>
+          <li>1 / 2: switch weapon (shotgun unlocks at combo x2)</li>
+          {import.meta.env.DEV && <li>T: spawn +50 zombies (dev)</li>}
+        </ul>
+      )}
     </main>
   );
 }
