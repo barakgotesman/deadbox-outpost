@@ -37,11 +37,13 @@ All art is procedural (primitives and canvas textures), so no third-party assets
 
 ## Weapons
 
-| Slot | Weapon | Unlock | Notes |
-|---|---|---|---|
-| 1 | Pistol | start | infinite ammo |
-| 2 | Shotgun | combo x2 | 8 pellets, strong knockback |
-| 3 | SMG | combo x3 | fast, slight spread (not in the original arsenal list; added at Barak's request) |
-| 4 | Minigun | combo x4 | very fast, spinning barrels |
+| Slot | Weapon | Unlock | Weight | Recoil push | Notes |
+|---|---|---|---|---|---|
+| 1 | Pistol | start | 0.8 kg | 0.04 m | infinite ammo |
+| 2 | Shotgun | combo x2 | 3.6 kg | 0.50 m | 8 pellets, heavy knockback |
+| 3 | SMG | combo x3 | 2.6 kg | 0.05 m | fast, slight spread (not in the original arsenal list; added at Barak's request) |
+| 4 | Minigun | combo x4 | 11 kg | 0.07 m | very fast, spinning barrels, noticeably slows you |
+
+**Weight** slows walking while the gun is held (3% of speed per kg, never below 50%). **Recoil push** is the distance you are shoved backward by each trigger pull; fast guns add it up, so the minigun slowly shoves you back while firing. Both live on each weapon in `shared/config/game.ts` (`weight`, `recoilPush`), with the shared tuning in `PLAYER`.
 
 Each weapon has its own held model. Bullets leave the barrel: the simulation spawns every shot at the weapon's muzzle (`WEAPONS[id].muzzle` in `shared/config/game.ts`) and aims from there at the target, and the renderer builds each gun model so its tip sits on that point.

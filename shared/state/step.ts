@@ -8,6 +8,7 @@ import {
   WEAPONS,
   type EnemyKind,
   type WeaponDef,
+  type WeaponId,
 } from '../config/game';
 import { OBSTACLES } from '../engine/arena';
 import { rayCircle, resolveStatic } from '../engine/collision';
@@ -77,11 +78,26 @@ function movePlayer(state: GameState, input: InputSnapshot, dt: number): void {
     mx /= len;
     mz /= len;
   }
-  scratch.x = p.x + mx * PLAYER.speed * dt;
-  scratch.z = p.z + mz * PLAYER.speed * dt;
+  // A heavy gun slows the player: speed falls linearly with weight, but never below a floor.
+  const speed = PLAYER.speed * weightFactor(p.weapon);
+  scratch.x = p.x + (mx * speed + p.kickX) * dt;
+  scratch.z = p.z + (mz * speed + p.kickZ) * dt;
   resolveStatic(scratch, PLAYER.radius, OBSTACLES, ARENA_HALF_SIZE);
   p.x = scratch.x;
   p.z = scratch.z;
+  // Recoil push fades out exponentially so a shot is a short shove, not a drift.
+  const fade = Math.exp(-PLAYER.recoilDecay * dt);
+  p.kickX *= fade;
+  p.kickZ *= fade;
+}
+
+/**
+ * Movement speed multiplier for the held weapon.
+ * @param weapon Equipped weapon.
+ * @returns A factor in [PLAYER.minSpeedFactor, 1].
+ */
+export function weightFactor(weapon: WeaponId): number {
+  return Math.max(PLAYER.minSpeedFactor, 1 - WEAPONS[weapon].weight * PLAYER.slowPerKg);
 }
 
 /**
@@ -136,6 +152,10 @@ function aimAndFire(state: GameState, input: InputSnapshot, dt: number): void {
     fz /= flen;
   }
   const baseAngle = Math.atan2(fx, fz);
+  // Recoil: shove the player backward along the shot. Pushing a distance D with exponential decay
+  // needs an initial speed of D * decay, which is what gets stored.
+  p.kickX -= fx * def.recoilPush * PLAYER.recoilDecay;
+  p.kickZ -= fz * def.recoilPush * PLAYER.recoilDecay;
   for (let n = 0; n < def.pellets; n++) {
     // Spread comes from the seeded RNG so every weapon stays deterministic.
     const angle = def.spread > 0 ? baseAngle + nextRange(state.rng, -def.spread / 2, def.spread / 2) : baseAngle;

@@ -49,6 +49,12 @@ export const PLAYER = {
   radius: 0.4,
   speed: 6,
   maxHp: 100,
+  /** Fraction of walking speed lost per kg of the held gun's `weight`. */
+  slowPerKg: 0.03,
+  /** Heavy guns never slow the player below this fraction of full speed. */
+  minSpeedFactor: 0.5,
+  /** How fast recoil push dies out (1/s); higher = a shorter, sharper shove. */
+  recoilDecay: 10,
 } as const;
 
 /** Identifier of a player weapon. */
@@ -84,6 +90,10 @@ export interface WeaponDef {
   readonly knockback: number;
   /** Camera shake impulse per trigger pull (m, visual feedback). */
   readonly shake: number;
+  /** Weight in kg. Heavier guns slow the player (see `PLAYER.slowPerKg`). */
+  readonly weight: number;
+  /** Distance (m) the player is shoved backward by one trigger pull. */
+  readonly recoilPush: number;
   readonly muzzle: MuzzleDef;
   /** Ammo granted when the weapon is unlocked; null = infinite. */
   readonly startAmmo: number | null;
@@ -103,6 +113,8 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     spread: 0,
     knockback: 0.12,
     shake: 0.05,
+    weight: 0.8,
+    recoilPush: 0.04,
     muzzle: { forward: 0.66, side: 0.3, height: 1.12, flash: 1 },
     startAmmo: null,
     ammoPerKill: 0,
@@ -117,6 +129,8 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     spread: 0.38,
     knockback: 0.45,
     shake: 0.22,
+    weight: 3.6,
+    recoilPush: 0.5,
     muzzle: { forward: 1.08, side: 0.3, height: 1.12, flash: 2 },
     startAmmo: 24,
     ammoPerKill: 1,
@@ -131,6 +145,8 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     spread: 0.07,
     knockback: 0.1,
     shake: 0.04,
+    weight: 2.6,
+    recoilPush: 0.05,
     muzzle: { forward: 0.86, side: 0.3, height: 1.12, flash: 1.3 },
     startAmmo: 90,
     ammoPerKill: 3,
@@ -145,6 +161,8 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
     spread: 0.12,
     knockback: 0.1,
     shake: 0.06,
+    weight: 11,
+    recoilPush: 0.07,
     muzzle: { forward: 1.22, side: 0.3, height: 1.1, flash: 1.6 },
     startAmmo: 200,
     ammoPerKill: 6,

@@ -29,6 +29,9 @@ export interface Player {
   dirZ: number;
   hp: number;
   fireCooldown: number;
+  /** Recoil velocity (m/s) from firing; decays quickly and is added to normal movement. */
+  kickX: number;
+  kickZ: number;
   weapon: WeaponId;
   /** Ammo per weapon; the pistol entry is unused (infinite). */
   ammo: Record<WeaponId, number>;

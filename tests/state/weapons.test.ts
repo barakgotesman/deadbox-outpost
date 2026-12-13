@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { COMBO, TICK_DT, UNLOCKS, WEAPONS, WEAPON_ORDER, ZOMBIE } from '../../shared/config/game';
+import { COMBO, PLAYER, TICK_DT, UNLOCKS, WEAPONS, WEAPON_ORDER, ZOMBIE } from '../../shared/config/game';
 import { createState } from '../../shared/state/createState';
-import { step } from '../../shared/state/step';
+import { step, weightFactor } from '../../shared/state/step';
 import { EMPTY_INPUT, type GameState, type InputSnapshot } from '../../shared/state/types';
 
 /**
@@ -169,5 +169,80 @@ describe('muzzle and new guns', () => {
       expect(WEAPONS[id].muzzle.forward).toBeGreaterThan(0.4);
       expect(WEAPONS[id].muzzle.height).toBeGreaterThan(0.5);
     }
+  });
+});
+
+describe('recoil push and weight', () => {
+  /**
+   * Equips a weapon with ammo and aims +X.
+   * @param s State to mutate.
+   * @param id Weapon to hold.
+   */
+  function equip(s: GameState, id: 'pistol' | 'shotgun' | 'smg' | 'minigun'): void {
+    if (!s.unlocked.includes(id)) s.unlocked.push(id);
+    s.player.weapon = id;
+    s.player.ammo[id] = 100;
+    s.player.dirX = 1;
+    s.player.dirZ = 0;
+  }
+
+  /**
+   * Fires once, then lets the recoil play out and returns how far the player slid along X.
+   * @param id Weapon to fire.
+   */
+  function slideAfterShot(id: 'pistol' | 'shotgun' | 'smg' | 'minigun'): number {
+    const s = createState(1);
+    equip(s, id);
+    step(s, fireX(), TICK_DT);
+    for (let i = 0; i < 90; i++) step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0 }, TICK_DT);
+    return s.player.x;
+  }
+
+  it('firing shoves the player backward, further for heavier-recoil guns', () => {
+    const pistol = slideAfterShot('pistol');
+    const shotgun = slideAfterShot('shotgun');
+    expect(pistol).toBeLessThan(0);
+    expect(shotgun).toBeLessThan(pistol);
+    // The total slide matches the configured push distance (within the first-tick step).
+    expect(-shotgun).toBeCloseTo(WEAPONS.shotgun.recoilPush, 1);
+  });
+
+  it('recoil fades out instead of drifting forever', () => {
+    const s = createState(2);
+    equip(s, 'shotgun');
+    step(s, fireX(), TICK_DT);
+    for (let i = 0; i < 120; i++) step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0 }, TICK_DT);
+    expect(Math.hypot(s.player.kickX, s.player.kickZ)).toBeLessThan(1e-3);
+  });
+
+  it('recoil cannot push the player through the arena wall', () => {
+    const s = createState(3);
+    equip(s, 'shotgun');
+    s.player.x = -39.5;
+    for (let i = 0; i < 30; i++) {
+      s.player.fireCooldown = 0;
+      step(s, fireX(), TICK_DT);
+    }
+    expect(s.player.x).toBeGreaterThanOrEqual(-40 + PLAYER.radius - 1e-9);
+  });
+
+  it('heavier guns slow walking, with a floor', () => {
+    expect(weightFactor('pistol')).toBeGreaterThan(weightFactor('shotgun'));
+    expect(weightFactor('shotgun')).toBeGreaterThan(weightFactor('minigun'));
+    for (const id of WEAPON_ORDER) {
+      expect(weightFactor(id)).toBeGreaterThanOrEqual(PLAYER.minSpeedFactor);
+      expect(weightFactor(id)).toBeLessThanOrEqual(1);
+    }
+    /**
+     * Distance walked in one second holding a weapon.
+     * @param id Weapon to hold.
+     */
+    const run = (id: 'pistol' | 'minigun'): number => {
+      const s = createState(4);
+      equip(s, id);
+      step(s, { ...EMPTY_INPUT, moveZ: 1, aimX: 0, aimZ: 50 }, 1);
+      return s.player.z;
+    };
+    expect(run('minigun')).toBeLessThan(run('pistol'));
   });
 });

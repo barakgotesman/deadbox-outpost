@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER, SPAWN, TICK_DT, WEAPONS, ZOMBIE } from '../../shared/config/game';
 import { createState } from '../../shared/state/createState';
-import { step } from '../../shared/state/step';
+import { step, weightFactor } from '../../shared/state/step';
 import { EMPTY_INPUT, type InputSnapshot } from '../../shared/state/types';
 
 /**
@@ -45,7 +45,8 @@ describe('step', () => {
   it('moves the player at configured speed, normalising diagonals', () => {
     const s = createState(1);
     step(s, { ...EMPTY_INPUT, moveX: 1, moveZ: 1, aimX: 0, aimZ: -1 }, 1);
-    expect(Math.hypot(s.player.x, s.player.z)).toBeCloseTo(PLAYER.speed);
+    // The start pistol has a little weight, so walking is just under full speed.
+    expect(Math.hypot(s.player.x, s.player.z)).toBeCloseTo(PLAYER.speed * weightFactor('pistol'));
   });
 
   it('sanitises non-finite input', () => {
