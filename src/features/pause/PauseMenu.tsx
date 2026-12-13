@@ -10,9 +10,10 @@ interface PauseMenuProps {
  */
 export function PauseMenu({ onResume, onQuit }: PauseMenuProps) {
   return (
-    <div role="dialog" aria-label="Paused" className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/70 text-white">
-      <h2 className="text-5xl font-black text-amber-400">PAUSED</h2>
-      <p className="text-emerald-100">Your run is saved.</p>
+    <div role="dialog" aria-label="Paused" className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/20 text-white backdrop-blur-md">
+      {/* Text gets its own shadow: the overlay is only lightly tinted, so the blurred scene can be bright. */}
+      <h2 className="text-5xl font-black text-amber-400 drop-shadow-[0_3px_6px_rgba(0,0,0,0.8)]">PAUSED</h2>
+      <p className="text-emerald-100 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">Your run is saved.</p>
       <div className="mt-2 flex gap-3">
         <button
           autoFocus
