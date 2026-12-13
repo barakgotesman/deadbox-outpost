@@ -45,6 +45,18 @@ export async function enterFullscreen(): Promise<boolean> {
   return true;
 }
 
+/**
+ * True on an iPhone or iPad browser tab that is not yet running as an installed home-screen app.
+ * Those browsers cannot enter fullscreen from a page, so the UI should suggest installing instead.
+ */
+export function needsHomeScreenInstall(): boolean {
+  const ua = navigator.userAgent;
+  // iPadOS 13+ reports itself as a Mac, so detect it by touch support.
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return ios && !standalone && !canFullscreen();
+}
+
 /** Leaves fullscreen (standard or webkit-prefixed). */
 export async function exitFullscreen(): Promise<void> {
   const doc = document as FullscreenDocument;

@@ -1,5 +1,6 @@
 import { useDeviceMode } from '../../hooks/useDeviceMode';
 import type { SavedRun } from '../../storage/runSave';
+import { needsHomeScreenInstall } from '../../utils/fullscreen';
 
 /** Props for {@link StartScreen}. */
 interface StartScreenProps {
@@ -40,6 +41,11 @@ export function StartScreen({ save, onPlay, onContinue }: StartScreenProps) {
       >
         {save ? 'NEW GAME' : 'PLAY'}
       </button>
+      {needsHomeScreenInstall() && (
+        <p className="max-w-xs rounded bg-white/10 px-4 py-2 text-center text-sm text-amber-200">
+          Fullscreen on iPhone: tap Share, then &quot;Add to Home Screen&quot;, and open the game from the new icon.
+        </p>
+      )}
       {isTouch ? (
         <ul className="text-sm text-emerald-100/80">
           <li>Left thumb: move</li>
