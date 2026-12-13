@@ -11,6 +11,8 @@ export interface TagTarget {
   hp: number;
   /** False while the player is down (the tag is hidden). */
   alive: boolean;
+  /** True while down and waiting for a revive: `hp` then holds the bleed-out time left. */
+  downed?: boolean;
 }
 
 /** One tag's DOM elements. */
@@ -48,7 +50,7 @@ export class NameTags {
       if (tag.name.textContent !== label) tag.name.textContent = label;
       tag.root.style.transform = `translate(${t.sx}px, ${t.sy}px) translate(-50%, -100%)`;
       tag.bar.style.width = `${Math.max(0, Math.min(100, Math.round(t.hp * 100)))}%`;
-      tag.bar.style.background = t.hp > 0.35 ? '#a3e635' : '#ef4444';
+      tag.bar.style.background = t.downed ? '#fb923c' : t.hp > 0.35 ? '#a3e635' : '#ef4444';
     }
     // Hide tags of players no longer listed (they left).
     for (const [id, tag] of this.tags) if (!seen.has(id)) tag.root.style.display = 'none';

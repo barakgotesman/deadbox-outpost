@@ -65,6 +65,22 @@ export const PLAYER = {
   recoilDecay: 10,
 } as const;
 
+/** Co-op second chance: a downed player can be revived once per run by a teammate standing next to them. */
+export const REVIVE = {
+  /** Revivals each player gets per run. */
+  perPlayer: 1,
+  /** A teammate this close (m) to the downed player counts as standing in the revive zone. */
+  radius: 1.8,
+  /** Seconds a teammate must stay in the zone to complete the revive. */
+  durationSec: 3,
+  /** Progress (fraction of the full bar) lost per second while nobody is in the zone. */
+  drainPerSec: 0.5,
+  /** Health fraction the revived player stands up with. */
+  hpFraction: 0.7,
+  /** Seconds a downed player can wait before bleeding out for good (the timer pauses while being revived). */
+  bleedOutSec: 45,
+} as const;
+
 /** Identifier of a player weapon. */
 export type WeaponId = 'pistol' | 'shotgun' | 'smg' | 'minigun';
 

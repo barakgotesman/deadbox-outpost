@@ -11,7 +11,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { PLAYER, WEAPONS } from '../../../shared/config/game';
+import { PLAYER, REVIVE, WEAPONS } from '../../../shared/config/game';
 import { CROWD_CAPACITY, EXPLOSION, PARTICLES, PLAYER_COLORS, SHADOW, SHAKE } from '../../../shared/config/render';
 import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/types';
 import { CameraRig } from './cameras';
@@ -273,8 +273,10 @@ export class GameRenderer {
     for (const pl of state.players) {
       const rig = this.rigFor(pl.id);
       const alive = pl.hp > 0;
-      rig.setVisible(alive);
-      if (!alive) {
+      // A downed player stays on the field, curled up, until revived or bled out.
+      rig.setVisible(alive || pl.downed);
+      rig.setDowned(pl.downed && !alive, pl.reviveProgress);
+      if (!alive && !pl.downed) {
         if (pl.id !== this.localId) tags.push({ id: pl.id, sx: 0, sy: 0, hp: 0, alive: false });
         continue;
       }
@@ -285,7 +287,11 @@ export class GameRenderer {
       const speed = Math.hypot(pl.x - pl.prevX, pl.z - pl.prevZ) / (1 / 60);
       rig.setWeapon(pl.weapon);
       rig.update(x, z, pl.dirX, pl.dirZ, speed, this.time, dt);
-      if (pl.id !== this.localId) tags.push({ id: pl.id, ...this.toScreen(x, 2.3, z), hp: pl.hp / PLAYER.maxHp, alive: true });
+      if (pl.id !== this.localId) {
+        // A downed player's bar shows the bleed-out time left instead of health.
+        const hp = alive ? pl.hp / PLAYER.maxHp : pl.bleed / REVIVE.bleedOutSec;
+        tags.push({ id: pl.id, ...this.toScreen(x, alive ? 2.3 : 1.2, z), hp, alive: true, downed: !alive });
+      }
     }
     this.nameTags?.update(tags, this.names);
     crowd.update(state.zombies, alpha, this.time, px, pz);
@@ -355,6 +361,13 @@ export class GameRenderer {
         this.rig.kick(SHAKE.explosion * Math.max(0, 1 - dist / SHAKE.explosionRange));
         break;
       }
+      case 'revive':
+        // Green "REVIVED" label where the player stands back up (the blood burst would read as damage).
+        if (this.floats) {
+          const { sx, sy } = this.toScreen(e.x, 2, e.z);
+          this.floats.spawn(sx, sy, 'REVIVED', '#7dff9a', 20);
+        }
+        break;
       case 'playerHurt':
         if (e.player !== this.localId) break;
         this.hurt?.trigger();
@@ -392,6 +405,9 @@ export class GameRenderer {
   private toScreen(x: number, y: number, z: number): { sx: number; sy: number } {
     const el = this.renderer?.domElement;
     if (!el) return { sx: 0, sy: 0 };
+    // The camera moved earlier this frame but its view matrix is only refreshed inside renderer.render(), so
+    // projecting now would use last frame's view and make DOM tags trail the 3D character.
+    this.rig.camera.updateMatrixWorld();
     this.hit.set(x, y, z).project(this.rig.camera);
     return { sx: (this.hit.x * 0.5 + 0.5) * el.clientWidth, sy: (-this.hit.y * 0.5 + 0.5) * el.clientHeight };
   }

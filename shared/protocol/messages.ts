@@ -116,6 +116,11 @@ export const snapPlayerSchema = z.object({
   kills: z.number().int().min(0),
   combo: z.object({ streak: z.number().int().min(0), timer: finite, multiplier: finite }),
   unlocked: z.array(weaponId).max(WEAPON_ORDER.length),
+  /** Co-op second chance: revivable while down, with the bleed-out seconds and revive progress 0..1. */
+  downed: z.boolean(),
+  bleed: finite,
+  revive: finite,
+  revivesLeft: z.number().int().min(0),
 });
 
 /**
@@ -132,6 +137,7 @@ export const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('barrelHit'), x: finite, z: finite, dirX: finite, dirZ: finite }),
   z.object({ type: z.literal('heal'), player: z.number().int(), x: finite, z: finite, amount: finite }),
   z.object({ type: z.literal('playerHurt'), player: z.number().int(), amount: finite }),
+  z.object({ type: z.literal('revive'), player: z.number().int(), x: finite, z: finite }),
   z.object({ type: z.literal('gameOver') }),
 ]);
 

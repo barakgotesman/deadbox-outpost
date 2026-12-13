@@ -80,6 +80,10 @@ export interface HudSnapshot {
   localAlive: boolean;
   /** Name of the player being watched while this player is down, or null. */
   spectating: string | null;
+  /** Whole seconds a downed local player has left to bleed out (0 when not waiting for a revive). */
+  bleedSeconds: number;
+  /** Revive progress 0..1 of the downed local player. */
+  reviveProgress: number;
   /** Every player's score line, in id order. */
   scoreboard: ScoreRow[];
 }

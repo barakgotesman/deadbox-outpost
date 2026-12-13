@@ -1,4 +1,4 @@
-import { BARRELS, COOP, PICKUPS, PLAYER } from '../config/game';
+import { BARRELS, COOP, PICKUPS, PLAYER, REVIVE } from '../config/game';
 import { findBarrelSpot } from '../engine/barrels';
 import { createCombo } from '../engine/combo';
 import { createRng } from '../engine/rng';
@@ -30,6 +30,10 @@ export function createPlayer(id: number, x: number, z: number): Player {
     kickZ: 0,
     weapon: 'pistol',
     ammo: { pistol: 0, shotgun: 0, smg: 0, minigun: 0 },
+    downed: false,
+    bleed: 0,
+    reviveProgress: 0,
+    revivesLeft: REVIVE.perPlayer,
   };
 }
 

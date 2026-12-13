@@ -34,6 +34,10 @@ export function encodeSnapshot(state: GameState, events: readonly GameEvent[]): 
       kills: p.kills,
       combo: { streak: p.combo.streak, timer: r2(p.combo.timer), multiplier: p.combo.multiplier },
       unlocked: [...p.unlocked],
+      downed: p.downed,
+      bleed: r2(p.bleed),
+      revive: r2(p.reviveProgress),
+      revivesLeft: p.revivesLeft,
     })),
     // `charge` is the blink / throw wind-up time left, which drives the strobe and the arms-up pose.
     zombies: state.zombies.map((z) => [z.id, ENEMY_KIND_ORDER.indexOf(z.kind), r2(z.x), r2(z.z), z.hp, r2(z.telegraph)]),

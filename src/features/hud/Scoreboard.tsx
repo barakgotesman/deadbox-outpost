@@ -48,13 +48,21 @@ export function Scoreboard({ snap }: { snap: HudSnapshot }) {
  * Banner shown while this player is down and watching a teammate.
  * @param props Name of the player being watched.
  */
-export function SpectatorBanner({ name }: { name: string }) {
+export function SpectatorBanner({ name, bleedSeconds, reviveProgress }: { name: string; bleedSeconds: number; reviveProgress: number }) {
   return (
     <div
       role="status"
       className="pointer-events-none absolute left-1/2 top-16 -translate-x-1/2 rounded bg-black/60 px-5 py-2 text-center font-mono text-sm font-bold text-white [text-shadow:0_1px_0_#000]"
     >
       <span className="text-red-300">YOU ARE DOWN</span> - watching {name}
+      {bleedSeconds > 0 && (
+        <div className="mt-1 text-xs text-orange-300">
+          {reviveProgress > 0 ? 'Being revived...' : `Wait for a teammate to reach you - bleeding out in ${bleedSeconds}s`}
+          <div className="mx-auto mt-1 h-1.5 w-40 overflow-hidden rounded-sm bg-black/60" aria-hidden="true">
+            <div className="h-full bg-lime-400" style={{ width: `${Math.round(reviveProgress * 100)}%` }} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { COOP, ENEMIES, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../../shared/config/game';
+import { COOP, ENEMIES, REVIVE, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../../shared/config/game';
 import type { GameState } from '../../shared/state/types';
 
 /** localStorage key of the saved run. Bump `SAVE_VERSION` when the saved shape changes. */
@@ -31,6 +31,11 @@ const runSchema = z.object({
           x: num, z: num, prevX: num, prevZ: num, dirX: num, dirZ: num, hp: num,
           fireCooldown: num, kickX: num, kickZ: num, weapon: weaponId,
           ammo: z.object({ pistol: num, shotgun: num, smg: num, minigun: num }),
+          // Added with the co-op revive; older saves default to a fresh second chance.
+          downed: z.boolean().default(false),
+          bleed: num.default(0),
+          reviveProgress: num.default(0),
+          revivesLeft: num.default(REVIVE.perPlayer),
         }),
       )
       .min(1)

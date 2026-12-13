@@ -84,6 +84,8 @@ export function buildHudSnapshot(state: GameState, localId: number, nameOf: (id:
     localId: me.id,
     localAlive,
     spectating: watched ? nameOf(watched.id) : null,
+    bleedSeconds: me.downed ? Math.ceil(me.bleed) : 0,
+    reviveProgress: me.downed ? me.reviveProgress : 0,
     scoreboard,
   };
 }

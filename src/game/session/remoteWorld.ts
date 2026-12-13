@@ -93,6 +93,10 @@ export class RemoteWorld {
         kickZ: 0,
         weapon: sp.weapon,
         ammo: { ...sp.ammo },
+        downed: sp.downed,
+        bleed: sp.bleed,
+        reviveProgress: sp.revive,
+        revivesLeft: sp.revivesLeft,
       };
     });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BARRELS, COOP, ENEMIES, PICKUPS, PLAYER, TICK_DT } from '../../shared/config/game';
+import { BARRELS, COOP, ENEMIES, PICKUPS, PLAYER, REVIVE, TICK_DT } from '../../shared/config/game';
 import { createState } from '../../shared/state/createState';
 import { step } from '../../shared/state/step';
 import { EMPTY_INPUT, type GameState, type InputSnapshot } from '../../shared/state/types';
@@ -266,5 +266,89 @@ describe('determinism', () => {
     };
     expect(run(11)).toBe(run(11));
     expect(run(11)).not.toBe(run(12));
+  });
+});
+
+describe('revive (second chance)', () => {
+  /**
+   * Co-op state where player 0 is down at the origin and player 1 stands at the given spot.
+   * @param helperX Helper's x (the downed player is at 0,0).
+   */
+  function downedScene(helperX: number): GameState {
+    const s = coop(2, [[0, 0], [helperX, 0]]);
+    s.players[0].hp = 0;
+    return s;
+  }
+
+  /**
+   * Runs ticks.
+   * @param s State.
+   * @param seconds Simulated seconds.
+   */
+  function run(s: GameState, seconds: number): void {
+    for (let t = 0; t < Math.round(seconds / TICK_DT); t++) step(s, EMPTY_INPUT, TICK_DT);
+  }
+
+  it('a teammate standing in the zone for 3 seconds revives the player at 70% hp', () => {
+    const s = downedScene(1);
+    run(s, REVIVE.durationSec + 0.2);
+    expect(s.players[0].hp).toBeCloseTo(PLAYER.maxHp * REVIVE.hpFraction);
+    expect(s.players[0].downed).toBe(false);
+    expect(s.players[0].revivesLeft).toBe(0);
+    expect(s.events.some((e) => e.type === 'revive' && e.player === 0)).toBe(true);
+  });
+
+  it('does not revive when the teammate is outside the zone', () => {
+    const s = downedScene(REVIVE.radius + 2);
+    run(s, REVIVE.durationSec + 1);
+    expect(s.players[0].hp).toBe(0);
+    expect(s.players[0].reviveProgress).toBe(0);
+  });
+
+  it('progress drains when the teammate walks away', () => {
+    const s = downedScene(1);
+    run(s, 1.5);
+    const before = s.players[0].reviveProgress;
+    expect(before).toBeGreaterThan(0.4);
+    s.players[1].x = s.players[1].prevX = 30;
+    run(s, 0.5);
+    expect(s.players[0].reviveProgress).toBeLessThan(before);
+  });
+
+  it('only one revive per player: going down again is final', () => {
+    const s = downedScene(1);
+    run(s, REVIVE.durationSec + 0.2);
+    s.players[0].hp = 0;
+    run(s, REVIVE.durationSec + 0.5);
+    expect(s.players[0].hp).toBe(0);
+    expect(s.players[0].downed).toBe(false);
+  });
+
+  it('bleeds out when nobody comes, ending the second chance', () => {
+    const s = downedScene(30);
+    // Keep the far-away helper alive through the wait so zombies do not end the run first.
+    s.players[1].hp = 1e6;
+    run(s, REVIVE.bleedOutSec + 1);
+    expect(s.players[0].downed).toBe(false);
+    expect(s.players[0].revivesLeft).toBe(0);
+    // A late teammate can no longer revive.
+    s.players[1].x = s.players[1].prevX = 1;
+    run(s, REVIVE.durationSec + 0.5);
+    expect(s.players[0].hp).toBe(0);
+  });
+
+  it('a downed player is not attacked by zombies and does not keep a solo run alive', () => {
+    const solo = createState(3, 1);
+    solo.players[0].hp = 0;
+    step(solo, EMPTY_INPUT, TICK_DT);
+    expect(solo.gameOver).toBe(true);
+  });
+
+  it('a player who left cannot be revived', () => {
+    const s = downedScene(1);
+    s.players[0].connected = false;
+    run(s, REVIVE.durationSec + 0.5);
+    expect(s.players[0].hp).toBe(0);
+    expect(s.players[0].downed).toBe(false);
   });
 });

@@ -169,7 +169,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
       {snap && <WeaponBar snap={snap} onSelect={isTouch ? (id) => sessionRef.current?.selectWeapon(id) : undefined} />}
       {isTouch && <TouchControls input={touch} />}
       {snap?.notice && <UnlockNotice text={snap.notice} />}
-      {snap && !snap.localAlive && !snap.gameOver && snap.spectating && <SpectatorBanner name={snap.spectating} />}
+      {snap && !snap.localAlive && !snap.gameOver && snap.spectating && <SpectatorBanner name={snap.spectating} bleedSeconds={snap.bleedSeconds} reviveProgress={snap.reviveProgress} />}
       {!snap?.gameOver && !userPaused && (
         <div className="absolute left-3 top-3 z-20 flex gap-2">
           <button

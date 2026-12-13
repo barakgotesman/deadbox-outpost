@@ -5,6 +5,7 @@ import {
   BARRELS,
   ENEMIES,
   PICKUPS,
+  REVIVE,
   type BlinkDef,
   type EnemyDef,
   type RangedDef,
@@ -95,6 +96,7 @@ export function step(state: GameState, input: InputSnapshot | readonly InputSnap
   updateProjectiles(state, dt);
   updatePickups(state, dt);
   for (const p of state.players) tickCombo(p.combo, dt);
+  updateRevives(state, dt);
 
   state.tick++;
   state.time += dt;
@@ -103,6 +105,59 @@ export function step(state: GameState, input: InputSnapshot | readonly InputSnap
   if (state.players.every((p) => p.hp <= 0)) {
     state.gameOver = true;
     state.events.push({ type: 'gameOver' });
+  }
+}
+
+/**
+ * Co-op second chance. A connected player who just hit 0 HP and still has a revive becomes "downed":
+ * they bleed out slowly, and a living teammate standing in the revive zone for `REVIVE.durationSec`
+ * stands them back up with `REVIVE.hpFraction` of their health. Each player gets this once per run.
+ * Zombies already ignore anyone at 0 HP, so a downed player is safe from further damage.
+ * @param state Game state.
+ * @param dt Tick length.
+ */
+function updateRevives(state: GameState, dt: number): void {
+  for (const p of state.players) {
+    if (p.hp > 0) continue;
+    // A leaver cannot be revived, and a player who already used the second chance stays down.
+    if (!p.connected) {
+      p.downed = false;
+      p.revivesLeft = 0;
+      continue;
+    }
+    // First tick at 0 HP: enter the downed state (empty slots are disconnected, so they never get here).
+    if (!p.downed) {
+      if (p.revivesLeft <= 0) continue;
+      p.downed = true;
+      p.bleed = REVIVE.bleedOutSec;
+      p.reviveProgress = 0;
+    }
+
+    const helper = state.players.find(
+      (o) => o !== p && o.hp > 0 && o.connected && Math.hypot(o.x - p.x, o.z - p.z) <= REVIVE.radius,
+    );
+    if (helper) {
+      // The bleed timer pauses while someone is tending to the player.
+      p.reviveProgress = Math.min(1, p.reviveProgress + dt / REVIVE.durationSec);
+    } else {
+      p.reviveProgress = Math.max(0, p.reviveProgress - REVIVE.drainPerSec * dt);
+      p.bleed -= dt;
+    }
+
+    if (p.reviveProgress >= 1) {
+      p.hp = PLAYER.maxHp * REVIVE.hpFraction;
+      p.downed = false;
+      p.bleed = 0;
+      p.reviveProgress = 0;
+      p.revivesLeft--;
+      state.events.push({ type: 'revive', player: p.id, x: p.x, z: p.z });
+    } else if (p.bleed <= 0) {
+      // Bled out: permanently down, the second chance is gone.
+      p.downed = false;
+      p.bleed = 0;
+      p.reviveProgress = 0;
+      p.revivesLeft = 0;
+    }
   }
 }
 

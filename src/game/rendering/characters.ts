@@ -4,10 +4,11 @@ import {
   Mesh,
   MeshLambertMaterial,
   RingGeometry,
+  CircleGeometry,
   MeshBasicMaterial,
   type Scene,
 } from 'three';
-import { WEAPONS, type WeaponId } from '../../../shared/config/game';
+import { REVIVE, WEAPONS, type WeaponId } from '../../../shared/config/game';
 import type { PlayerColors } from '../../../shared/config/render';
 import type { Disposables } from './disposables';
 import { createWeaponModels, type WeaponModel } from './weaponModels';
@@ -23,6 +24,12 @@ export class PlayerRig {
   private recoil = 0;
   private readonly flash: Mesh;
   private flashTime = 0;
+  /** Ground marker of the revive zone: outline, progress fill and rising "+" motes (shown only while downed). */
+  private readonly zoneRing: Mesh;
+  private readonly zoneFill: Mesh;
+  private readonly motes: Mesh[] = [];
+  private downed = false;
+  private reviveProgress = 0;
 
   /**
    * @param scene Scene to add the rig to.
@@ -92,6 +99,32 @@ export class PlayerRig {
     });
     scene.add(this.group, ring);
     this.ring = ring;
+
+    // Revive zone: a green outline the size of the real zone, a disc that fills as the revive progresses,
+    // and a few "+" motes that float up while a teammate is healing.
+    this.zoneRing = new Mesh(
+      d.track(new RingGeometry(REVIVE.radius - 0.08, REVIVE.radius, 40).rotateX(-Math.PI / 2)),
+      d.track(new MeshBasicMaterial({ color: 0x7dff9a, transparent: true, opacity: 0.8, depthWrite: false })),
+    );
+    this.zoneFill = new Mesh(
+      d.track(new CircleGeometry(REVIVE.radius, 40).rotateX(-Math.PI / 2)),
+      d.track(new MeshBasicMaterial({ color: 0x4dff7a, transparent: true, opacity: 0.35, depthWrite: false })),
+    );
+    this.zoneRing.position.y = 0.05;
+    this.zoneFill.position.y = 0.045;
+    this.zoneRing.visible = false;
+    this.zoneFill.visible = false;
+    scene.add(this.zoneRing, this.zoneFill);
+    const moteGeo = d.track(new BoxGeometry(0.14, 0.14, 0.14));
+    const moteMat = d.track(new MeshBasicMaterial({ color: 0xb6ffc8 }));
+    for (let i = 0; i < 4; i++) {
+      const mote = new Mesh(moteGeo, moteMat);
+      mote.visible = false;
+      this.motes.push(mote);
+      scene.add(mote);
+    }
+    // Yaw first, then tip forward: lets a downed player curl over without the pitch following the aim.
+    this.group.rotation.order = 'YXZ';
   }
 
   private readonly ring: Mesh;
@@ -103,6 +136,20 @@ export class PlayerRig {
   setVisible(visible: boolean): void {
     this.group.visible = visible;
     this.ring.visible = visible && this.withRing;
+    if (!visible) this.setDowned(false, 0);
+  }
+
+  /**
+   * Switches between standing and the curled-up "downed" pose, and drives the revive-zone marker.
+   * @param downed True while the player is down and waiting for a revive.
+   * @param progress Revive progress 0..1 (fills the zone and starts the healing motes when above 0).
+   */
+  setDowned(downed: boolean, progress: number): void {
+    this.downed = downed;
+    this.reviveProgress = progress;
+    this.zoneRing.visible = downed;
+    this.zoneFill.visible = downed && progress > 0;
+    if (!downed || progress <= 0) for (const m of this.motes) m.visible = false;
   }
 
   /**
@@ -143,7 +190,13 @@ export class PlayerRig {
   update(x: number, z: number, dirX: number, dirZ: number, speed: number, time: number, dt: number): void {
     this.group.position.set(x, 0, z);
     this.group.rotation.y = Math.atan2(dirX, dirZ);
-    const moving = speed > 0.3;
+    // Downed: curled forward and squashed low to the ground, no walking or gun recoil.
+    const curl = this.downed;
+    this.group.rotation.x = curl ? 1.25 : 0;
+    this.group.scale.y = curl ? 0.7 : 1;
+    this.group.position.y = curl ? 0.15 : 0;
+    this.updateRevivePose(x, z, time);
+    const moving = !curl && speed > 0.3;
     const swing = moving ? Math.sin(time * 11) * 0.7 : 0;
     this.legL.rotation.x = swing;
     this.legR.rotation.x = -swing;
@@ -157,5 +210,28 @@ export class PlayerRig {
     this.flash.visible = this.flashTime > 0;
     this.ring.position.x = x;
     this.ring.position.z = z;
+  }
+
+  /**
+   * Animates the revive-zone marker: the outline pulses, the fill grows with progress and the motes rise.
+   * @param x Player world x.
+   * @param z Player world z.
+   * @param time Render time seconds.
+   */
+  private updateRevivePose(x: number, z: number, time: number): void {
+    if (!this.downed) return;
+    this.zoneRing.position.set(x, 0.05, z);
+    this.zoneFill.position.set(x, 0.045, z);
+    (this.zoneRing.material as MeshBasicMaterial).opacity = 0.55 + Math.sin(time * 5) * 0.25;
+    this.zoneFill.scale.setScalar(Math.max(0.001, this.reviveProgress));
+    if (this.reviveProgress <= 0) return;
+    // Each mote rises from the player's body, offset in phase so there is always one in the air.
+    this.motes.forEach((m, i) => {
+      const t = (time * 0.9 + i / this.motes.length) % 1;
+      const a = i * 1.7 + time;
+      m.visible = true;
+      m.position.set(x + Math.cos(a) * 0.4, 0.3 + t * 1.6, z + Math.sin(a) * 0.4);
+      m.scale.setScalar(1 - t * 0.6);
+    });
   }
 }

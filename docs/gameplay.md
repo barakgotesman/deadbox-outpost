@@ -17,6 +17,14 @@ Up to **4 players** on one local network. One player hosts; the host decides whe
 
 Single-player is the same simulation with one player. Saving and Continue apply to single-player only.
 
+## Co-op revive (confirmed by Barak)
+
+- A connected player who reaches 0 HP while teammates are still up is **downed**: they stay on the field curled up, and zombies ignore them.
+- A living teammate standing within the revive zone (`REVIVE.radius`) for `REVIVE.durationSec` (3 s) stands them back up with 70% HP. There is no button; walking into the zone is the action. Progress drains when the teammate leaves.
+- Each player gets **one** revive per run (`REVIVE.perPlayer`). Going down again, or bleeding out, is final.
+- A downed player bleeds out slowly (`REVIVE.bleedOutSec`, paused while being revived). Bleeding out forfeits the second chance.
+- Single-player is unchanged: 0 HP ends the run. The run still ends as soon as nobody is standing.
+
 ## Status
 
 The shared simulation supports multiple players (`GameState.players`, per-player inputs, scoring and difficulty scaling). The protocol (`shared/protocol`, documented in `docs/protocol.md`) and the Node host server (`server/`: room, lobby, authoritative loop, snapshots) are built and tested. The browser side is built too: the connection (`src/net`), a remote session that renders host snapshots (about one snapshot behind, interpolated), the Open room and Join room screens, the lobby, the scoreboard, the spectator view and per-player results. Not done yet: client-side prediction (not needed on a LAN so far), reconnecting after a drop, and a test on two physical devices over Wi-Fi.

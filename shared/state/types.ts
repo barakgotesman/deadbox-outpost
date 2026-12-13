@@ -46,6 +46,14 @@ export interface Player {
   weapon: WeaponId;
   /** Ammo per weapon; the pistol entry is unused (infinite). */
   ammo: Record<WeaponId, number>;
+  /** True while down (hp 0) and still revivable by a teammate. */
+  downed: boolean;
+  /** Seconds left before a downed player bleeds out for good (0 when not downed). */
+  bleed: number;
+  /** Revive progress 0..1 while a teammate stands in the revive zone. */
+  reviveProgress: number;
+  /** Revivals this player still has; 0 once the second chance is used up (or they bled out). */
+  revivesLeft: number;
 }
 
 /** One zombie. `id` is stable for the lifetime of the run. */
@@ -117,6 +125,7 @@ export type GameEvent =
   | { type: 'barrelHit'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'heal'; player: number; x: number; z: number; amount: number }
   | { type: 'playerHurt'; player: number; amount: number }
+  | { type: 'revive'; player: number; x: number; z: number }
   | { type: 'gameOver' };
 
 /** Whole simulation state. Mutated in place by `step` for speed; deterministic given seed + inputs. */
