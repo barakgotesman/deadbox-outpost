@@ -86,6 +86,10 @@ export interface HudSnapshot {
   reviveProgress: number;
   /** Every player's score line, in id order. */
   scoreboard: ScoreRow[];
+  /** Someone who is not here right now (minimized, reconnecting), or null. LAN matches only. */
+  waitingFor: { name: string; isHost: boolean } | null;
+  /** This player's own link to the host: fine, reconnecting after a drop, or silent for a while. */
+  link: 'ok' | 'reconnecting' | 'stalled';
 }
 
 /** Live loop diagnostics for the dev overlay. */

@@ -40,8 +40,17 @@ export function spectateTarget(state: GameState, localId: number): Player | null
  * @param localId Id of the player this screen belongs to.
  * @param nameOf Display name of a player id.
  * @param notice Banner text to show, or null.
+ * @param link Network state of this screen's own connection (always fine in a local game).
+ * @param waitingFor Teammate who is away, or null.
  */
-export function buildHudSnapshot(state: GameState, localId: number, nameOf: (id: number) => string, notice: string | null): HudSnapshot {
+export function buildHudSnapshot(
+  state: GameState,
+  localId: number,
+  nameOf: (id: number) => string,
+  notice: string | null,
+  link: HudSnapshot['link'] = 'ok',
+  waitingFor: HudSnapshot['waitingFor'] = null,
+): HudSnapshot {
   const me = state.players.find((p) => p.id === localId) ?? state.players[0];
   const localAlive = me.hp > 0;
   const watched = localAlive ? null : spectateTarget(state, me.id);
@@ -87,5 +96,7 @@ export function buildHudSnapshot(state: GameState, localId: number, nameOf: (id:
     bleedSeconds: me.downed ? Math.ceil(me.bleed) : 0,
     reviveProgress: me.downed ? me.reviveProgress : 0,
     scoreboard,
+    waitingFor,
+    link,
   };
 }

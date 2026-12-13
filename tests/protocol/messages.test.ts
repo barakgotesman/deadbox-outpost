@@ -68,7 +68,7 @@ describe('client messages', () => {
 
 describe('server messages', () => {
   it('accepts welcome, lobby, pong and error', () => {
-    expect(parseServerMessage(JSON.stringify({ t: 'welcome', v: 1, playerId: 0, isHost: true, roomCode: 'AB3D' }))).not.toBeNull();
+    expect(parseServerMessage(JSON.stringify({ t: 'welcome', v: 1, playerId: 0, isHost: true, roomCode: 'AB3D', token: 'TOKEN' }))).not.toBeNull();
     expect(
       parseServerMessage(
         JSON.stringify({

@@ -6,7 +6,7 @@ import { GameRenderer } from '../../game/rendering/GameRenderer';
 import { LocalSession } from '../../game/session/LocalSession';
 import type { GameSession, HudSnapshot } from '../../game/session/types';
 import { GameOver } from '../game-over/GameOver';
-import { Hud, PlayerLabel, UnlockNotice } from '../hud/Hud';
+import { ConnectionNotice, Hud, PlayerLabel, UnlockNotice } from '../hud/Hud';
 import { Scoreboard, SpectatorBanner } from '../hud/Scoreboard';
 import { WeaponBar } from '../hud/WeaponBar';
 import { PerfOverlay } from '../../dev/PerfOverlay';
@@ -170,6 +170,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
       {isTouch && <TouchControls input={touch} />}
       {snap?.notice && <UnlockNotice text={snap.notice} />}
       {snap && !snap.localAlive && !snap.gameOver && snap.spectating && <SpectatorBanner name={snap.spectating} bleedSeconds={snap.bleedSeconds} reviveProgress={snap.reviveProgress} />}
+      {online && snap && !snap.gameOver && <ConnectionNotice link={snap.link} waitingFor={snap.waitingFor} />}
       {!snap?.gameOver && !userPaused && (
         <div className="absolute left-3 top-3 z-20 flex gap-2">
           <button

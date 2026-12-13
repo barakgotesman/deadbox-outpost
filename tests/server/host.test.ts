@@ -167,7 +167,8 @@ describe('a LAN match over real sockets', () => {
     const sameTick = snapsB.find((o) => o.t === 'snap' && common?.t === 'snap' && o.tick === common.tick);
     expect(JSON.stringify(sameTick)).toBe(JSON.stringify(common));
 
-    a.ws.close();
+    // A polite leave ends the room at once (a dropped socket would get a reconnect grace period instead).
+    a.say({ t: 'leave' });
     await b.waitFor((m) => m.t === 'error' && m.code === 'host_left');
     expect(await closed(b.ws)).toBe(1000);
   });

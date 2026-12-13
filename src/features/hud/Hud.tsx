@@ -56,3 +56,25 @@ export function UnlockNotice({ text }: { text: string }) {
     </div>
   );
 }
+
+/**
+ * Popup shown in a LAN match when the game cannot be trusted to be live: this player's own link is
+ * reconnecting or silent, or a teammate (usually the host) is away, for example with the window minimized.
+ * @param props The player's link state and the away teammate, if any.
+ */
+export function ConnectionNotice({ link, waitingFor }: { link: HudSnapshot['link']; waitingFor: HudSnapshot['waitingFor'] }) {
+  // Our own link problem comes first: if it is broken, what we know about others is stale anyway.
+  const own = link === 'reconnecting' ? 'Connection lost... trying to reconnect' : link === 'stalled' ? 'The host is not responding... please wait' : null;
+  const away = waitingFor ? `${waitingFor.isHost ? 'The host' : waitingFor.name} is not here... please wait` : null;
+  const text = own ?? away;
+  if (!text) return null;
+  return (
+    <div role="alert" className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/40 backdrop-blur-[2px]">
+      <div className="flex flex-col items-center gap-3 rounded bg-black/75 px-8 py-5 text-center font-mono text-white">
+        <span className="h-6 w-6 animate-spin rounded-full border-4 border-amber-300 border-t-transparent" aria-hidden="true" />
+        <p className="text-xl font-black text-amber-300">{text}</p>
+        {own === null && waitingFor && <p className="text-xs text-white/70">The game keeps running; they stand still until they are back.</p>}
+      </div>
+    </div>
+  );
+}

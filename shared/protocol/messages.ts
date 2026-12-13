@@ -20,6 +20,8 @@ export const helloSchema = z.object({
   v: z.number().int(),
   name: nameSchema,
   roomCode: z.string().max(16).optional(),
+  /** Session token from an earlier `welcome`: asks to take back a slot after a dropped connection. */
+  resume: z.string().max(64).optional(),
 });
 
 /** Host-only: start the match from the lobby. */
@@ -63,6 +65,7 @@ export const ERROR_CODES = [
   'not_joined',
   'rate_limited',
   'host_left',
+  'session_expired',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -73,6 +76,8 @@ export const welcomeSchema = z.object({
   playerId: z.number().int().min(0),
   isHost: z.boolean(),
   roomCode: z.string(),
+  /** Secret that lets this browser reclaim its slot after a dropped connection. */
+  token: z.string().max(64),
 });
 
 /** Who is in the room and what phase it is in. Sent on every change. */
@@ -121,6 +126,8 @@ export const snapPlayerSchema = z.object({
   bleed: finite,
   revive: finite,
   revivesLeft: z.number().int().min(0),
+  /** True while the player is not sending input (tab minimized) or is reconnecting; they stand still. */
+  away: z.boolean(),
 });
 
 /**

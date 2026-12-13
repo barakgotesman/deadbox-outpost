@@ -1,6 +1,6 @@
 # LAN protocol
 
-One WebSocket per player at `/ws` on the host's port, JSON text only. Schemas and limits live in `shared/protocol/messages.ts` and `shared/config/net.ts`; both host and browser import them. Current version: **2** (v2 added the revive fields `downed`, `bleed`, `revive`, `revivesLeft` to snapshot players and the `revive` event) (`NET.protocolVersion`).
+One WebSocket per player at `/ws` on the host's port, JSON text only. Schemas and limits live in `shared/protocol/messages.ts` and `shared/config/net.ts`; both host and browser import them. Current version: **3** (v2 added the revive fields to snapshot players and the `revive` event; v3 added `welcome.token`, `hello.resume`, the `session_expired` error and `away` on snapshot players) (`NET.protocolVersion`).
 
 ## Rules
 

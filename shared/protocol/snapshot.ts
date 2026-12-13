@@ -13,8 +13,9 @@ function r2(v: number): number {
  * Builds a full authoritative snapshot of the world for clients.
  * @param state Current game state (not mutated).
  * @param events Gameplay events since the previous snapshot.
+ * @param away Ids of players who are not sending input right now.
  */
-export function encodeSnapshot(state: GameState, events: readonly GameEvent[]): SnapshotMessage {
+export function encodeSnapshot(state: GameState, events: readonly GameEvent[], away: ReadonlySet<number> = new Set()): SnapshotMessage {
   return {
     t: 'snap',
     tick: state.tick,
@@ -38,6 +39,7 @@ export function encodeSnapshot(state: GameState, events: readonly GameEvent[]): 
       bleed: r2(p.bleed),
       revive: r2(p.reviveProgress),
       revivesLeft: p.revivesLeft,
+      away: away.has(p.id),
     })),
     // `charge` is the blink / throw wind-up time left, which drives the strobe and the arms-up pose.
     zombies: state.zombies.map((z) => [z.id, ENEMY_KIND_ORDER.indexOf(z.kind), r2(z.x), r2(z.z), z.hp, r2(z.telegraph)]),

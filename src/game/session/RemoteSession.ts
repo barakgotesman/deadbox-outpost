@@ -1,4 +1,5 @@
 import { MAX_FRAME_DELTA, WEAPONS, WEAPON_ORDER, type WeaponId } from '../../../shared/config/game';
+import { NET } from '../../../shared/config/net';
 import { HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
 import type { ServerMessage } from '../../../shared/protocol/messages';
 import type { GameEvent, InputSnapshot } from '../../../shared/state/types';
@@ -25,6 +26,8 @@ export class RemoteSession implements GameSession {
   private readonly world = new RemoteWorld();
   private readonly listeners = new Set<(s: HudSnapshot) => void>();
   private readonly names: Map<number, string>;
+  /** Id of the host player (from the lobby), so the notice can say "the host". */
+  private hostId = 0;
   private pendingEvents: GameEvent[] = [];
   private pendingSelect: WeaponId | null = null;
   private unsubscribe: (() => void) | null = null;
@@ -142,7 +145,10 @@ export class RemoteSession implements GameSession {
       }
     } else if (m.t === 'lobby') {
       this.names.clear();
-      for (const p of m.players) this.names.set(p.id, p.name);
+      for (const p of m.players) {
+        this.names.set(p.id, p.name);
+        if (p.isHost) this.hostId = p.id;
+      }
       this.view.setPlayerNames?.(this.names);
       this.hudTimer = HUD_SNAPSHOT_INTERVAL;
     }
@@ -173,7 +179,7 @@ export class RemoteSession implements GameSession {
     this.hudTimer += dt;
     if (this.hudTimer >= HUD_SNAPSHOT_INTERVAL) {
       this.hudTimer = 0;
-      const snap = buildHudSnapshot(this.world.state, this.localId, (id) => this.nameOf(id), this.notice);
+      const snap = buildHudSnapshot(this.world.state, this.localId, (id) => this.nameOf(id), this.notice, this.linkState(), this.awayPlayer());
       for (const cb of this.listeners) cb(snap);
     }
   };
@@ -206,6 +212,20 @@ export class RemoteSession implements GameSession {
       weapon: this.pendingSelect,
     });
     this.pendingSelect = null;
+  }
+
+  /** State of this screen's own connection: reconnecting, silent for too long, or fine. */
+  private linkState(): HudSnapshot['link'] {
+    if (this.client.reconnecting) return 'reconnecting';
+    return performance.now() - this.client.lastMessageAt > NET.stallAfterMs ? 'stalled' : 'ok';
+  }
+
+  /** The teammate to wait for, if anyone is away: the host first, because the others cannot do without them. */
+  private awayPlayer(): HudSnapshot['waitingFor'] {
+    const away = [...this.world.awayIds].filter((id) => id !== this.localId);
+    if (away.length === 0) return null;
+    const id = away.includes(this.hostId) ? this.hostId : away[0];
+    return { name: this.nameOf(id), isHost: id === this.hostId };
   }
 
   /**

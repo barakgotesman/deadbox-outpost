@@ -51,7 +51,16 @@ interface Member {
   input: InputSnapshot;
   /** Weapon request waiting for the next tick (a one-shot, never repeated). */
   pendingSelect: WeaponId | null;
+  /** Secret the browser presents to reclaim this slot after a dropped connection. */
+  token: string;
+  /** Clock time (ms) of the last input message; a long silence means the tab is minimized or frozen. */
+  lastInputAt: number;
+  /** Clock time (ms) the connection dropped mid-match, or null while connected. The slot is held until the grace ends. */
+  dropAt: number | null;
 }
+
+/** Stand-in connection for a member whose socket is gone: everything sent to it is discarded. */
+const NO_CONNECTION: Connection = { send: () => undefined, close: () => undefined };
 
 /** Per-connection bookkeeping, including connections that have not said hello yet. */
 interface ConnState {
@@ -74,6 +83,7 @@ const ERROR_TEXT: Readonly<Record<ErrorCode, string>> = {
   not_joined: 'Join the room first.',
   rate_limited: 'Too many messages.',
   host_left: 'The host left the room.',
+  session_expired: 'Your place in the match is gone. Go back to the menu and rejoin.',
 };
 
 /**
@@ -219,6 +229,7 @@ export class Room {
         else if (this.phase !== 'playing') this.startMatch();
         break;
       case 'input':
+        member.lastInputAt = this.now();
         // Clamp everything: the host never trusts a client's numbers.
         member.input = {
           moveX: clamp(msg.moveX, -1, 1),
@@ -231,7 +242,7 @@ export class Room {
         if (msg.weapon) member.pendingSelect = msg.weapon;
         break;
       case 'leave':
-        this.drop(cs);
+        this.drop(cs, true);
         cs.conn.close(1000, 'left');
         break;
       default:
@@ -250,6 +261,7 @@ export class Room {
       return;
     }
     if (msg.v !== NET.protocolVersion) return this.fail(cs, 'version_mismatch', true);
+    if (msg.resume) return this.resume(cs, msg.resume);
     if (msg.roomCode && msg.roomCode.toUpperCase() !== this.code) return this.fail(cs, 'wrong_room', true);
     if (this.phase === 'playing') return this.fail(cs, 'game_started', true);
     if (this.members.length >= NET.maxPlayers) return this.fail(cs, 'room_full', true);
@@ -264,11 +276,48 @@ export class Room {
       isHost: this.members.length === 0,
       input: { ...EMPTY_INPUT },
       pendingSelect: null,
+      token: this.makeToken(),
+      lastInputAt: this.now(),
+      dropAt: null,
     };
     cs.member = member;
     this.members.push(member);
-    this.send(cs.conn, { t: 'welcome', v: NET.protocolVersion, playerId: slot, isHost: member.isHost, roomCode: this.code });
+    this.send(cs.conn, { t: 'welcome', v: NET.protocolVersion, playerId: slot, isHost: member.isHost, roomCode: this.code, token: member.token });
     this.broadcastLobby();
+  }
+
+  /**
+   * Gives a player their slot back after a dropped connection, if the grace period has not ended.
+   * @param cs The new connection.
+   * @param token Session token from the player's earlier `welcome`.
+   */
+  private resume(cs: ConnState, token: string): void {
+    const member = this.members.find((m) => m.token === token);
+    if (!member || cs.member) return this.fail(cs, 'session_expired', true);
+    // A half-open old socket may still be around: retire it so its late close cannot drop the player again.
+    if (member.dropAt === null) member.conn.close(1000, 'replaced');
+    member.conn = cs.conn;
+    member.dropAt = null;
+    member.lastInputAt = this.now();
+    member.input = { ...EMPTY_INPUT };
+    member.pendingSelect = null;
+    cs.member = member;
+    this.send(cs.conn, { t: 'welcome', v: NET.protocolVersion, playerId: member.slot, isHost: member.isHost, roomCode: this.code, token: member.token });
+    this.broadcastLobby();
+    if (this.state) this.send(cs.conn, encodeSnapshot(this.state, [], this.awayIds()));
+  }
+
+  /** Random session token (not used by the simulation, so `random` is fine). */
+  private makeToken(): string {
+    let token = '';
+    for (let i = 0; i < 24; i++) token += NET.roomCodeAlphabet[Math.floor(this.random() * NET.roomCodeAlphabet.length)];
+    return token;
+  }
+
+  /** Ids of players who are reconnecting or have sent no input for `NET.awayAfterMs`. */
+  private awayIds(): Set<number> {
+    const t = this.now();
+    return new Set(this.members.filter((m) => m.dropAt !== null || t - m.lastInputAt > NET.awayAfterMs).map((m) => m.slot));
   }
 
   /**
@@ -304,6 +353,7 @@ export class Room {
     for (const m of this.members) {
       m.input = { ...EMPTY_INPUT };
       m.pendingSelect = null;
+      m.lastInputAt = this.now();
     }
     this.broadcastLobby();
     this.broadcastSnapshot();
@@ -318,9 +368,17 @@ export class Room {
     const state = this.state;
     if (this.phase !== 'playing' || !state) return;
 
+    this.expireDropped();
+    const away = this.awayIds();
     const inputs: InputSnapshot[] = state.players.map((p) => {
       const m = this.members.find((mm) => mm.slot === p.id);
       if (!m) return EMPTY_INPUT;
+      // An away player (tab minimized, reconnecting) stands still and stops firing instead of repeating
+      // their last held keys; they keep facing the same way.
+      if (away.has(p.id)) {
+        m.pendingSelect = null;
+        return { ...EMPTY_INPUT, aimX: p.x + p.dirX, aimZ: p.z + p.dirZ };
+      }
       const input = { ...m.input, selectWeapon: m.pendingSelect };
       m.pendingSelect = null;
       return input;
@@ -341,14 +399,42 @@ export class Room {
   }
 
   /**
-   * Removes a connection from the room (client left, socket closed or was dropped).
+   * Handles a connection ending. In a running match a dropped player keeps their slot for
+   * `NET.reconnectGraceMs` so their browser can reconnect (the match continues, they stand still);
+   * everywhere else, and on a polite leave or a rule violation, they are removed at once.
    * @param cs Connection state.
+   * @param immediate True to remove the player now instead of holding the slot.
    */
-  private drop(cs: ConnState): void {
+  private drop(cs: ConnState, immediate = false): void {
     if (cs.closed) return;
     cs.closed = true;
     const member = cs.member;
     if (!member) return;
+    // A connection that was already replaced by a reconnect must not affect the player any more.
+    if (member.conn !== cs.conn) return;
+    if (!immediate && this.phase === 'playing' && this.state) {
+      member.conn = NO_CONNECTION;
+      member.dropAt = this.now();
+      member.input = { ...EMPTY_INPUT };
+      this.broadcastLobby();
+      return;
+    }
+    this.removeMember(member);
+  }
+
+  /** Removes players whose reconnect grace period has run out. */
+  private expireDropped(): void {
+    const t = this.now();
+    for (const m of [...this.members]) {
+      if (m.dropAt !== null && t - m.dropAt >= NET.reconnectGraceMs) this.removeMember(m);
+    }
+  }
+
+  /**
+   * Takes a player out of the room for good.
+   * @param member The player.
+   */
+  private removeMember(member: Member): void {
     this.members = this.members.filter((m) => m !== member);
     if (member.isHost) {
       this.closeRoom();
@@ -385,7 +471,7 @@ export class Room {
     this.send(cs.conn, { t: 'error', code, message: ERROR_TEXT[code] });
     if (close) {
       cs.conn.close(1008, code);
-      this.drop(cs);
+      this.drop(cs, true);
     }
   }
 
@@ -421,7 +507,7 @@ export class Room {
       roomCode: this.code,
       maxPlayers: NET.maxPlayers,
       joinUrls: [...this.joinUrls],
-      players: this.members.map((m) => ({ id: m.slot, name: m.name, isHost: m.isHost, connected: true })),
+      players: this.members.map((m) => ({ id: m.slot, name: m.name, isHost: m.isHost, connected: m.dropAt === null })),
     };
   }
 
@@ -434,7 +520,7 @@ export class Room {
   /** Sends a full snapshot (with the batched events) to everyone, serialising it only once. */
   private broadcastSnapshot(): void {
     if (!this.state) return;
-    const text = JSON.stringify(encodeSnapshot(this.state, this.pendingEvents));
+    const text = JSON.stringify(encodeSnapshot(this.state, this.pendingEvents, this.awayIds()));
     this.pendingEvents = [];
     this.ticksSinceSnapshot = 0;
     for (const m of this.members) m.conn.send(text);

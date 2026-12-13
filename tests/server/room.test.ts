@@ -296,11 +296,13 @@ describe('running a match', () => {
   });
 
   it('keeps going when a player leaves, and downs the leaver', () => {
-    const { room } = makeRoom();
+    const { room, clock } = makeRoom();
     const a = join(room, 'Ana');
     const b = join(room, 'Ben');
     a.say({ t: 'start' });
     b.handle.disconnect();
+    // The slot is held for the grace period; once it passes, the leaver is downed and gone.
+    clock.t += NET.reconnectGraceMs + 1;
     ticks(room, 10);
     const p1 = room.state?.players[1];
     expect(p1?.connected).toBe(false);
@@ -332,7 +334,7 @@ describe('host leaving', () => {
     const a = join(room, 'Ana');
     const b = join(room, 'Ben');
     a.say({ t: 'start' });
-    a.handle.disconnect();
+    a.say({ t: 'leave' });
     expect(b.ofType('error').at(-1)?.code).toBe('host_left');
     expect(b.closed).not.toBeNull();
     expect(room.size).toBe(0);
@@ -347,5 +349,79 @@ describe('host leaving', () => {
     b.say({ t: 'leave' });
     expect(b.closed).not.toBeNull();
     expect(room.size).toBe(1);
+  });
+});
+
+describe('away players and reconnecting', () => {
+  /** Starts a two-player match and returns the pieces the tests need. */
+  function startTwo(): { room: Room; clock: { t: number }; a: FakeConn; b: FakeConn } {
+    const { room, clock } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    a.say({ t: 'start' });
+    return { room, clock, a, b };
+  }
+
+  it('marks a player away when their input stops, and releases their held keys', () => {
+    const { room, clock, a, b } = startTwo();
+    a.say({ ...INPUT, moveX: 1 });
+    b.say({ ...INPUT, seq: 2 });
+    ticks(room, 10);
+    const x = room.state?.players[0].x ?? 0;
+    expect(x).toBeGreaterThan(0);
+    // Ana's window is minimized: no more input arrives, only time passes.
+    clock.t += NET.awayAfterMs + 1;
+    b.say({ ...INPUT, seq: 3 });
+    ticks(room, NET.hostTickRate);
+    expect(room.state?.players[0].x).toBeCloseTo(room.state?.players[0].prevX ?? 0);
+    const snap = b.ofType('snap').at(-1);
+    expect(snap?.players.map((p) => p.away)).toEqual([true, false]);
+    // Her input resumes: she is back and moves again.
+    a.say({ ...INPUT, moveX: 1, seq: 4 });
+    const before = room.state?.players[0].x ?? 0;
+    ticks(room, 10);
+    expect(room.state?.players[0].x).toBeGreaterThan(before);
+  });
+
+  it('holds a dropped player slot and gives it back to a client with the token', () => {
+    const { room, clock, a, b } = startTwo();
+    const token = b.ofType('welcome')[0].token;
+    b.handle.disconnect();
+    expect(a.ofType('lobby').at(-1)?.players.find((p) => p.name === 'Ben')?.connected).toBe(false);
+    clock.t += 5000;
+    ticks(room, 5);
+    expect(room.state?.players[1].connected).toBe(true);
+
+    const b2 = new FakeConn();
+    b2.handle = room.connect(b2);
+    b2.say({ t: 'hello', v: NET.protocolVersion, name: 'Ben', resume: token });
+    expect(b2.ofType('welcome')[0]).toMatchObject({ playerId: 1, isHost: false, token });
+    expect(b2.ofType('snap')).toHaveLength(1);
+    expect(a.ofType('lobby').at(-1)?.players.find((p) => p.name === 'Ben')?.connected).toBe(true);
+    // The old socket closing late must not drop the returned player again.
+    b.handle.disconnect();
+    expect(a.ofType('lobby').at(-1)?.players.find((p) => p.name === 'Ben')?.connected).toBe(true);
+  });
+
+  it('keeps the room alive while the host reconnects, and closes it when the grace ends', () => {
+    const { room, clock, a, b } = startTwo();
+    a.handle.disconnect();
+    expect(b.ofType('error')).toHaveLength(0);
+    clock.t += NET.reconnectGraceMs - 1000;
+    ticks(room, 1);
+    expect(room.size).toBe(2);
+    clock.t += 2000;
+    ticks(room, 1);
+    expect(b.ofType('error').at(-1)?.code).toBe('host_left');
+    expect(room.size).toBe(0);
+  });
+
+  it('refuses a resume with an unknown token', () => {
+    const { room } = startTwo();
+    const c = new FakeConn();
+    c.handle = room.connect(c);
+    c.say({ t: 'hello', v: NET.protocolVersion, name: 'X', resume: 'NOPE' });
+    expect(c.ofType('error')[0].code).toBe('session_expired');
+    expect(c.closed).not.toBeNull();
   });
 });

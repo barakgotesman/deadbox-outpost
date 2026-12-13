@@ -29,6 +29,9 @@ export class RemoteWorld {
     events: [],
   };
 
+  /** Ids of players who are not sending input right now (tab minimized, reconnecting). */
+  awayIds: ReadonlySet<number> = new Set();
+
   private appliedAt = 0;
   private received = false;
 
@@ -117,6 +120,7 @@ export class RemoteWorld {
     s.barrels = msg.barrels.map((b): Barrel => ({ id: b.id, x: b.x, z: b.z, radius: BARRELS.radius, hp: b.hp, fuse: b.fuse, owner: 0 }));
     s.pickups = msg.pickups.map((p): Pickup => ({ id: p.id, x: p.x, z: p.z, life: p.life }));
 
+    this.awayIds = new Set(msg.players.filter((p) => p.away).map((p) => p.id));
     s.tick = msg.tick;
     s.time = msg.time;
     s.gameOver = msg.over;
