@@ -56,6 +56,17 @@ export interface Zombie {
   shootTimer: number;
 }
 
+/** An explosive barrel. `fuse` is -1 while idle, counts down once lit, and is -2 after it has exploded. */
+export interface Barrel {
+  id: number;
+  x: number;
+  z: number;
+  /** Collision radius (copied from config so barrels can be treated as circles). */
+  radius: number;
+  hp: number;
+  fuse: number;
+}
+
 /** A health box lying on the map. */
 export interface Pickup {
   id: number;
@@ -87,6 +98,8 @@ export type GameEvent =
   | { type: 'hit'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'kill'; x: number; z: number; dirX: number; dirZ: number; points: number; multiplier: number }
   | { type: 'blink'; fromX: number; fromZ: number; toX: number; toZ: number }
+  | { type: 'explosion'; x: number; z: number; radius: number }
+  | { type: 'barrelHit'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'heal'; x: number; z: number; amount: number }
   | { type: 'playerHurt'; amount: number }
   | { type: 'gameOver' };
@@ -100,6 +113,10 @@ export interface GameState {
   zombies: Zombie[];
   /** Enemy projectiles in flight. */
   projectiles: Projectile[];
+  /** Explosive barrels on the map. */
+  barrels: Barrel[];
+  /** Seconds until the next barrel refill (only counts down while below the barrel count). */
+  barrelTimer: number;
   /** Health boxes on the map. */
   pickups: Pickup[];
   /** Seconds until the next health-box spawn check. */

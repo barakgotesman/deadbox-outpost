@@ -12,11 +12,13 @@ import {
   WebGLRenderer,
 } from 'three';
 import { WEAPONS } from '../../../shared/config/game';
-import { CROWD_CAPACITY, PARTICLES, SHADOW, SHAKE } from '../../../shared/config/render';
+import { CROWD_CAPACITY, EXPLOSION, PARTICLES, SHADOW, SHAKE } from '../../../shared/config/render';
 import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/types';
 import { CameraRig } from './cameras';
 import { PlayerRig } from './characters';
 import { ZombieCrowd } from './enemyCrowd';
+import { BarrelView } from './barrelView';
+import { ExplosionFx } from './explosions';
 import { PickupView } from './pickups';
 import { ProjectileView } from './projectiles';
 import { Disposables } from './disposables';
@@ -59,6 +61,11 @@ export class GameRenderer {
   private crowd: ZombieCrowd | null = null;
   private projectiles: ProjectileView | null = null;
   private pickups: PickupView | null = null;
+  private barrelView: BarrelView | null = null;
+  private explosions: ExplosionFx | null = null;
+  /** Latest player position, used to scale explosion shake by distance. */
+  private lastPx = 0;
+  private lastPz = 0;
   private player: PlayerRig | null = null;
   private time = 0;
   private aimX = 0;
@@ -118,6 +125,8 @@ export class GameRenderer {
     this.crowd = new ZombieCrowd(this.scene, this.disposables, this.shadows);
     this.projectiles = new ProjectileView(this.scene, this.disposables);
     this.pickups = new PickupView(this.scene, this.disposables);
+    this.barrelView = new BarrelView(this.scene, this.disposables);
+    this.explosions = new ExplosionFx(this.scene, this.disposables);
     this.player = new PlayerRig(this.scene, this.disposables);
 
     this.input = new InputController(renderer.domElement);
@@ -150,6 +159,7 @@ export class GameRenderer {
   reset(): void {
     this.decals?.clear();
     this.particles?.clear();
+    this.explosions?.clear();
   }
 
   /** Returns true once per dev stress-key press (the session spawns the extra zombies). */
@@ -211,6 +221,8 @@ export class GameRenderer {
     const px = p.prevX + (p.x - p.prevX) * alpha;
     const pz = p.prevZ + (p.z - p.prevZ) * alpha;
 
+    this.lastPx = px;
+    this.lastPz = pz;
     for (const e of events) this.applyEvent(e);
 
     this.rig.update(px, pz, p.dirX, p.dirZ, dt);
@@ -224,10 +236,12 @@ export class GameRenderer {
     player.setWeapon(p.weapon);
     player.update(px, pz, p.dirX, p.dirZ, speed, this.time, dt);
     crowd.update(state.zombies, alpha, this.time, px, pz);
+    this.barrelView?.update(state.barrels, shadows, this.time);
     this.projectiles?.update(state.projectiles, alpha, this.time);
     this.pickups?.update(state.pickups, this.time);
     shadows.end();
     tracers.update(dt);
+    this.explosions?.update(dt);
     this.particles?.update(dt);
     this.floats?.update(dt);
     this.hurt?.update(dt);
@@ -274,6 +288,18 @@ export class GameRenderer {
         this.particles?.burst(e.x, e.z, e.dirX, e.dirZ, PARTICLES.perKill, 6);
         this.rig.kick(SHAKE.kill);
         this.spawnKillText(e.x, e.z, e.points, e.multiplier);
+        break;
+      }
+      case 'barrelHit':
+        // A few orange sparks where the bullet struck.
+        this.particles?.burst(e.x, e.z, -e.dirX, -e.dirZ, 4, 5, true);
+        break;
+      case 'explosion': {
+        this.explosions?.spawn(e.x, e.z, e.radius);
+        this.particles?.burst(e.x, e.z, 0, 0, EXPLOSION.embers, 9, true);
+        // Shake fades linearly with distance, so a far blast is only a rumble.
+        const dist = Math.hypot(e.x - this.lastPx, e.z - this.lastPz);
+        this.rig.kick(SHAKE.explosion * Math.max(0, 1 - dist / SHAKE.explosionRange));
         break;
       }
       case 'playerHurt':

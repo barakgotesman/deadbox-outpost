@@ -369,6 +369,44 @@ export const SPAWN = {
   lobberChanceMax: 0.08,
 } as const;
 
+/** Explosive barrels: shoot one and it blows up, hurting everything nearby (including the player). */
+export const BARRELS = {
+  /** Barrels on the map at the start of a run, and the number the map refills toward. */
+  count: 10,
+  /** Seconds between refills when below `count`. */
+  respawnSeconds: 18,
+  /** Hits a barrel takes before it explodes. */
+  hp: 3,
+  /** Collision radius: it blocks bullets and bodies. */
+  radius: 0.5,
+  /** Blast radius (m). */
+  blastRadius: 6,
+  /** Damage to an enemy at the blast centre, falling to `zombieMinFraction` of it at the edge. */
+  zombieDamage: 12,
+  zombieMinFraction: 0.35,
+  /** Distance an enemy is thrown at the centre (m), scaled by the falloff. */
+  zombieKnockback: 3.5,
+  /** Damage to the player at the centre, falling to `playerMinFraction` at the edge. */
+  playerDamage: 35,
+  playerMinFraction: 0.25,
+  /** Speed (m/s) the blast shoves the player at the centre; fades like gun recoil. */
+  playerKick: 14,
+  /** Delay before a barrel caught in another's blast goes off, plus `chainStagger` per metre of distance. */
+  chainDelay: 0.12,
+  chainStagger: 0.03,
+  /** Minimum gap between two barrels (m). */
+  minSpacing: 4,
+  /** Barrels never start closer than this to the player's start (keeps the opening clear). */
+  startClearance: 9,
+  /** Refilled barrels appear between these distances from the player. */
+  respawnMinDistance: 8,
+  respawnMaxDistance: 30,
+  /** Extra clearance from trees, rocks and the wall (m). */
+  edgeClearance: 2,
+  /** Random spots tried per placement before giving up. */
+  attempts: 20,
+} as const;
+
 /** Health boxes: spawn over time while the player is hurt, and vanish if left alone. */
 export const PICKUPS = {
   /** HP restored by one box (capped at max HP). */

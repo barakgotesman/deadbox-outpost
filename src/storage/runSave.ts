@@ -36,6 +36,11 @@ const runSchema = z.object({
         }),
       )
       .max(MAX_SAVED_ZOMBIES),
+    barrels: z
+      .array(z.object({ id: num, x: num, z: num, radius: num, hp: num, fuse: num }))
+      .max(MAX_SAVED_PROJECTILES)
+      .default([]),
+    barrelTimer: num.default(5),
     pickups: z
       .array(z.object({ id: num, x: num, z: num, life: num }))
       .max(MAX_SAVED_PROJECTILES)

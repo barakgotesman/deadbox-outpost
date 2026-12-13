@@ -245,8 +245,9 @@ export class Particles {
    * @param dirZ Burst direction z.
    * @param count Number of droplets.
    * @param speed Base speed (m/s).
+   * @param warm Orange/yellow embers instead of red droplets.
    */
-  burst(x: number, z: number, dirX: number, dirZ: number, count: number, speed: number): void {
+  burst(x: number, z: number, dirX: number, dirZ: number, count: number, speed: number, warm = false): void {
     for (let n = 0; n < count; n++) {
       const i = this.next;
       this.next = (this.next + 1) % PARTICLES.capacity;
@@ -258,7 +259,9 @@ export class Particles {
       this.vel[i * 3 + 1] = 2 + Math.random() * 4;
       this.vel[i * 3 + 2] = dirZ * speed * spread + (Math.random() - 0.5) * speed * 0.7;
       this.life[i] = PARTICLES.life * (0.6 + Math.random() * 0.6);
-      this.mesh.setColorAt(i, this.color.setRGB(0.55 + Math.random() * 0.4, 0.02, 0.03));
+      if (warm) this.color.setRGB(1, 0.45 + Math.random() * 0.45, 0.08);
+      else this.color.setRGB(0.55 + Math.random() * 0.4, 0.02, 0.03);
+      this.mesh.setColorAt(i, this.color);
     }
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }

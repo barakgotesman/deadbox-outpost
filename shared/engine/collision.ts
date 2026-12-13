@@ -1,9 +1,14 @@
-import type { ObstacleDef } from '../config/game';
-
 /** Plain 2D point on the XZ ground plane. */
 export interface Vec2 {
   x: number;
   z: number;
+}
+
+/** Anything solid and circular: trees, rocks and barrels. */
+export interface Circle {
+  x: number;
+  z: number;
+  radius: number;
 }
 
 /**
@@ -14,7 +19,7 @@ export interface Vec2 {
  * @param obstacles Static obstacles.
  * @param arenaHalf Half side length of the square arena.
  */
-export function resolveStatic(p: Vec2, radius: number, obstacles: readonly ObstacleDef[], arenaHalf: number): void {
+export function resolveStatic(p: Vec2, radius: number, obstacles: readonly Circle[], arenaHalf: number): void {
   for (const o of obstacles) {
     const dx = p.x - o.x;
     const dz = p.z - o.z;

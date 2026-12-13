@@ -2,6 +2,7 @@ import {
   ARENA_HALF_SIZE,
   PLAYER,
   SEPARATION_CELL_SIZE,
+  BARRELS,
   ENEMIES,
   PICKUPS,
   type BlinkDef,
@@ -15,12 +16,13 @@ import {
   type WeaponId,
 } from '../config/game';
 import { OBSTACLES } from '../engine/arena';
+import { findBarrelSpot } from '../engine/barrels';
 import { pickupInterval } from '../engine/pickups';
 import { rayCircle, resolveStatic } from '../engine/collision';
 import { registerKill, tickCombo } from '../engine/combo';
 import { nextFloat, nextRange } from '../engine/rng';
 import { SpatialGrid } from '../engine/spatialGrid';
-import type { GameState, InputSnapshot, Zombie } from './types';
+import type { Barrel, GameState, InputSnapshot, Zombie } from './types';
 
 const grid = new SpatialGrid(SEPARATION_CELL_SIZE);
 /** Scratch position reused by collision resolution to avoid per-zombie allocation. */
@@ -55,6 +57,7 @@ export function step(state: GameState, input: InputSnapshot, dt: number): void {
   movePlayer(state, input, dt);
   aimAndFire(state, input, dt);
   spawnZombies(state);
+  updateBarrels(state, dt);
   updateZombies(state, dt);
   updateProjectiles(state, dt);
   updatePickups(state, dt);
@@ -90,6 +93,7 @@ function movePlayer(state: GameState, input: InputSnapshot, dt: number): void {
   scratch.x = p.x + (mx * speed + p.kickX) * dt;
   scratch.z = p.z + (mz * speed + p.kickZ) * dt;
   resolveStatic(scratch, PLAYER.radius, OBSTACLES, ARENA_HALF_SIZE);
+  resolveStatic(scratch, PLAYER.radius, state.barrels, ARENA_HALF_SIZE);
   p.x = scratch.x;
   p.z = scratch.z;
   // Recoil push fades out exponentially so a shot is a short shove, not a drift.
@@ -188,6 +192,16 @@ function fireRay(state: GameState, def: WeaponDef, ox: number, oz: number, angle
     const d = rayCircle(ox, oz, dx, dz, o.x, o.z, o.radius);
     if (d >= 0 && d < best) best = d;
   }
+  // Barrels are solid: a bullet that reaches one hits it and goes no further.
+  let targetBarrel: Barrel | null = null;
+  for (const b of state.barrels) {
+    if (b.fuse === -2) continue;
+    const d = rayCircle(ox, oz, dx, dz, b.x, b.z, b.radius);
+    if (d >= 0 && d < best) {
+      best = d;
+      targetBarrel = b;
+    }
+  }
   let target: Zombie | null = null;
   for (const z of state.zombies) {
     if (z.hp <= 0) continue;
@@ -195,11 +209,18 @@ function fireRay(state: GameState, def: WeaponDef, ox: number, oz: number, angle
     if (d >= 0 && d < best) {
       best = d;
       target = z;
+      targetBarrel = null;
     }
   }
   const toX = ox + dx * best;
   const toZ = oz + dz * best;
   state.events.push({ type: 'shot', weapon: p.weapon, fromX: ox, fromZ: oz, toX, toZ, first });
+  if (targetBarrel) {
+    targetBarrel.hp -= def.damage;
+    // A barrel shot to pieces goes off this tick; one lit by a blast waits out its chain delay.
+    if (targetBarrel.hp <= 0 && targetBarrel.fuse === -1) targetBarrel.fuse = 0;
+    state.events.push({ type: 'barrelHit', x: toX, z: toZ, dirX: dx, dirZ: dz });
+  }
   if (target) {
     target.hp -= def.damage;
     // Shove the zombie along the shot; the movement pass resolves any collision this causes.
@@ -297,6 +318,7 @@ function updateBlink(state: GameState, z: Zombie, blink: BlinkDef, def: EnemyDef
     scratch.z = state.player.z + Math.cos(angle) * r;
     // Push the landing point out of obstacles and back inside the arena.
     resolveStatic(scratch, def.radius, OBSTACLES, ARENA_HALF_SIZE);
+    resolveStatic(scratch, def.radius, state.barrels, ARENA_HALF_SIZE);
     const fromX = z.x;
     const fromZ = z.z;
     z.x = scratch.x;
@@ -315,6 +337,88 @@ function updateBlink(state: GameState, z: Zombie, blink: BlinkDef, def: EnemyDef
     return true;
   }
   return false;
+}
+
+/**
+ * Counts down lit barrels and detonates them, then refills the map with new barrels over time.
+ * @param state Game state (RNG advances on refills).
+ * @param dt Tick length.
+ */
+function updateBarrels(state: GameState, dt: number): void {
+  const { barrels, player } = state;
+  for (let i = 0; i < barrels.length; i++) {
+    const b = barrels[i];
+    if (b.fuse < 0) continue;
+    b.fuse -= dt;
+    if (b.fuse > 0) continue;
+    explode(state, b);
+    b.fuse = -2;
+  }
+  let write = 0;
+  for (let i = 0; i < barrels.length; i++) if (barrels[i].fuse !== -2) barrels[write++] = barrels[i];
+  barrels.length = write;
+
+  // Refill slowly so the arena never runs out of barrels, but they stay worth saving.
+  if (barrels.length >= BARRELS.count) {
+    state.barrelTimer = BARRELS.respawnSeconds;
+    return;
+  }
+  state.barrelTimer -= dt;
+  if (state.barrelTimer > 0) return;
+  state.barrelTimer = BARRELS.respawnSeconds;
+  const spot = findBarrelSpot(state.rng, barrels, player.x, player.z, BARRELS.respawnMinDistance, BARRELS.respawnMaxDistance);
+  if (spot) barrels.push({ id: state.nextId++, x: spot.x, z: spot.z, radius: BARRELS.radius, hp: BARRELS.hp, fuse: -1 });
+}
+
+/**
+ * Detonates a barrel: damages and shoves enemies, hurts and shoves the player, and lights other
+ * barrels in range so they chain (further ones go off a little later, which reads as a wave).
+ * Damage and shove fall off linearly with distance from the centre.
+ * @param state Game state (mutated).
+ * @param b The exploding barrel.
+ */
+function explode(state: GameState, b: Barrel): void {
+  const R = BARRELS.blastRadius;
+  state.events.push({ type: 'explosion', x: b.x, z: b.z, radius: R });
+
+  for (const z of state.zombies) {
+    if (z.hp <= 0) continue;
+    const dx = z.x - b.x;
+    const dz = z.z - b.z;
+    const d = Math.hypot(dx, dz);
+    if (d >= R) continue;
+    const f = 1 - d / R;
+    z.hp -= BARRELS.zombieDamage * (BARRELS.zombieMinFraction + (1 - BARRELS.zombieMinFraction) * f);
+    // Throw it away from the centre; the movement pass then resolves any collision this causes.
+    const nx = d > 1e-4 ? dx / d : 1;
+    const nz = d > 1e-4 ? dz / d : 0;
+    const shove = BARRELS.zombieKnockback * f * ENEMIES[z.kind].knockbackFactor;
+    z.x += nx * shove;
+    z.z += nz * shove;
+  }
+
+  const p = state.player;
+  const pdx = p.x - b.x;
+  const pdz = p.z - b.z;
+  const pd = Math.hypot(pdx, pdz);
+  if (pd < R && p.hp > 0) {
+    const f = 1 - pd / R;
+    const dmg = Math.round(BARRELS.playerDamage * (BARRELS.playerMinFraction + (1 - BARRELS.playerMinFraction) * f));
+    p.hp = Math.max(0, p.hp - dmg);
+    state.events.push({ type: 'playerHurt', amount: dmg });
+    const nx = pd > 1e-4 ? pdx / pd : 1;
+    const nz = pd > 1e-4 ? pdz / pd : 0;
+    p.kickX += nx * BARRELS.playerKick * f;
+    p.kickZ += nz * BARRELS.playerKick * f;
+  }
+
+  for (const o of state.barrels) {
+    if (o === b || o.fuse !== -1) continue;
+    const d = Math.hypot(o.x - b.x, o.z - b.z);
+    if (d >= R) continue;
+    o.hp = 0;
+    o.fuse = BARRELS.chainDelay + d * BARRELS.chainStagger;
+  }
 }
 
 /**
@@ -526,6 +630,7 @@ function updateZombies(state: GameState, dt: number): void {
     scratch.x = z.x + (dx * advance * z.speed + sx * z.speed) * dt;
     scratch.z = z.z + (dz * advance * z.speed + sz * z.speed) * dt;
     resolveStatic(scratch, def.radius, OBSTACLES, ARENA_HALF_SIZE);
+    resolveStatic(scratch, def.radius, state.barrels, ARENA_HALF_SIZE);
     z.x = scratch.x;
     z.z = scratch.z;
 

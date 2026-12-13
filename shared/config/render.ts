@@ -57,7 +57,23 @@ export const PARTICLES = {
 export const SHAKE = {
   hurt: 0.3,
   kill: 0.03,
+  /** Impulse of an explosion at distance 0; fades linearly to nothing at `explosionRange`. */
+  explosion: 0.75,
+  explosionRange: 35,
   decay: 9,
+} as const;
+
+/** Explosion visuals: pooled flash and shockwave plus persistent scorch marks. */
+export const EXPLOSION = {
+  /** Simultaneous flashes/shockwaves (the oldest is reused when full). */
+  pool: 6,
+  flashSeconds: 0.45,
+  ringSeconds: 0.4,
+  /** Scorch marks kept on the ground; the oldest are recycled. */
+  scorchCapacity: 24,
+  scorchOpacity: 0.55,
+  /** Ember particles per explosion. */
+  embers: 26,
 } as const;
 
 /** Floating score numbers: pool size, lifetime (s) and rise speed (px/s). */
