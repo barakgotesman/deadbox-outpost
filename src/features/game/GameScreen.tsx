@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { clearRun, loadRun, saveRun } from '../../storage/runSave';
+import { PauseMenu } from '../pause/PauseMenu';
+import { canFullscreen, toggleFullscreen } from '../../utils/fullscreen';
 import { GameRenderer } from '../../game/rendering/GameRenderer';
 import { LocalSession, type HudSnapshot } from '../../game/session/LocalSession';
 import { GameOver } from '../game-over/GameOver';
@@ -10,9 +13,14 @@ import { useDeviceMode } from '../../hooks/useDeviceMode';
 import { TouchControls } from '../touch/TouchControls';
 import { TOUCH_UI } from '../../../shared/config/render';
 
+/** How often the run is autosaved while playing (ms). */
+const AUTOSAVE_MS = 5000;
+
 /** Props for {@link GameScreen}. */
 interface GameScreenProps {
   onExit: () => void;
+  /** Continue the saved run instead of starting a new one. */
+  resume: boolean;
   /** True while the game must be frozen (e.g. a phone held in portrait). */
   paused: boolean;
 }
@@ -21,9 +29,9 @@ interface GameScreenProps {
  * Mounts the renderer and session, and overlays the HUD.
  * The loop runs outside React; this component only receives throttled snapshots.
  * On touch devices it adds the on-screen sticks, auto-aim and a closer camera.
- * @param props Exit handler and pause flag.
+ * @param props Exit handler, resume flag and pause flag.
  */
-export function GameScreen({ onExit, paused }: GameScreenProps) {
+export function GameScreen({ onExit, resume, paused }: GameScreenProps) {
   const { isTouch } = useDeviceMode();
   const [touch] = useState(() => new TouchInput());
   const containerRef = useRef<HTMLDivElement>(null);
@@ -33,6 +41,19 @@ export function GameScreen({ onExit, paused }: GameScreenProps) {
   const rendererRef = useRef<GameRenderer | null>(null);
   const [snap, setSnap] = useState<HudSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [userPaused, setUserPaused] = useState(false);
+
+  /** Writes the current run to browser storage (no-op once the run is over). */
+  const saveNow = useCallback((): void => {
+    const session = sessionRef.current;
+    if (session) saveRun(session.exportState());
+  }, []);
+
+  /** Pauses and saves; the pause menu then offers Resume or Quit. */
+  const pauseNow = useCallback((): void => {
+    setUserPaused(true);
+    saveNow();
+  }, [saveNow]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -50,7 +71,9 @@ export function GameScreen({ onExit, paused }: GameScreenProps) {
       return;
     }
     renderer.playerLabel = labelRef.current;
-    const session = new LocalSession(renderer);
+    // Saved data is validated by loadRun; null (none or invalid) falls back to a fresh run.
+    const saved = resume ? loadRun() : null;
+    const session = new LocalSession(renderer, undefined, saved?.state ?? null);
     const off = session.onState(setSnap);
     sessionRef.current = session;
     rendererRef.current = renderer;
@@ -63,7 +86,46 @@ export function GameScreen({ onExit, paused }: GameScreenProps) {
       sessionRef.current = null;
       rendererRef.current = null;
     };
-  }, []);
+    // The run is intentionally not saved here: StrictMode's mount/unmount/mount would overwrite the save.
+  }, [resume]);
+
+  // Autosave every few seconds, when the tab is hidden and when the page is closed; Esc pauses.
+  useEffect(() => {
+    const id = window.setInterval(saveNow, AUTOSAVE_MS);
+    /** Pauses and saves when the tab is hidden. */
+    const onVisibility = (): void => {
+      if (document.hidden) pauseNow();
+    };
+    /** Saves when the page is being closed or reloaded. */
+    const onPageHide = (): void => saveNow();
+    /**
+     * Toggles the pause menu on Escape.
+     * @param e Keyboard event.
+     */
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      if (sessionRef.current?.exportState().gameOver) return;
+      setUserPaused((p) => {
+        if (!p) saveNow();
+        return !p;
+      });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [saveNow, pauseNow]);
+
+  // A finished run is not resumable.
+  const gameOver = snap?.gameOver ?? false;
+  useEffect(() => {
+    if (gameOver) clearRun();
+  }, [gameOver]);
 
   // Switch between mouse/keyboard and touch control without rebuilding the renderer.
   useEffect(() => {
@@ -72,8 +134,8 @@ export function GameScreen({ onExit, paused }: GameScreenProps) {
   }, [isTouch, touch]);
 
   useEffect(() => {
-    sessionRef.current?.setPaused(paused);
-  }, [paused]);
+    sessionRef.current?.setPaused(paused || userPaused);
+  }, [paused, userPaused]);
 
   if (error) {
     return (
@@ -95,6 +157,35 @@ export function GameScreen({ onExit, paused }: GameScreenProps) {
       {snap && <WeaponBar snap={snap} onSelect={isTouch ? (id) => sessionRef.current?.selectWeapon(id) : undefined} />}
       {isTouch && <TouchControls input={touch} />}
       {snap?.notice && <UnlockNotice text={snap.notice} />}
+      {!snap?.gameOver && !userPaused && (
+        <div className="absolute left-3 top-3 z-20 flex gap-2">
+          <button
+            aria-label="Pause"
+            onClick={pauseNow}
+            className="rounded bg-black/40 px-3 py-1 text-sm font-bold text-white/80 hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-white"
+          >
+            II
+          </button>
+          {canFullscreen() && (
+            <button
+              aria-label="Toggle fullscreen"
+              onClick={() => void toggleFullscreen()}
+              className="rounded bg-black/40 px-3 py-1 text-sm font-bold text-white/80 hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-white"
+            >
+              [ ]
+            </button>
+          )}
+        </div>
+      )}
+      {userPaused && !snap?.gameOver && (
+        <PauseMenu
+          onResume={() => setUserPaused(false)}
+          onQuit={() => {
+            saveNow();
+            onExit();
+          }}
+        />
+      )}
       {import.meta.env.DEV && <PerfOverlay sessionRef={sessionRef} rendererRef={rendererRef} />}
       {snap?.gameOver && (
         <GameOver snap={snap} onRestart={() => sessionRef.current?.restart()} onExit={onExit} />

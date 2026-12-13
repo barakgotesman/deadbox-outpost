@@ -1,15 +1,19 @@
 import { useDeviceMode } from '../../hooks/useDeviceMode';
+import type { SavedRun } from '../../storage/runSave';
 
 /** Props for {@link StartScreen}. */
 interface StartScreenProps {
+  /** Saved run to offer for continuing, or null. */
+  save: SavedRun | null;
   onPlay: () => void;
+  onContinue: () => void;
 }
 
 /**
  * Title screen with the controls list.
- * @param props Start handler.
+ * @param props Saved run and start handlers.
  */
-export function StartScreen({ onPlay }: StartScreenProps) {
+export function StartScreen({ save, onPlay, onContinue }: StartScreenProps) {
   const { isTouch } = useDeviceMode();
   return (
     <main className="flex h-full flex-col items-center justify-center gap-6 bg-gradient-to-b from-emerald-950 to-black text-white">
@@ -17,12 +21,24 @@ export function StartScreen({ onPlay }: StartScreenProps) {
         DEADBOX OUTPOST
       </h1>
       <p className="text-emerald-200">Classic mode - survive the horde. (POC)</p>
+      {save && (
+        <button
+          autoFocus
+          onClick={onContinue}
+          className="rounded bg-emerald-500 px-10 py-3 text-xl font-bold text-black outline-offset-4 hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-white"
+        >
+          CONTINUE
+          <span className="block text-sm font-normal">
+            Score {save.state.score} - {Math.floor(save.state.time)}s
+          </span>
+        </button>
+      )}
       <button
-        autoFocus
+        autoFocus={!save}
         onClick={onPlay}
         className="rounded bg-amber-500 px-10 py-3 text-xl font-bold text-black outline-offset-4 hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-white"
       >
-        PLAY
+        {save ? 'NEW GAME' : 'PLAY'}
       </button>
       {isTouch ? (
         <ul className="text-sm text-emerald-100/80">
@@ -35,6 +51,7 @@ export function StartScreen({ onPlay }: StartScreenProps) {
         <ul className="text-sm text-emerald-100/80">
           <li>WASD / arrows: move</li>
           <li>Mouse: aim, hold left button: shoot</li>
+          <li>Esc: pause (your run is saved automatically)</li>
           <li>1-4: switch weapon (new guns unlock as your combo grows)</li>
           {import.meta.env.DEV && <li>T: spawn +50 zombies (dev)</li>}
         </ul>

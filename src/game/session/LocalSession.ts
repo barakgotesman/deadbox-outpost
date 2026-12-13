@@ -104,12 +104,19 @@ export class LocalSession {
   /**
    * @param view Renderer-facing interface.
    * @param seed RNG seed for the run.
+   * @param initial Saved state to continue from; null starts a fresh run.
    */
   constructor(
     private readonly view: GameView,
     private readonly seed: number = DEFAULT_SEED,
+    initial: GameState | null = null,
   ) {
-    this.state = this.newState(seed);
+    this.state = initial ?? this.newState(seed);
+  }
+
+  /** Live simulation state for saving. Serialise it immediately; it is mutated every tick. */
+  exportState(): GameState {
+    return this.state;
   }
 
   /**

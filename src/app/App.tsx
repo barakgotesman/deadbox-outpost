@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { clearRun, loadRun, type SavedRun } from '../storage/runSave';
 import { GameScreen } from '../features/game/GameScreen';
 import { StartScreen } from '../features/menu/StartScreen';
 import { RotatePrompt } from '../features/touch/RotatePrompt';
@@ -13,15 +14,38 @@ type Screen = 'menu' | 'playing';
  */
 export function App() {
   const [screen, setScreen] = useState<Screen>('menu');
+  const [resume, setResume] = useState(false);
+  const [save, setSave] = useState<SavedRun | null>(() => loadRun());
   const { isTouch, isPortrait } = useDeviceMode();
   const blocked = isTouch && isPortrait;
 
   return (
     <>
       {screen === 'menu' ? (
-        <StartScreen onPlay={() => setScreen('playing')} />
+        <StartScreen
+          save={save}
+          onPlay={() => {
+            // Starting over replaces the saved run.
+            clearRun();
+            setSave(null);
+            setResume(false);
+            setScreen('playing');
+          }}
+          onContinue={() => {
+            setResume(true);
+            setScreen('playing');
+          }}
+        />
       ) : (
-        <GameScreen onExit={() => setScreen('menu')} paused={blocked} />
+        <GameScreen
+          resume={resume}
+          onExit={() => {
+            // GameScreen saves before exiting, so re-read to show Continue on the menu.
+            setSave(loadRun());
+            setScreen('menu');
+          }}
+          paused={blocked}
+        />
       )}
       {blocked && <RotatePrompt />}
     </>

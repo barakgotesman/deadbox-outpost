@@ -1,23 +1,12 @@
-/** Screen orientation lock is missing from some TypeScript DOM typings, so describe it here. */
-type LockableOrientation = ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> };
-
-/**
- * Asks the browser for fullscreen and a landscape lock. Both are best-effort: they need a user
- * gesture and are unsupported on some browsers (notably iOS Safari), so failures are ignored.
- */
-async function requestLandscape(): Promise<void> {
-  try {
-    await document.documentElement.requestFullscreen();
-    await (screen.orientation as LockableOrientation).lock?.('landscape');
-  } catch {
-    // Unsupported or denied: the player can still rotate the phone by hand.
-  }
-}
+import { canFullscreen, enterFullscreen } from '../../utils/fullscreen';
 
 /**
  * Full-screen blocker shown while a touch device is held in portrait. The game is paused beneath it.
+ * The fullscreen button only appears where the browser supports it; iPhone Safari does not, so it
+ * gets an "Add to Home Screen" hint instead.
  */
 export function RotatePrompt() {
+  const supported = canFullscreen();
   return (
     <div
       role="alert"
@@ -29,12 +18,18 @@ export function RotatePrompt() {
       </svg>
       <h2 className="text-3xl font-black text-amber-400">Rotate your phone</h2>
       <p className="max-w-xs text-emerald-100">Deadbox Outpost is played in landscape. Turn your phone sideways to continue.</p>
-      <button
-        onClick={() => void requestLandscape()}
-        className="rounded bg-amber-500 px-6 py-3 text-lg font-bold text-black active:bg-amber-400"
-      >
-        Go fullscreen
-      </button>
+      {supported ? (
+        <button
+          onClick={() => void enterFullscreen()}
+          className="rounded bg-amber-500 px-6 py-3 text-lg font-bold text-black active:bg-amber-400"
+        >
+          Go fullscreen
+        </button>
+      ) : (
+        <p className="max-w-xs text-sm text-emerald-100/70">
+          For fullscreen on iPhone: tap Share, then &quot;Add to Home Screen&quot;, and open the game from there.
+        </p>
+      )}
     </div>
   );
 }

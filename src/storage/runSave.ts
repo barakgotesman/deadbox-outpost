@@ -1,0 +1,95 @@
+import { z } from 'zod';
+import { ENEMIES, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../../shared/config/game';
+import type { GameState } from '../../shared/state/types';
+
+/** localStorage key of the saved run. Bump `SAVE_VERSION` when the saved shape changes. */
+const SAVE_KEY = 'deadbox-outpost.run';
+const SAVE_VERSION = 1;
+/** Upper bound on saved enemies; rejects absurd or tampered payloads. */
+const MAX_SAVED_ZOMBIES = 400;
+
+const num = z.number().finite();
+const weaponId = z.enum(WEAPON_ORDER as [WeaponId, ...WeaponId[]]);
+const enemyKind = z.enum(Object.keys(ENEMIES) as [EnemyKind, ...EnemyKind[]]);
+
+/** Zod schema of a saved run; mirrors `GameState` minus transient events. */
+const runSchema = z.object({
+  version: z.literal(SAVE_VERSION),
+  savedAt: num,
+  state: z.object({
+    tick: num,
+    time: num,
+    rng: z.object({ s: num }),
+    player: z.object({
+      x: num, z: num, prevX: num, prevZ: num, dirX: num, dirZ: num, hp: num,
+      fireCooldown: num, kickX: num, kickZ: num, weapon: weaponId,
+      ammo: z.object({ pistol: num, shotgun: num, smg: num, minigun: num }),
+    }),
+    zombies: z
+      .array(
+        z.object({
+          id: num, kind: enemyKind, x: num, z: num, prevX: num, prevZ: num, hp: num, speed: num, attackCooldown: num,
+        }),
+      )
+      .max(MAX_SAVED_ZOMBIES),
+    nextId: num,
+    score: num,
+    kills: num,
+    combo: z.object({ streak: num, timer: num, multiplier: num }),
+    unlocked: z.array(weaponId).max(WEAPON_ORDER.length),
+    gameOver: z.boolean(),
+  }),
+});
+
+/** A validated saved run. */
+export interface SavedRun {
+  state: GameState;
+  /** Epoch milliseconds when the run was saved. */
+  savedAt: number;
+}
+
+/**
+ * Saves a run so it can be continued after a reload. Storage failures (quota, private mode) are
+ * reported to the console instead of crashing the game.
+ * @param state Current game state; finished runs and runs that have not started are not saved.
+ */
+export function saveRun(state: GameState): void {
+  if (state.gameOver || state.tick === 0) return;
+  const { events: _events, ...rest } = state;
+  void _events;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, savedAt: Date.now(), state: rest }));
+  } catch (e) {
+    console.warn('Could not save the run', e);
+  }
+}
+
+/**
+ * Loads and validates the saved run. Corrupt, tampered or outdated data is discarded.
+ * @returns The saved run, or null when there is none or it is invalid.
+ */
+export function loadRun(): SavedRun | null {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const parsed = runSchema.safeParse(JSON.parse(raw));
+    if (!parsed.success || parsed.data.state.gameOver) {
+      clearRun();
+      return null;
+    }
+    return { state: { ...parsed.data.state, events: [] }, savedAt: parsed.data.savedAt };
+  } catch (e) {
+    console.warn('Could not read the saved run', e);
+    clearRun();
+    return null;
+  }
+}
+
+/** Deletes the saved run (new game, or the run ended). */
+export function clearRun(): void {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch (e) {
+    console.warn('Could not clear the saved run', e);
+  }
+}
