@@ -48,6 +48,9 @@ const HEAD_WALKER = new Color(0x2a2a33);
 const HEAD_RUNNER = new Color(0x8a1414);
 /** Sprinter torso tint: saturated red-orange against the pale walkers. */
 const TORSO_RUNNER = new Color(0xd9482b);
+/** Crateback: near-black head over a crate-brown torso; big and dark so it reads as the tank. */
+const HEAD_HEAVY = new Color(0x1c1410);
+const TORSO_HEAVY = new Color(0x8a5a2b);
 
 /** Torso tints; chosen per zombie id so a crowd is not one flat colour. */
 const TORSO_TINTS = [0xdfe6df, 0xc9d6cc, 0xe8e2d2, 0xbfcfd6, 0xd6dccb, 0xe2d6d6].map((c) => new Color(c));
@@ -110,11 +113,14 @@ export class ZombieCrowd {
       const yaw = Math.atan2(targetX - x, targetZ - zz);
       // Phase offset by id so the horde does not step in unison.
       const runner = z.kind === 'runner';
-      // Sprinters cycle their gait almost twice as fast and pump their limbs harder.
-      const phase = time * (runner ? 10 : 5) + z.id * 1.7;
-      const limb = runner ? 1.0 : 0.6;
-      const armSway = runner ? 0.55 : 0.12;
-      const size = runner ? 0.92 : 1;
+      const heavy = z.kind === 'heavy';
+      // Sprinters cycle their gait almost twice as fast; Cratebacks lumber with a slow, short stride.
+      const phase = time * (runner ? 10 : heavy ? 3 : 5) + z.id * 1.7;
+      const limb = runner ? 1.0 : heavy ? 0.35 : 0.6;
+      const armSway = runner ? 0.55 : heavy ? 0.06 : 0.12;
+      const size = runner ? 0.92 : heavy ? 1.7 : 1;
+      // Cratebacks are also wider than they are tall, for a hulking silhouette.
+      const wide = heavy ? 1.3 : 1;
       const swing = Math.sin(phase);
       const bob = Math.abs(swing) * 0.06;
       const cos = Math.cos(yaw);
@@ -141,17 +147,17 @@ export class ZombieCrowd {
             break;
         }
         // Rotate the local pivot offset about Y by yaw to get its world position.
-        const lx = part.pivot[0] * size;
-        const lz = part.pivot[2] * size;
+        const lx = part.pivot[0] * size * wide;
+        const lz = part.pivot[2] * size * wide;
         dummy.position.set(x + lx * cos + lz * sin, part.pivot[1] * size + (part.role === 'static' ? bob : 0), zz - lx * sin + lz * cos);
         dummy.rotation.set(pitch, yaw, 0, 'YXZ');
-        dummy.scale.set(size, size, size);
+        dummy.scale.set(size * wide, size, size * wide);
         dummy.updateMatrix();
         this.meshes[p].setMatrixAt(i, dummy.matrix);
       }
-      this.meshes[0].setColorAt(i, runner ? TORSO_RUNNER : TORSO_TINTS[z.id % TORSO_TINTS.length]);
-      this.meshes[1].setColorAt(i, runner ? HEAD_RUNNER : HEAD_WALKER);
-      this.shadows.add(x, zz, 0.95 * size);
+      this.meshes[0].setColorAt(i, runner ? TORSO_RUNNER : heavy ? TORSO_HEAVY : TORSO_TINTS[z.id % TORSO_TINTS.length]);
+      this.meshes[1].setColorAt(i, runner ? HEAD_RUNNER : heavy ? HEAD_HEAVY : HEAD_WALKER);
+      this.shadows.add(x, zz, 0.95 * size * wide);
     }
     for (const m of this.meshes) {
       m.count = n;

@@ -16,8 +16,8 @@ export function debugSpawn(state: GameState, count: number, capacity: number): v
     const along = nextRange(state.rng, -lim, lim);
     const x = edge === 0 ? -lim : edge === 1 ? lim : along;
     const z = edge === 2 ? -lim : edge === 3 ? lim : along;
-    // Every fourth stress spawn is a runner so mixed crowds can be inspected without waiting.
-    const kind = i % 4 === 3 ? 'runner' : 'walker';
+    // Every fourth stress spawn is a runner and every tenth a heavy, so mixed crowds can be inspected without waiting.
+    const kind = i % 10 === 9 ? 'heavy' : i % 4 === 3 ? 'runner' : 'walker';
     const def = ENEMIES[kind];
     state.zombies.push({
       id: state.nextId++,

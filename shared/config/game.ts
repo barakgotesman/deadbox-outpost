@@ -181,7 +181,7 @@ export const UNLOCKS: readonly { readonly weapon: WeaponId; readonly multiplier:
 ];
 
 /** Enemy archetypes. Names and looks are original; behaviour differs only through these stats. */
-export type EnemyKind = 'walker' | 'runner';
+export type EnemyKind = 'walker' | 'runner' | 'heavy';
 
 /** Stats of one enemy kind. */
 export interface EnemyDef {
@@ -196,9 +196,11 @@ export interface EnemyDef {
   /** Extra reach beyond touching radii at which the enemy can hit. */
   readonly attackReach: number;
   readonly killScore: number;
+  /** Multiplier on weapon knockback; below 1 the enemy is hard to shove (heavies). */
+  readonly knockbackFactor: number;
 }
 
-/** All enemy kinds. Walkers are the baseline horde; runners are fast, fragile and worth more. */
+/** All enemy kinds. Walkers are the baseline horde; runners are fast and fragile; heavies are slow tanks. */
 export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   walker: {
     label: 'Shambler',
@@ -210,6 +212,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     attackCooldown: 0.8,
     attackReach: 0.15,
     killScore: 100,
+    knockbackFactor: 1,
   },
   runner: {
     label: 'Sprinter',
@@ -221,6 +224,19 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     attackCooldown: 0.7,
     attackReach: 0.15,
     killScore: 200,
+    knockbackFactor: 1,
+  },
+  heavy: {
+    label: 'Crateback',
+    radius: 0.8,
+    hp: 16,
+    speed: 1.3,
+    speedVariance: 0.2,
+    contactDamage: 30,
+    attackCooldown: 1.2,
+    attackReach: 0.2,
+    killScore: 600,
+    knockbackFactor: 0.15,
   },
 };
 
@@ -246,6 +262,12 @@ export const SPAWN = {
   runnerRampSeconds: 120,
   /** Maximum fraction of new spawns that are runners. */
   runnerChanceMax: 0.4,
+  /** Heavies start appearing after this many seconds. */
+  heavyStartTime: 40,
+  /** Seconds after the start time over which the heavy share ramps up to its maximum. */
+  heavyRampSeconds: 180,
+  /** Maximum fraction of new spawns that are heavies (carved out of the walker share). */
+  heavyChanceMax: 0.08,
 } as const;
 
 export const COMBO = {

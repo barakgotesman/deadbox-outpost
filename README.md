@@ -34,6 +34,7 @@ All art is procedural (primitives and canvas textures), so no third-party assets
 
 - **Shambler** (walker): slow baseline horde, 3 HP, 100 points.
 - **Sprinter** (runner): fast, 2 HP, 200 points. Phases in 15 s into a run and ramps up to 40% of spawns over the next 2 minutes. Red head and torso so it reads apart from walkers. Stats in `ENEMIES` in `shared/config/game.ts`.
+- **Crateback** (heavy): huge, slow, 16 HP, hits for 30, shrugs off knockback (`knockbackFactor`), 600 points. Dark head over a crate-brown torso, 1.7x size and wider. Phases in 40 s into a run and ramps up to 8% of spawns over the next 3 minutes (`SPAWN.heavy*`). `T` (dev) mixes some into the stress spawns.
 
 ## Weapons
 

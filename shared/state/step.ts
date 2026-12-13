@@ -196,23 +196,35 @@ function fireRay(state: GameState, def: WeaponDef, ox: number, oz: number, angle
   if (target) {
     target.hp -= def.damage;
     // Shove the zombie along the shot; the movement pass resolves any collision this causes.
-    target.x += dx * def.knockback;
-    target.z += dz * def.knockback;
+    const shove = def.knockback * ENEMIES[target.kind].knockbackFactor;
+    target.x += dx * shove;
+    target.z += dz * shove;
     state.events.push({ type: 'hit', x: toX, z: toZ, dirX: dx, dirZ: dz });
   }
 }
 
 /**
- * Chooses the kind of the next spawn. Runners phase in after a delay and ramp up to a cap, so the
- * opening is learnable and pressure rises with time.
+ * Chooses the kind of the next spawn. Runners then heavies phase in after a delay and ramp up to a
+ * cap, so the opening is learnable and pressure rises with time.
  * @param state Game state (RNG advances).
  */
 function pickKind(state: GameState): EnemyKind {
-  const t = (state.time - SPAWN.runnerStartTime) / SPAWN.runnerRampSeconds;
-  // Always draw so the RNG stream does not depend on whether runners are active yet.
+  /**
+   * Linear 0..max ramp that starts at `start` seconds and reaches max after `seconds` more.
+   * @param start Run time at which the ramp begins.
+   * @param seconds Ramp duration.
+   * @param max Value at the end of the ramp.
+   */
+  const ramp = (start: number, seconds: number, max: number): number =>
+    Math.max(0, Math.min(1, (state.time - start) / seconds)) * max;
+  const runnerChance = ramp(SPAWN.runnerStartTime, SPAWN.runnerRampSeconds, SPAWN.runnerChanceMax);
+  const heavyChance = ramp(SPAWN.heavyStartTime, SPAWN.heavyRampSeconds, SPAWN.heavyChanceMax);
+  // Always draw so the RNG stream does not depend on which kinds are active yet. Runners take the
+  // low band so their share is unaffected by heavies; heavies take the band just above it.
   const roll = nextFloat(state.rng);
-  const chance = Math.max(0, Math.min(1, t)) * SPAWN.runnerChanceMax;
-  return roll < chance ? 'runner' : 'walker';
+  if (roll < runnerChance) return 'runner';
+  if (roll < runnerChance + heavyChance) return 'heavy';
+  return 'walker';
 }
 
 /**
