@@ -6,6 +6,7 @@ import { fetchRoomInfo, HostClient, hostSocketUrl } from '../../net/hostClient';
 import { loadPlayerName, savePlayerName } from '../../storage/profile';
 import { GameScreen } from '../game/GameScreen';
 import { Lobby } from '../lobby/Lobby';
+import { RotatePrompt } from '../touch/RotatePrompt';
 
 /** Whether this player opens the room (becomes the host) or joins an open one. */
 export type OnlineMode = 'host' | 'join';
@@ -160,13 +161,17 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
 
   if (stage === 'playing' && client && me) {
     return (
-      <GameScreen
-        online
-        isHost={me.isHost}
-        paused={paused}
-        onExit={leave}
-        createSession={(renderer) => new RemoteSession(renderer, client, me.playerId, names)}
-      />
+      <>
+        <GameScreen
+          online
+          isHost={me.isHost}
+          paused={paused}
+          onExit={leave}
+          createSession={(renderer) => new RemoteSession(renderer, client, me.playerId, names)}
+        />
+        {/* A phone held upright cannot play: ask for landscape (menus and the lobby work in either). */}
+        {paused && <RotatePrompt />}
+      </>
     );
   }
 
@@ -185,7 +190,8 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
 
   if (stage === 'ended') {
     return (
-      <main className="flex h-full flex-col items-center justify-center gap-5 bg-gradient-to-b from-emerald-950 to-black text-white">
+      <main className="flex h-full flex-col items-center overflow-y-auto bg-gradient-to-b from-emerald-950 to-black text-white">
+        <div className="m-auto flex flex-col items-center gap-5 px-4 py-6">
         <h1 className="text-4xl font-black text-red-400">DISCONNECTED</h1>
         <p role="alert" className="max-w-sm text-center text-emerald-100">
           {message ?? 'The connection ended.'}
@@ -197,14 +203,16 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
         >
           Back to menu
         </button>
+        </div>
       </main>
     );
   }
 
   const busy = stage === 'connecting';
   return (
-    <main className="flex h-full flex-col items-center justify-center gap-5 bg-gradient-to-b from-emerald-950 to-black px-4 text-white">
-      <h1 className="text-4xl font-black tracking-widest text-amber-400">{mode === 'host' ? 'OPEN ROOM' : 'JOIN ROOM'}</h1>
+    <main className="flex h-full flex-col items-center overflow-y-auto bg-gradient-to-b from-emerald-950 to-black px-4 text-white">
+      <div className="m-auto flex w-full max-w-sm flex-col items-center gap-5 py-6 short:gap-3 short:py-3">
+      <h1 className="text-4xl font-black tracking-widest text-amber-400 short:text-3xl">{mode === 'host' ? 'OPEN ROOM' : 'JOIN ROOM'}</h1>
       <form
         className="flex w-full max-w-sm flex-col gap-3"
         onSubmit={(e) => {
@@ -238,6 +246,18 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
         <p role="status" className={`min-h-10 text-sm ${blockedBy ? 'text-amber-200' : 'text-emerald-200'}`}>
           {message ?? blockedBy ?? (mode === 'host' ? 'Ready: you will be the host.' : `Room found (${info?.players ?? 0}/${info?.maxPlayers ?? NET.maxPlayers} players).`)}
         </p>
+        {mode === 'host' && !blockedBy && info && info.joinUrls.length > 0 && (
+          <div className="text-sm text-emerald-100">
+            <p>Friends on the same Wi-Fi open:</p>
+            <ul className="mt-1 space-y-0.5">
+              {info.joinUrls.map((u) => (
+                <li key={u} className="select-all font-mono font-bold text-amber-300">
+                  {u}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <button
           type="submit"
           disabled={Boolean(blockedBy) || busy}
@@ -253,6 +273,7 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
           Back
         </button>
       </form>
+      </div>
     </main>
   );
 }

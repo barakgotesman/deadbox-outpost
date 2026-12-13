@@ -19,7 +19,9 @@ interface LobbyProps {
  */
 export function Lobby({ lobby, localId, isHost, latencyMs, onStart, onLeave }: LobbyProps) {
   return (
-    <main className="flex h-full flex-col items-center justify-center gap-5 overflow-y-auto bg-gradient-to-b from-emerald-950 to-black px-4 py-6 text-white">
+    <main className="flex h-full flex-col items-center overflow-y-auto bg-gradient-to-b from-emerald-950 to-black text-white">
+      {/* `m-auto` centres the content when it fits and lets it scroll from the top when it does not. */}
+      <div className="m-auto flex flex-col items-center gap-5 px-4 py-6 short:gap-3 short:py-3">
       <h1 className="text-4xl font-black tracking-widest text-amber-400">LOBBY</h1>
 
       <section aria-label="Room" className="text-center">
@@ -78,6 +80,7 @@ export function Lobby({ lobby, localId, isHost, latencyMs, onStart, onLeave }: L
           Leave room
         </button>
         {latencyMs > 0 && <p className="text-xs text-emerald-200/70">Ping {Math.round(latencyMs)} ms</p>}
+      </div>
       </div>
     </main>
   );

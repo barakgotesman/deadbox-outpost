@@ -322,7 +322,7 @@ Document confirmed rules in `docs/gameplay.md` and protocol decisions in `docs/p
 
 ### LAN security and scope
 
-- Bind to the LAN only when explicitly configured / requested. Document the host binding setting (for example `HOST=0.0.0.0`) and its implications.
+- The host command (`npm run host`, the launcher, and `npm run dev`) exists to run a LAN game, so it listens on the local network by default (Barak's decision, matching the IT Wars project). `--local` (or `HOST=127.0.0.1`) keeps it private to this computer. Document the binding and its implications (open port, firewall prompt), and list the machine's real adapters before virtual ones (WSL, Hyper-V, Docker) when printing join addresses.
 - The host may trigger an operating-system firewall prompt and exposes a port to the local network; explain this clearly in the README.
 - Do not store other players' personal data. Display names are session data unless a later requirement says otherwise.
 - Do not include secrets in the client bundle or repository.

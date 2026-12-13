@@ -12,7 +12,9 @@
     "test:fast": "vitest run tests/engine tests/state",
     "build:server": "rolldown server/index.ts --platform node --format esm --file dist-server/host.mjs --external ws",
     "host": "npm run build && npm run build:server && node dist-server/host.mjs",
-    "host:lan": "npm run build && npm run build:server && node dist-server/host.mjs --lan"
+    "host:lan": "npm run host",
+    "host:local": "npm run build && npm run build:server && node dist-server/host.mjs --local",
+    "play": "npm run host"
   },
   "dependencies": {
     "react": "^19.3.1",

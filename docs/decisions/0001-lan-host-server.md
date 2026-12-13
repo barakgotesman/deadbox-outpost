@@ -9,7 +9,8 @@ Single-player runs entirely in the browser. A browser page cannot accept incomin
 A small Node process (`npm run host`) serves the built client and a WebSocket endpoint from one port, and runs the **authoritative simulation** using the same `shared/` code as single-player. Clients send validated input; the host sends state snapshots. Single-player never needs the host.
 
 - Library: `ws`. Message validation: Zod schemas in `shared/protocol`, with a protocol version.
-- Binding to the LAN (`HOST=0.0.0.0`) is opt-in and documented, because it exposes a port to the local network and may trigger a firewall prompt.
+- The host listens on the local network by default, because hosting a LAN game is its only purpose (as in the IT Wars project, where this worked well). The cost is an open port on the local network and a firewall prompt, which the README explains. `--local` keeps it private. (Originally this was opt-in; changed at Barak's request because the extra flag meant friends could not connect.)
+- Join addresses list real adapters first and virtual ones (WSL, Hyper-V, Docker) last, so the first address shown is the one a friend can reach.
 - One room per host process. Players join by opening the host's LAN URL; a short room code confirms the room.
 - The host machine's own browser joins as an ordinary client.
 - Out of scope: internet play, accounts, matchmaking.

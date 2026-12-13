@@ -43,4 +43,4 @@ Effects (blood, explosions, popups, muzzle flashes) are built by each client fro
 
 ## Running it
 
-`npm run host` serves the built client and the room on this computer only. `npm run host:lan` binds all network interfaces so other devices can join (it may trigger a firewall prompt; allow Node.js on private networks). Use `--port=NNNN` or `PORT` to change the port (default 3000).
+`npm run host` serves the built client and the room, listening on every network interface so other devices on the Wi-Fi can join (it may trigger a firewall prompt; allow Node.js on private networks). `npm run host:local` (or `--local`) keeps it on this computer only. Use `--port=NNNN` or `PORT` to change the port (default 3000), and `--open` to open this computer's browser on the Open room screen. `npm run dev` hosts the same room through a Vite plugin (`server/vitePlugin.ts`). `GET /api/room` returns the room status and the join addresses, with real network adapters listed before virtual ones.

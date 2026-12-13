@@ -15,7 +15,8 @@ type Screen = 'menu' | 'playing' | 'online-host' | 'online-join';
  * landscape on touch devices by covering everything (and pausing the game) while the screen is in portrait.
  */
 export function App() {
-  const [screen, setScreen] = useState<Screen>('menu');
+  // The launcher opens `/?room=host` so the host lands directly on the Open room screen.
+  const [screen, setScreen] = useState<Screen>(() => (new URLSearchParams(window.location.search).get('room') === 'host' ? 'online-host' : 'menu'));
   const [resume, setResume] = useState(false);
   const [save, setSave] = useState<SavedRun | null>(() => loadRun());
   const { isTouch, isPortrait } = useDeviceMode();
@@ -58,7 +59,8 @@ export function App() {
       {(screen === 'online-host' || screen === 'online-join') && (
         <OnlineFlow mode={screen === 'online-host' ? 'host' : 'join'} onExit={toMenu} paused={blocked} />
       )}
-      {blocked && <RotatePrompt />}
+      {/* Menus, lobby and forms work in portrait; only the game itself needs landscape. */}
+      {blocked && screen === 'playing' && <RotatePrompt />}
     </>
   );
 }

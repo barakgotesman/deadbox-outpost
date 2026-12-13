@@ -1,44 +1,29 @@
-import { networkInterfaces } from 'node:os';
 import { startHost } from './host';
+import { joinUrlsFor } from './lan';
+import { openBrowser } from './open';
+import { parseHostArgs } from './options';
 
 /**
- * Reads a `--name=value` command-line option.
- * @param name Option name without dashes.
- * @returns The value, or undefined.
+ * Entry point of `npm run host`: starts the host, then prints how to open and join the room.
+ * It hosts a LAN game, so it listens on the network unless `--local` is given.
  */
-function option(name: string): string | undefined {
-  const prefix = `--${name}=`;
-  return process.argv.find((a) => a.startsWith(prefix))?.slice(prefix.length);
-}
-
-/**
- * Non-internal IPv4 addresses of this machine: what other devices on the network can reach.
- * @returns Address strings such as `192.168.1.20`.
- */
-function lanAddresses(): string[] {
-  const out: string[] = [];
-  for (const list of Object.values(networkInterfaces())) {
-    for (const info of list ?? []) {
-      if (info.family === 'IPv4' && !info.internal) out.push(info.address);
-    }
-  }
-  return out;
-}
-
-/** Entry point of `npm run host`: starts the host, then prints how to open and join the room. */
 async function main(): Promise<void> {
-  // Binding to every interface exposes the port to the local network, so it is opt-in.
-  const lan = process.argv.includes('--lan') || process.env.HOST === '0.0.0.0';
-  const host = lan ? '0.0.0.0' : '127.0.0.1';
-  const port = Number(option('port') ?? process.env.PORT ?? 3000);
-  const urls = lan ? lanAddresses().map((ip) => `http://${ip}:${port}`) : [`http://localhost:${port}`];
+  const { port, host, lan, open } = parseHostArgs(process.argv.slice(2), process.env);
+  const handle = await startHost({ port, host, staticDir: 'dist' });
+  const urls = lan ? joinUrlsFor(port) : [`http://localhost:${port}`];
+  handle.room.setJoinUrls(urls);
 
-  const handle = await startHost({ port, host, staticDir: 'dist', joinUrls: urls });
   console.log(`Deadbox Outpost host is running (room code ${handle.room.code}).`);
-  console.log(lan ? 'Players on your network can join at:' : 'Open it on this computer at:');
+  console.log(lan ? 'Players on your network can join at (best address first):' : 'Open it on this computer at:');
   for (const u of urls) console.log(`  ${u}`);
-  if (!lan) console.log('To let other devices on your network join, restart with: npm run host:lan');
-  else console.log('Your firewall may ask to allow Node.js on private networks: allow it so others can connect.');
+  if (lan) {
+    console.log('Open the first address on every other device, on the same Wi-Fi, and press JOIN ROOM.');
+    console.log('Your firewall may ask to allow Node.js on private networks: allow it so others can connect.');
+  } else {
+    console.log('Running in --local mode: only this computer can connect. Restart without --local to let others join.');
+  }
+  // `--open` (used by the double-click launcher) opens this computer's browser straight on the Open room screen.
+  if (open) openBrowser(`http://localhost:${port}/?room=host`);
 
   /** Stops the host cleanly on Ctrl+C. */
   const stop = (): void => {

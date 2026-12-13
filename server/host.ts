@@ -4,17 +4,18 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { TICK_DT } from '../shared/config/game';
 import { NET } from '../shared/config/net';
+import { joinUrlsFor } from './lan';
 import { Room } from './room';
 
 /** Options for {@link startHost}. */
 export interface HostOptions {
   /** TCP port; 0 picks a free one (used by tests). */
   port: number;
-  /** Interface to bind: `127.0.0.1` keeps the host private, `0.0.0.0` opens it to the LAN. */
+  /** Interface to bind: `0.0.0.0` opens it to the network, `127.0.0.1` keeps it on this computer. */
   host: string;
   /** Folder with the built client (`dist`), or undefined to serve only the WebSocket. */
   staticDir?: string;
-  /** URLs to show in the lobby so other players know where to join. */
+  /** URLs to show in the lobby; by default the machine's network addresses plus the bound port. */
   joinUrls?: readonly string[];
 }
 
@@ -92,28 +93,57 @@ function serveStatic(root: string, req: IncomingMessage, res: ServerResponse): v
 }
 
 /**
- * Starts the LAN host: one HTTP port serving the built client and a WebSocket at `/ws`, with one
- * room whose authoritative simulation runs at the fixed tick rate.
- * @param options Port, interface, static folder and join URLs.
- * @returns A handle with the bound port and a `close` function.
+ * Answers `GET /api/room` (who is in the room and the addresses to share) if that is what was asked.
+ * @param room The room.
+ * @param req Request.
+ * @param res Response.
+ * @returns True if the request was handled.
  */
-export async function startHost(options: HostOptions): Promise<HostHandle> {
-  const room = new Room({ joinUrls: options.joinUrls });
-  const root = options.staticDir ? resolve(options.staticDir) : null;
+export function serveRoomInfo(room: Room, req: IncomingMessage, res: ServerResponse): boolean {
+  if (req.method !== 'GET' || (req.url ?? '').split('?')[0] !== '/api/room') return false;
+  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(room.info()));
+  return true;
+}
 
-  const http: Server = createServer((req, res) => {
-    // Room status for the menu (no secrets: just who is in and what phase it is).
-    if (req.method === 'GET' && (req.url ?? '').split('?')[0] === '/api/room') {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify(room.info()));
-      return;
-    }
-    if (root) serveStatic(root, req, res);
-    else res.writeHead(404).end('Not found');
-  });
-  // `maxPayload` makes the socket itself reject oversized messages before they reach any parsing.
-  const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: NET.clientMessageMaxBytes });
+/** Options for {@link attachGameSocket}. */
+export interface AttachOptions {
+  /**
+   * True (standalone host): a WebSocket upgrade for any other path is refused. False (inside the Vite
+   * dev server): such upgrades are left alone, because Vite's own live-reload socket uses them.
+   */
+  rejectOtherUpgrades: boolean;
+}
+
+/**
+ * Connects an existing HTTP server to a room: accepts game sockets on `/ws`, runs the fixed-step
+ * match loop and keeps the connections alive. Used by the standalone host and by the dev server.
+ * @param http The HTTP server to listen on.
+ * @param room The room that players join.
+ * @param options Upgrade behaviour.
+ * @returns A `stop` function that ends the loop and drops every connection.
+ */
+export function attachGameSocket(http: Server, room: Room, options: AttachOptions): { stop(): void } {
+  // `noServer` plus our own `upgrade` listener: with `path` set, `ws` would reject every other upgrade
+  // (and break Vite's hot-reload socket). `maxPayload` makes the socket reject oversized messages itself.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: NET.clientMessageMaxBytes });
   const alive = new WeakMap<WebSocket, boolean>();
+
+  /**
+   * Accepts `/ws` upgrades.
+   * @param req Upgrade request.
+   * @param socket Raw socket.
+   * @param head First bytes after the headers.
+   */
+  const onUpgrade = (req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void => {
+    const pathname = (req.url ?? '').split('?')[0];
+    if (pathname === '/ws') {
+      wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+    } else if (options.rejectOtherUpgrades) {
+      socket.destroy();
+    }
+  };
+  http.on('upgrade', onUpgrade);
 
   wss.on('connection', (ws) => {
     alive.set(ws, true);
@@ -161,21 +191,48 @@ export async function startHost(options: HostOptions): Promise<HostHandle> {
     }
   }, NET.heartbeatSeconds * 1000);
 
+  return {
+    stop: () => {
+      clearInterval(loop);
+      clearInterval(heartbeat);
+      http.off('upgrade', onUpgrade);
+      for (const ws of wss.clients) ws.terminate();
+      wss.close();
+    },
+  };
+}
+
+/**
+ * Starts the host: one HTTP port serving the built client, `GET /api/room` and a WebSocket at `/ws`,
+ * with one room whose authoritative simulation runs at the fixed tick rate.
+ * @param options Port, interface, static folder and join URLs.
+ * @returns A handle with the bound port and a `close` function.
+ */
+export async function startHost(options: HostOptions): Promise<HostHandle> {
+  const room = new Room({ joinUrls: options.joinUrls });
+  const root = options.staticDir ? resolve(options.staticDir) : null;
+
+  const http: Server = createServer((req, res) => {
+    if (serveRoomInfo(room, req, res)) return;
+    if (root) serveStatic(root, req, res);
+    else res.writeHead(404).end('Not found');
+  });
+  const attached = attachGameSocket(http, room, { rejectOtherUpgrades: true });
+
   await new Promise<void>((resolveListen, rejectListen) => {
     http.once('error', rejectListen);
     http.listen(options.port, options.host, resolveListen);
   });
   const address = http.address();
   const port = typeof address === 'object' && address ? address.port : options.port;
+  // Unless told otherwise, share this machine's network addresses (real adapters first).
+  if (!options.joinUrls) room.setJoinUrls(joinUrlsFor(port));
 
   return {
     port,
     room,
     close: async () => {
-      clearInterval(loop);
-      clearInterval(heartbeat);
-      for (const ws of wss.clients) ws.terminate();
-      await new Promise<void>((done) => wss.close(() => done()));
+      attached.stop();
       await new Promise<void>((done) => http.close(() => done()));
     },
   };

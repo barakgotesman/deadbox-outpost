@@ -13,17 +13,17 @@ Original browser top-down zombie-survival shooter. Read `CLAUDE.md` for the full
 | `npm run typecheck` | `tsc -b` (app + node configs) |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest (engine, state, protocol, server) |
-| `npm run host` | Builds, then runs the LAN host (room, lobby, authoritative match) on this computer only |
-| `npm run host:lan` | Same, but reachable from other devices on your network (see below) |
+| `npm run host` | Builds, then runs the LAN host (room, lobby, authoritative match) on your network. Alias: `npm run play` |
+| `npm run host:local` | Same, but only this computer can connect |
 
 ### LAN co-op (up to 4 players)
 
-1. **One player is the host.** On that computer run `npm run host:lan` (or `npm run host` to keep it on this computer only). It builds the game, then prints the address and a room code, for example `http://192.168.1.20:3000`.
-2. **Everyone opens that address** in a browser (phones too). The first player presses **OPEN ROOM** and becomes the host; the others press **JOIN ROOM**. Names are remembered per browser.
+1. **One player is the host.** On that computer, **double-click `Host LAN game.bat`** in the project folder (Windows), or run `npm run host` in a terminal. It builds the game, starts the host on your network, prints the addresses to share (the real Wi-Fi address first, virtual adapters last) and a room code, and the launcher opens your browser straight on the OPEN ROOM screen. Keep its window open while you play; closing it stops the room. (A web page cannot start a server by itself, which is why something has to run on the host computer.)
+2. **Everyone else opens that address** in a browser (phones too) and presses **JOIN ROOM**. (The host presses OPEN ROOM, or already landed on it.) Names are remembered per browser.
 3. **The lobby** shows the room code, the players and the address. Only the host sees **START GAME**. Nobody can join once the match has started.
 4. **In the match** every player has their own score, kills, combo and weapon unlocks (shown on the scoreboard). Friendly fire is off. A downed player spectates a teammate until everyone is down, then the host can **Play again**. Enemy numbers grow with the party size. The Esc menu does not pause a LAN match.
 
-`npm run host:lan` binds every network interface, which exposes the port to your local network and may trigger a firewall prompt: allow Node.js on private networks, and only use it on a network you trust. The protocol is documented in [docs/protocol.md](docs/protocol.md) and the rules in [docs/gameplay.md](docs/gameplay.md). If you run the plain dev server (`npm run dev`) there is no host, so OPEN ROOM and JOIN ROOM will say so.
+The host listens on every network interface, which exposes its port to your local network and may trigger a firewall prompt: allow Node.js on private networks, and only host on a network you trust (or use `npm run host:local`). `npm run dev` hosts the room too (a Vite plugin), so you can try LAN play from the dev server's network address (for example `http://192.168.1.20:5173`) with hot reload. The protocol is documented in [docs/protocol.md](docs/protocol.md) and the rules in [docs/gameplay.md](docs/gameplay.md).
 
 ## Controls
 

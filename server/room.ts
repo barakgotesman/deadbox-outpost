@@ -108,7 +108,7 @@ export class Room {
   private members: Member[] = [];
   private pendingEvents: GameEvent[] = [];
   private ticksSinceSnapshot = 0;
-  private readonly joinUrls: readonly string[];
+  private joinUrls: readonly string[];
   private readonly now: () => number;
   private readonly random: () => number;
 
@@ -120,6 +120,14 @@ export class Room {
     this.now = options.now ?? (() => performance.now());
     this.random = options.random ?? Math.random;
     this.code = this.makeCode();
+  }
+
+  /**
+   * Sets the addresses shown in the lobby (known only once the port is bound).
+   * @param urls Join URLs, best first.
+   */
+  setJoinUrls(urls: readonly string[]): void {
+    this.joinUrls = [...urls];
   }
 
   /** Number of players currently in the room. */
