@@ -50,4 +50,6 @@ Each weapon has its own held model. Bullets leave the barrel: the simulation spa
 
 ## Weapon bar
 
-Each card shows a 2D side-view image of the gun, drawn from the same part list as the held 3D model (`src/game/rendering/weaponParts.ts`), plus its slot key and an ammo count with a bar. Locked guns show as a dark silhouette. On touch devices the cards are large tap targets and you can **swipe left/right over the bar** to cycle through the unlocked guns.
+**Desktop:** a row of display-only gun cards, each with a 2D side-view image of the gun (drawn from the same part list as the held 3D model, `src/game/rendering/weaponParts.ts`), its slot key and ammo. Locked guns show as a dark silhouette. Keys `1`-`4` switch.
+
+**Touch:** to save screen space the bar is a single small chip showing only the gun in your hand, with dots for the unlocked slots. **Swipe it left or right** to change guns, or **tap it** to go to the next one. Its invisible touch area is larger than the chip, so swipes are easy to land.
