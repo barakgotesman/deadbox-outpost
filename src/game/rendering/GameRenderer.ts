@@ -1,0 +1,334 @@
+import {
+  Color,
+  DirectionalLight,
+  HemisphereLight,
+  PCFShadowMap,
+  Plane,
+  Raycaster,
+  Scene,
+  SRGBColorSpace,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { CROWD_CAPACITY, PARTICLES, SHADOW, SHAKE } from '../../../shared/config/render';
+import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/types';
+import { CameraRig } from './cameras';
+import { PlayerRig, ZombieCrowd } from './characters';
+import { Disposables } from './disposables';
+import { BlobShadows, BloodDecals, Particles, Tracers } from './effects';
+import { FloatingTexts, HurtFlash } from './overlayFx';
+import { InputController, type InputAction } from './input';
+import { buildWorld } from './world';
+
+/** Counters shown by the dev performance overlay. */
+export interface RenderStats {
+  drawCalls: number;
+  triangles: number;
+  decals: number;
+  zombies: number;
+}
+
+/**
+ * Owns the Three.js scene, camera and GPU resources. Reads simulation state, never changes it.
+ * Lifecycle: `mount` -> repeated `readInput` / `draw` -> `dispose`.
+ */
+export class GameRenderer {
+  private renderer: WebGLRenderer | null = null;
+  private readonly disposables = new Disposables();
+  private readonly scene = new Scene();
+  private readonly rig = new CameraRig();
+  private readonly raycaster = new Raycaster();
+  private readonly ground = new Plane(new Vector3(0, 1, 0), 0);
+  private readonly ndc = new Vector2();
+  private readonly hit = new Vector3();
+  private resizeObserver: ResizeObserver | null = null;
+  private input: InputController | null = null;
+  private container: HTMLElement | null = null;
+  private sun: DirectionalLight | null = null;
+  private decals: BloodDecals | null = null;
+  private shadows: BlobShadows | null = null;
+  private tracers: Tracers | null = null;
+  private particles: Particles | null = null;
+  private floats: FloatingTexts | null = null;
+  private hurt: HurtFlash | null = null;
+  private crowd: ZombieCrowd | null = null;
+  private player: PlayerRig | null = null;
+  private time = 0;
+  private aimX = 0;
+  private aimZ = -1;
+  private stressRequested = false;
+  /** Optional DOM label that follows the player (weapon + ammo). Positioned here; content owned by React. */
+  playerLabel: HTMLElement | null = null;
+  /** Overlay layer for floating numbers and the hurt flash; set by the React screen before `mount`. */
+  fxLayer: HTMLElement | null = null;
+
+  /**
+   * Creates the canvas, scene and listeners.
+   * @param container Element that sizes the canvas.
+   * @throws If WebGL is unavailable.
+   */
+  mount(container: HTMLElement): void {
+    if (this.renderer) return;
+    this.container = container;
+    const renderer = new WebGLRenderer({ antialias: true });
+    // Cap pixel ratio: hi-dpi screens would otherwise multiply fill cost for little visible gain.
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFShadowMap;
+    renderer.domElement.style.display = 'block';
+    container.appendChild(renderer.domElement);
+    this.renderer = renderer;
+
+    this.scene.background = new Color(0x2c5a22);
+    const hemi = new HemisphereLight(0xdff3ff, 0x4d6b3a, 0.9);
+    const sun = new DirectionalLight(0xfff0d0, 1.6);
+    sun.position.set(SHADOW.offsetX, SHADOW.offsetY, SHADOW.offsetZ);
+    // The shadow camera is a box around the player, moved each frame in `draw`.
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(SHADOW.mapSize, SHADOW.mapSize);
+    const sc = sun.shadow.camera;
+    sc.left = -SHADOW.halfExtent;
+    sc.right = SHADOW.halfExtent;
+    sc.top = SHADOW.halfExtent;
+    sc.bottom = -SHADOW.halfExtent;
+    sc.near = 1;
+    sc.far = 120;
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
+    this.sun = sun;
+    this.scene.add(hemi, sun, sun.target);
+    this.scene.add(buildWorld(this.disposables));
+
+    this.shadows = new BlobShadows(this.scene, this.disposables, CROWD_CAPACITY + 1);
+    this.decals = new BloodDecals(this.scene, this.disposables);
+    this.tracers = new Tracers(this.scene, this.disposables);
+    this.particles = new Particles(this.scene, this.disposables);
+    if (this.fxLayer) {
+      this.floats = new FloatingTexts(this.fxLayer);
+      this.hurt = new HurtFlash(this.fxLayer);
+    }
+    this.crowd = new ZombieCrowd(this.scene, this.disposables, this.shadows);
+    this.player = new PlayerRig(this.scene, this.disposables);
+
+    this.input = new InputController(renderer.domElement);
+    this.input.onAction = (a) => this.handleAction(a);
+    this.input.attach();
+
+    // Observe the container itself: window resize alone misses layout-driven size changes.
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
+    this.resize();
+  }
+
+  /**
+   * Handles a hotkey action.
+   * @param a Action.
+   */
+  private handleAction(a: InputAction): void {
+    if (import.meta.env.DEV && a === 'stress') this.stressRequested = true;
+  }
+
+  /** Clears persistent effects (decals, particles) when a new run starts. */
+  reset(): void {
+    this.decals?.clear();
+    this.particles?.clear();
+  }
+
+  /** Returns true once per dev stress-key press (the session spawns the extra zombies). */
+  consumeStressRequest(): boolean {
+    const r = this.stressRequested;
+    this.stressRequested = false;
+    return r;
+  }
+
+  /** Resizes the canvas and camera to the container. */
+  resize(): void {
+    if (!this.renderer || !this.container) return;
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.renderer.setSize(w, h);
+    this.rig.resize(w, h);
+  }
+
+  /**
+   * Builds this frame's input: keyboard axes plus the pointer projected onto the ground plane (y = 0).
+   * The engine only ever sees the resulting plain world-space point.
+   */
+  readInput(): InputSnapshot {
+    const input = this.input;
+    const el = this.renderer?.domElement;
+    if (!input || !el) return { moveX: 0, moveZ: 0, aimX: this.aimX, aimZ: this.aimZ, fire: false, selectWeapon: null };
+    const rect = el.getBoundingClientRect();
+    const p = input.pointer;
+    this.ndc.set(((p.x - rect.left) / rect.width) * 2 - 1, -((p.y - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.rig.camera);
+    if (this.raycaster.ray.intersectPlane(this.ground, this.hit)) {
+      this.aimX = this.hit.x;
+      this.aimZ = this.hit.z;
+    }
+    return {
+      moveX: input.moveX,
+      moveZ: input.moveZ,
+      aimX: this.aimX,
+      aimZ: this.aimZ,
+      fire: input.isFiring,
+      selectWeapon: input.takeSelectedWeapon(),
+    };
+  }
+
+  /**
+   * Renders one frame from simulation state.
+   * @param state Current simulation state.
+   * @param alpha Interpolation factor 0..1 between the previous and current tick.
+   * @param events Gameplay events since the last draw (consumed for effects).
+   * @param dt Real frame delta seconds.
+   */
+  draw(state: GameState, alpha: number, events: readonly GameEvent[], dt: number): void {
+    const { renderer, crowd, player, shadows, decals, tracers, sun } = this;
+    if (!renderer || !crowd || !player || !shadows || !decals || !tracers || !sun) return;
+    this.time += dt;
+
+    const p = state.player;
+    const px = p.prevX + (p.x - p.prevX) * alpha;
+    const pz = p.prevZ + (p.z - p.prevZ) * alpha;
+
+    for (const e of events) this.applyEvent(e);
+
+    this.rig.update(px, pz, p.dirX, p.dirZ, dt);
+    const f = this.rig.getFocus();
+    sun.position.set(f.x + SHADOW.offsetX, SHADOW.offsetY, f.z + SHADOW.offsetZ);
+    sun.target.position.set(f.x, 0, f.z);
+
+    shadows.begin();
+    shadows.add(px, pz, 1.0);
+    const speed = Math.hypot(p.x - p.prevX, p.z - p.prevZ) / (1 / 60);
+    player.update(px, pz, p.dirX, p.dirZ, speed, this.time, dt);
+    crowd.update(state.zombies, alpha, this.time, px, pz);
+    shadows.end();
+    tracers.update(dt);
+    this.particles?.update(dt);
+    this.floats?.update(dt);
+    this.hurt?.update(dt);
+    this.positionLabel(px, pz);
+
+    renderer.render(this.scene, this.rig.camera);
+  }
+
+  /**
+   * Turns a gameplay event into visual effects.
+   * @param e Event.
+   */
+  private applyEvent(e: GameEvent): void {
+    const { decals, tracers, player } = this;
+    if (!decals || !tracers || !player) return;
+    switch (e.type) {
+      case 'shot': {
+        tracers.spawn(e.fromX, e.fromZ, e.toX, e.toZ);
+        // Per-shot effects fire once per trigger pull, not once per shotgun pellet.
+        if (e.first) {
+          player.kick(e.weapon === 'shotgun');
+          this.rig.kick(e.weapon === 'shotgun' ? SHAKE.shotgun : SHAKE.pistol);
+        }
+        break;
+      }
+      case 'hit':
+        decals.add(e.x + e.dirX * 0.5, e.z + e.dirZ * 0.5, 0.5 + Math.random() * 0.5, Math.random() * 6.28, Math.random());
+        this.particles?.burst(e.x, e.z, e.dirX, e.dirZ, PARTICLES.perHit, 4);
+        break;
+      case 'kill': {
+        // One big splat plus a few satellites thrown along the shot direction.
+        decals.add(e.x, e.z, 1.6 + Math.random() * 1.2, Math.random() * 6.28, Math.random());
+        for (let i = 0; i < 3; i++) {
+          const d = 0.6 + Math.random() * 1.6;
+          decals.add(
+            e.x + e.dirX * d + (Math.random() - 0.5),
+            e.z + e.dirZ * d + (Math.random() - 0.5),
+            0.4 + Math.random() * 0.7,
+            Math.random() * 6.28,
+            Math.random(),
+          );
+        }
+        this.particles?.burst(e.x, e.z, e.dirX, e.dirZ, PARTICLES.perKill, 6);
+        this.rig.kick(SHAKE.kill);
+        this.spawnKillText(e.x, e.z, e.points, e.multiplier);
+        break;
+      }
+      case 'playerHurt':
+        this.hurt?.trigger();
+        this.rig.kick(SHAKE.hurt);
+        break;
+      default:
+        break;
+    }
+  }
+
+  /**
+   * Shows the floating "+points" above a kill; bigger and hotter-coloured at higher multipliers.
+   * @param x World x.
+   * @param z World z.
+   * @param points Points awarded.
+   * @param multiplier Combo multiplier applied.
+   */
+  private spawnKillText(x: number, z: number, points: number, multiplier: number): void {
+    const el = this.renderer?.domElement;
+    if (!this.floats || !el) return;
+    this.hit.set(x, 1.8, z).project(this.rig.camera);
+    const sx = (this.hit.x * 0.5 + 0.5) * el.clientWidth;
+    const sy = (-this.hit.y * 0.5 + 0.5) * el.clientHeight;
+    const text = multiplier > 1 ? `+${points}  x${multiplier}` : `+${points}`;
+    const color = multiplier >= 4 ? '#ff6a3d' : multiplier >= 2 ? '#ffd23d' : '#ffffff';
+    this.floats.spawn(sx, sy, text, color, 16 + Math.min(multiplier, 6) * 2);
+  }
+
+  /**
+   * Moves the DOM weapon label above the player's head.
+   * @param px Player world x.
+   * @param pz Player world z.
+   */
+  private positionLabel(px: number, pz: number): void {
+    const label = this.playerLabel;
+    const el = this.renderer?.domElement;
+    if (!label || !el) return;
+    this.hit.set(px, 2.3, pz).project(this.rig.camera);
+    const x = (this.hit.x * 0.5 + 0.5) * el.clientWidth;
+    const y = (-this.hit.y * 0.5 + 0.5) * el.clientHeight;
+    label.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+  }
+
+  /** Renderer statistics for the dev overlay. */
+  getStats(): RenderStats {
+    const info = this.renderer?.info.render;
+    return {
+      drawCalls: info?.calls ?? 0,
+      triangles: info?.triangles ?? 0,
+      decals: this.decals?.count ?? 0,
+      zombies: this.crowd?.count ?? 0,
+    };
+  }
+
+  /** Releases every listener, observer and GPU resource. Safe to call twice. */
+  dispose(): void {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
+    this.input?.detach();
+    this.input = null;
+    this.floats?.dispose();
+    this.hurt?.dispose();
+    this.floats = null;
+    this.hurt = null;
+    this.particles = null;
+    this.disposables.disposeAll();
+    const r = this.renderer;
+    if (r) {
+      r.dispose();
+      // Frees the GL context immediately; React StrictMode would otherwise leak one per remount.
+      r.forceContextLoss();
+      r.domElement.remove();
+    }
+    this.renderer = null;
+    this.container = null;
+    this.playerLabel = null;
+  }
+}

@@ -1,0 +1,73 @@
+/** Presentation tunables (camera, effect pools, HUD cadence). Kept beside gameplay config so numbers live in one place. */
+
+export const CAMERA = {
+  /** Base visible world height in meters. */
+  viewHeight: 20,
+  /** The tilted view is foreshortened vertically, so the visible height is widened by this factor. */
+  tiltedViewScale: 1.25,
+  /** Pitch of the tilted camera above the horizon, degrees. */
+  tiltDeg: 64,
+  /** Camera distance from its focus (ortho: only affects clipping). */
+  distance: 60,
+  /** How far the camera leads toward the aim direction, meters. */
+  lookAhead: 2.5,
+  /** Exponential follow rate; higher is snappier. */
+  followRate: 8,
+} as const;
+
+/** Capacity of the zombie instanced meshes (max alive + headroom for the dev stress key). */
+export const CROWD_CAPACITY = 320;
+/** Zombies added by the dev stress key. */
+export const DEBUG_STRESS_COUNT = 50;
+
+export const DECALS = {
+  /** Blood decal ring-buffer size; oldest are recycled first. */
+  capacity: 900,
+} as const;
+
+/** Seconds a bullet tracer stays visible. */
+export const TRACER_LIFE = 0.07;
+/** Pooled tracer meshes. */
+export const TRACER_POOL = 32;
+
+/** Seconds between HUD snapshots pushed to React. */
+export const HUD_SNAPSHOT_INTERVAL = 0.1;
+
+/** Sun shadow settings: the shadow camera follows the player and covers this half-extent in meters. */
+export const SHADOW = {
+  mapSize: 1024,
+  halfExtent: 24,
+  /** Sun offset from the camera focus; low and to the side so shadows are long and readable. */
+  offsetX: -18,
+  offsetY: 26,
+  offsetZ: 12,
+} as const;
+
+/** Pooled blood/impact particles. */
+export const PARTICLES = {
+  capacity: 400,
+  gravity: 14,
+  /** Particles per zombie hit / kill. */
+  perHit: 5,
+  perKill: 14,
+  life: 0.55,
+} as const;
+
+/** Camera shake impulses (meters of camera offset) and decay rate. */
+export const SHAKE = {
+  pistol: 0.05,
+  shotgun: 0.22,
+  hurt: 0.3,
+  kill: 0.03,
+  decay: 9,
+} as const;
+
+/** Floating score numbers: pool size, lifetime (s) and rise speed (px/s). */
+export const FLOAT_TEXT = {
+  pool: 28,
+  life: 0.9,
+  rise: 60,
+} as const;
+
+/** Seconds the red hurt flash takes to fade. */
+export const HURT_FLASH_SECONDS = 0.35;
