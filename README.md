@@ -47,3 +47,7 @@ All art is procedural (primitives and canvas textures), so no third-party assets
 **Weight** slows walking while the gun is held (3% of speed per kg, never below 50%). **Recoil push** is the distance you are shoved backward by each trigger pull; fast guns add it up, so the minigun slowly shoves you back while firing. Both live on each weapon in `shared/config/game.ts` (`weight`, `recoilPush`), with the shared tuning in `PLAYER`.
 
 Each weapon has its own held model. Bullets leave the barrel: the simulation spawns every shot at the weapon's muzzle (`WEAPONS[id].muzzle` in `shared/config/game.ts`) and aims from there at the target, and the renderer builds each gun model so its tip sits on that point.
+
+## Weapon bar
+
+Each card shows a 2D side-view image of the gun, drawn from the same part list as the held 3D model (`src/game/rendering/weaponParts.ts`), plus its slot key and an ammo count with a bar. Locked guns show as a dark silhouette. On touch devices the cards are large tap targets and you can **swipe left/right over the bar** to cycle through the unlocked guns.

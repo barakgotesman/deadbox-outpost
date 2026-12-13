@@ -38,6 +38,8 @@ export interface WeaponSlot {
   unlocked: boolean;
   active: boolean;
   ammo: string;
+  /** Ammo left as a fraction of the cap (0..1), or null for infinite ammo. */
+  ammoFraction: number | null;
 }
 
 /** Seconds an unlock banner stays up. */
@@ -295,6 +297,16 @@ export class LocalSession {
     return WEAPONS[id].startAmmo === null ? 'INF' : String(this.state.player.ammo[id]);
   }
 
+  /**
+   * Ammo as a fraction of the weapon cap.
+   * @param id Weapon.
+   * @returns 0..1, or null when the weapon has infinite ammo.
+   */
+  private ammoFraction(id: WeaponId): number | null {
+    const max = WEAPONS[id].maxAmmo;
+    return max === null ? null : Math.min(1, this.state.player.ammo[id] / max);
+  }
+
   /** Pushes a HUD snapshot to subscribers. */
   private emit(): void {
     const s = this.state;
@@ -315,6 +327,7 @@ export class LocalSession {
         unlocked: s.unlocked.includes(id),
         active: s.player.weapon === id,
         ammo: this.ammoText(id),
+        ammoFraction: this.ammoFraction(id),
       })),
       notice: this.notice,
       gameOver: s.gameOver,

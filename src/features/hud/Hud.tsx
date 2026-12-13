@@ -1,5 +1,4 @@
 import { forwardRef } from 'react';
-import type { WeaponId } from '../../../shared/config/game';
 import type { HudSnapshot } from '../../game/session/LocalSession';
 
 /**
@@ -40,44 +39,6 @@ export const PlayerLabel = forwardRef<HTMLDivElement, { snap: HudSnapshot | null
     </div>
   );
 });
-
-/** Props for {@link WeaponBar}. */
-interface WeaponBarProps {
-  snap: HudSnapshot;
-  /** Called when a slot is tapped (touch play); slots are plain indicators when omitted. */
-  onSelect?: (id: WeaponId) => void;
-}
-
-/**
- * Bottom-centre weapon bar: one slot per weapon with its key, ammo and lock state.
- * Slots become large tap targets when `onSelect` is given (touch devices).
- * @param props Snapshot and optional tap handler.
- */
-export function WeaponBar({ snap, onSelect }: WeaponBarProps) {
-  return (
-    <div className={`absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 gap-2 font-mono ${onSelect ? '' : 'pointer-events-none'}`}>
-      {snap.slots.map((slot) => (
-        <button
-          type="button"
-          key={slot.id}
-          disabled={!onSelect || !slot.unlocked}
-          onClick={() => onSelect?.(slot.id)}
-          className={[
-            onSelect ? 'min-h-12 min-w-24' : 'min-w-28',
-            'rounded border-2 px-3 py-1 text-center text-xs font-bold [text-shadow:0_1px_0_#000]',
-            slot.active ? 'border-amber-300 bg-black/70 text-amber-200' : 'border-white/20 bg-black/40 text-white/80',
-            slot.unlocked ? '' : 'opacity-40',
-          ].join(' ')}
-        >
-          <div>
-            {slot.key} {slot.unlocked ? slot.label : 'LOCKED'}
-          </div>
-          {slot.unlocked && <div>{slot.ammo}</div>}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 /**
  * Centre banner shown briefly when something is unlocked.
