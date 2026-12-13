@@ -29,6 +29,8 @@ const runSchema = z.object({
       .array(
         z.object({
           id: num, kind: enemyKind, x: num, z: num, prevX: num, prevZ: num, hp: num, speed: num, attackCooldown: num,
+          // Added after the first release; older saves default to idle.
+          blinkTimer: num.default(0), telegraph: num.default(0),
         }),
       )
       .max(MAX_SAVED_ZOMBIES),

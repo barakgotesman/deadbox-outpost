@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENEMIES, SPAWN, TICK_DT } from '../../shared/config/game';
+import { ARENA_HALF_SIZE, ENEMIES, SPAWN, TICK_DT } from '../../shared/config/game';
 import { createState } from '../../shared/state/createState';
 import { step } from '../../shared/state/step';
 import { EMPTY_INPUT, type GameState } from '../../shared/state/types';
@@ -57,7 +57,7 @@ describe('enemy kinds', () => {
     const s = createState(1);
     s.player.dirX = 1;
     s.player.dirZ = 0;
-    s.zombies.push({ id: 9, kind: 'runner', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0 });
+    s.zombies.push({ id: 9, kind: 'runner', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0 });
     step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0, fire: true }, TICK_DT);
     expect(s.score).toBe(ENEMIES.runner.killScore);
   });
@@ -99,7 +99,7 @@ describe('enemy kinds', () => {
       const s = createState(1);
       s.player.dirX = 1;
       s.player.dirZ = 0;
-      s.zombies.push({ id: 9, kind, x: 6, z: 0, prevX: 6, prevZ: 0, hp: 99, speed: 0, attackCooldown: 0 });
+      s.zombies.push({ id: 9, kind, x: 6, z: 0, prevX: 6, prevZ: 0, hp: 99, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0 });
       step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0, fire: true }, TICK_DT);
       return s.zombies[0].x - 6;
     };
@@ -110,8 +110,120 @@ describe('enemy kinds', () => {
     const s = createState(1);
     s.player.dirX = 1;
     s.player.dirZ = 0;
-    s.zombies.push({ id: 9, kind: 'heavy', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0 });
+    s.zombies.push({ id: 9, kind: 'heavy', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0 });
     step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0, fire: true }, TICK_DT);
     expect(s.score).toBe(ENEMIES.heavy.killScore);
+  });
+
+  it('flickers are fragile, mid-speed and teleport', () => {
+    expect(ENEMIES.flicker.blink).not.toBeNull();
+    expect(ENEMIES.flicker.hp).toBeLessThanOrEqual(ENEMIES.walker.hp);
+    expect(ENEMIES.flicker.speed).toBeGreaterThan(ENEMIES.walker.speed);
+    expect(ENEMIES.flicker.speed).toBeLessThan(ENEMIES.runner.speed);
+    expect(ENEMIES.walker.blink).toBeNull();
+  });
+
+  it('spawns no flickers before the flicker start time', () => {
+    const s = createState(5);
+    const kinds = spawnedKinds(s, Math.floor((SPAWN.flickerStartTime - 1) / TICK_DT));
+    expect(kinds.includes('flicker')).toBe(false);
+  });
+
+  it('spawns flickers late in the ramp, never far above the cap', () => {
+    const s = createState(5);
+    s.time = SPAWN.flickerStartTime + SPAWN.flickerRampSeconds;
+    const kinds: string[] = [];
+    for (let i = 0; i < 1500; i++) {
+      s.zombies.length = 0;
+      step(s, EMPTY_INPUT, TICK_DT);
+      s.player.hp = 100;
+      for (const z of s.zombies) kinds.push(z.kind);
+    }
+    const share = kinds.filter((k) => k === 'flicker').length / kinds.length;
+    expect(share).toBeGreaterThan(0.03);
+    expect(share).toBeLessThan(SPAWN.flickerChanceMax + 0.05);
+  });
+});
+
+/**
+ * Adds a far-away flicker whose blink is ready now.
+ * @param s State to add to.
+ * @param x Start x (the player is at the origin).
+ */
+function addReadyFlicker(s: GameState, x: number): void {
+  s.zombies.push({ id: 50, kind: 'flicker', x, z: 0, prevX: x, prevZ: 0, hp: 2, speed: 2.8, attackCooldown: 0, blinkTimer: 0, telegraph: 0 });
+}
+
+describe('flicker blink', () => {
+  it('freezes while charging, then lands in a ring around the player', () => {
+    const blink = ENEMIES.flicker.blink;
+    if (!blink) throw new Error('flicker has no blink');
+    const s = createState(3);
+    s.player.hp = 100000;
+    addReadyFlicker(s, 25);
+    step(s, EMPTY_INPUT, TICK_DT);
+    const f = s.zombies.find((z) => z.id === 50);
+    expect(f?.telegraph).toBeGreaterThan(0);
+    const startX = f?.x ?? 0;
+
+    // Frozen for the charge-up (a little under the full telegraph, to stay clear of the landing tick).
+    for (let t = 0; t < Math.floor(blink.telegraph / TICK_DT) - 3; t++) step(s, EMPTY_INPUT, TICK_DT);
+    expect(f?.x).toBe(startX);
+
+    for (let t = 0; t < 10; t++) step(s, EMPTY_INPUT, TICK_DT);
+    const blinks = s.events.filter((e) => e.type === 'blink');
+    expect(blinks.length).toBe(1);
+    const d = Math.hypot(f?.x ?? 99, f?.z ?? 99);
+    // Allow the few ticks of walking after landing.
+    expect(d).toBeGreaterThan(blink.landMin - 1);
+    expect(d).toBeLessThan(blink.landMax + 1);
+    expect(f?.blinkTimer).toBeGreaterThan(0);
+  });
+
+  it('never lands outside the arena', () => {
+    const s = createState(9);
+    s.player.hp = 100000;
+    s.player.x = ARENA_HALF_SIZE - 1;
+    s.player.prevX = s.player.x;
+    addReadyFlicker(s, -25);
+    for (let t = 0; t < 120; t++) step(s, EMPTY_INPUT, TICK_DT);
+    for (const z of s.zombies) {
+      expect(Math.abs(z.x)).toBeLessThanOrEqual(ARENA_HALF_SIZE);
+      expect(Math.abs(z.z)).toBeLessThanOrEqual(ARENA_HALF_SIZE);
+    }
+  });
+
+  it('does not blink when already close to the player', () => {
+    const s = createState(3);
+    s.player.hp = 100000;
+    addReadyFlicker(s, 3);
+    for (let t = 0; t < 30; t++) step(s, EMPTY_INPUT, TICK_DT);
+    expect(s.zombies.find((z) => z.id === 50)?.telegraph).toBe(0);
+    expect(s.events.some((e) => e.type === 'blink')).toBe(false);
+  });
+
+  it('is deterministic for the same seed', () => {
+    /**
+     * Runs a blink scenario and returns where the flicker ended up.
+     * @param seed RNG seed.
+     */
+    const run = (seed: number): [number, number] => {
+      const s = createState(seed);
+      s.player.hp = 100000;
+      addReadyFlicker(s, 25);
+      for (let t = 0; t < 90; t++) step(s, EMPTY_INPUT, TICK_DT);
+      const f = s.zombies.find((z) => z.id === 50);
+      return [f?.x ?? 0, f?.z ?? 0];
+    };
+    expect(run(4)).toEqual(run(4));
+  });
+
+  it('a killed flicker scores its own value', () => {
+    const s = createState(1);
+    s.player.dirX = 1;
+    s.player.dirZ = 0;
+    s.zombies.push({ id: 9, kind: 'flicker', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 99, telegraph: 0 });
+    step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0, fire: true }, TICK_DT);
+    expect(s.score).toBe(ENEMIES.flicker.killScore);
   });
 });

@@ -207,9 +207,44 @@ const CRATEBACK: RigSpec = {
   },
 };
 
+/** Flicker: thin and pale violet, hovering with jerky glitch twitches and a bright eye strip. */
+const FLICKER: RigSpec = {
+  hipY: 0.7,
+  capacity: CROWD_CAPACITY,
+  shadow: 0.8,
+  torsoTints: null,
+  parts: [
+    block([0.4, 0.6, 0.24], [0, 1.0, 0], 0x7a5cc8),
+    { size: [0.36, 0.44, 0.36], pivot: [0, 1.3, 0.02], offset: [0, 0.22, 0], color: 0xd8ceff, role: 'head', attach: 'body' },
+    // Glowing eye strip: the one bright detail that makes it read as uncanny at a distance.
+    { size: [0.3, 0.07, 0.04], pivot: [0, 1.3, 0.02], offset: [0, 0.3, 0.19], color: 0x3a1a8a, role: 'head', attach: 'body' },
+    limb([0.1, 0.7, 0.1], [-0.27, 1.25, 0], 0xb9a8f0, 'armL'),
+    limb([0.1, 0.7, 0.1], [0.27, 1.25, 0], 0xb9a8f0, 'armR'),
+    limb([0.13, 0.7, 0.15], [-0.1, 0.7, 0], 0x3a2d66, 'legL', 'hips'),
+    limb([0.13, 0.7, 0.15], [0.1, 0.7, 0], 0x3a2d66, 'legR', 'hips'),
+  ],
+  animate(p, time, id) {
+    const phase = time * 6 + id * 1.7;
+    const s = Math.sin(phase);
+    p.lean = 0.1;
+    p.roll = Math.sin(time * 2 + id) * 0.05;
+    // Hovers a little above the ground and drifts up and down.
+    p.bob = 0.1 + Math.sin(time * 3 + id) * 0.06;
+    // Rare sharp yaw glitches: the twitch is on for a few frames per cycle.
+    p.wobble = Math.sin(time * 40 + id * 3) > 0.92 ? 0.35 : 0;
+    p.headPitch = Math.sin(time * 9 + id) * 0.15;
+    p.headRoll = p.wobble * 0.8;
+    p.armL = -0.3 + s * 0.4;
+    p.armR = -0.3 - s * 0.4;
+    p.legL = s * 0.5;
+    p.legR = -s * 0.5;
+  },
+};
+
 /** Rig of every enemy kind. */
 export const ENEMY_RIGS: Readonly<Record<EnemyKind, RigSpec>> = {
   walker: SHAMBLER,
   runner: SPRINTER,
   heavy: CRATEBACK,
+  flicker: FLICKER,
 };

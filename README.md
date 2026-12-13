@@ -18,7 +18,15 @@ Original browser top-down zombie-survival shooter. Read `CLAUDE.md` for the full
 
 WASD / arrows move, mouse aims, hold left button to fire, `1`-`4` switch weapons, `T` (dev only) adds 50 enemies.
 
+`Esc` (or the `II` button) pauses and opens a pause menu. A fullscreen button sits next to it where the browser supports fullscreen.
+
+### Saving and continuing
+
+The run autosaves to `localStorage` every 5 s, on pause, when the tab is hidden and when the page closes (`src/storage/runSave.ts`, validated with Zod and versioned). The start screen then offers **CONTINUE** with your score and time; **NEW GAME** replaces the save. A finished run is not saved. Blood decals are visual only and are not restored on continue.
+
 ### Phones and tablets
+
+iPhone Safari cannot enter fullscreen from a web page. Use Share, then "Add to Home Screen", and open the game from the new icon (the start screen shows this tip on iPhone).
 
 Touch devices are forced into landscape (a rotate prompt pauses the game in portrait). Left thumb moves with a floating stick. The game **auto-aims and auto-fires at the nearest enemy** in range; dragging the right-hand stick overrides it with manual aim (and fires while held). Weapon buttons at the bottom are tappable. For desktop testing in dev, open the page with `?touch=1`.
 
@@ -34,6 +42,7 @@ All art is procedural (primitives and canvas textures), so no third-party assets
 
 - **Shambler** (walker): slow baseline horde, 3 HP, 100 points.
 - **Sprinter** (runner): fast, 2 HP, 200 points. Phases in 15 s into a run and ramps up to 40% of spawns over the next 2 minutes. Red head and torso so it reads apart from walkers. Stats in `ENEMIES` in `shared/config/game.ts`.
+- **Flicker** (teleporter): thin, pale violet, 2 HP, 300 points. Every 4-6 s, if you are more than 8 m away, it freezes and strobes for 0.6 s (the warning), then vanishes and reappears 3.5-6 m from you. Tuning in `ENEMIES.flicker.blink`. Phases in 60 s into a run, up to 10% of spawns over the next 2.5 minutes.
 - **Crateback** (heavy): huge, slow, 16 HP, hits for 30, shrugs off knockback (`knockbackFactor`), 600 points. Dark head over a crate-brown torso, 1.7x size and wider. Phases in 40 s into a run and ramps up to 8% of spawns over the next 3 minutes (`SPAWN.heavy*`). `T` (dev) mixes some into the stress spawns.
 
 ## Weapons

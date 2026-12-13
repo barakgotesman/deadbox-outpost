@@ -48,6 +48,10 @@ export interface Zombie {
   hp: number;
   speed: number;
   attackCooldown: number;
+  /** Seconds until a teleporter starts its next blink (unused by other kinds). */
+  blinkTimer: number;
+  /** Seconds of blink charge-up left; above 0 the enemy is frozen and strobing. */
+  telegraph: number;
 }
 
 /** Gameplay events emitted by a tick. Visual effects are spawned from these, never streamed per frame. */
@@ -56,6 +60,7 @@ export type GameEvent =
   | { type: 'unlock'; weapon: WeaponId }
   | { type: 'hit'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'kill'; x: number; z: number; dirX: number; dirZ: number; points: number; multiplier: number }
+  | { type: 'blink'; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'playerHurt'; amount: number }
   | { type: 'gameOver' };
 

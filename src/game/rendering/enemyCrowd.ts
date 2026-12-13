@@ -164,13 +164,14 @@ export class ZombieCrowd {
       walker: new KindCrowd(scene, d, ENEMY_RIGS.walker),
       runner: new KindCrowd(scene, d, ENEMY_RIGS.runner),
       heavy: new KindCrowd(scene, d, ENEMY_RIGS.heavy),
+      flicker: new KindCrowd(scene, d, ENEMY_RIGS.flicker),
     };
-    this.all = [this.crowds.walker, this.crowds.runner, this.crowds.heavy];
+    this.all = [this.crowds.walker, this.crowds.runner, this.crowds.heavy, this.crowds.flicker];
   }
 
   /** Number of enemies drawn last frame. */
   get count(): number {
-    return this.crowds.walker.count + this.crowds.runner.count + this.crowds.heavy.count;
+    return this.all.reduce((sum, c) => sum + c.count, 0);
   }
 
   /**
@@ -186,6 +187,8 @@ export class ZombieCrowd {
     const n = Math.min(zombies.length, CROWD_CAPACITY);
     for (let i = 0; i < n; i++) {
       const z = zombies[i];
+      // A charging teleporter strobes: it is drawn on alternate ~40 ms slices, a clear warning.
+      if (z.telegraph > 0 && Math.floor(time * 24) % 2 === 0) continue;
       const x = z.prevX + (z.x - z.prevX) * alpha;
       const zz = z.prevZ + (z.z - z.prevZ) * alpha;
       const yaw = Math.atan2(targetX - x, targetZ - zz);

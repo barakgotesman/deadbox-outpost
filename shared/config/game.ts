@@ -181,7 +181,22 @@ export const UNLOCKS: readonly { readonly weapon: WeaponId; readonly multiplier:
 ];
 
 /** Enemy archetypes. Names and looks are original; behaviour differs only through these stats. */
-export type EnemyKind = 'walker' | 'runner' | 'heavy';
+export type EnemyKind = 'walker' | 'runner' | 'heavy' | 'flicker';
+
+/** Teleport behaviour of an enemy: it stands charging, then reappears near the player. */
+export interface BlinkDef {
+  /** Seconds between blinks (measured from the landing). */
+  readonly interval: number;
+  /** Random extra seconds added to the interval so flickers do not blink in sync. */
+  readonly intervalVariance: number;
+  /** Seconds the enemy stands still, strobing, before it vanishes (the player's warning). */
+  readonly telegraph: number;
+  /** Only blink when farther than this from the player (a blink up close gains nothing). */
+  readonly minRange: number;
+  /** The enemy lands in a ring around the player between these distances (m). */
+  readonly landMin: number;
+  readonly landMax: number;
+}
 
 /** Stats of one enemy kind. */
 export interface EnemyDef {
@@ -198,6 +213,8 @@ export interface EnemyDef {
   readonly killScore: number;
   /** Multiplier on weapon knockback; below 1 the enemy is hard to shove (heavies). */
   readonly knockbackFactor: number;
+  /** Teleport behaviour, or null for enemies that only walk. */
+  readonly blink: BlinkDef | null;
 }
 
 /** All enemy kinds. Walkers are the baseline horde; runners are fast and fragile; heavies are slow tanks. */
@@ -213,6 +230,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     attackReach: 0.15,
     killScore: 100,
     knockbackFactor: 1,
+    blink: null,
   },
   runner: {
     label: 'Sprinter',
@@ -225,6 +243,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     attackReach: 0.15,
     killScore: 200,
     knockbackFactor: 1,
+    blink: null,
   },
   heavy: {
     label: 'Crateback',
@@ -237,6 +256,20 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     attackReach: 0.2,
     killScore: 600,
     knockbackFactor: 0.15,
+    blink: null,
+  },
+  flicker: {
+    label: 'Flicker',
+    radius: 0.4,
+    hp: 2,
+    speed: 2.8,
+    speedVariance: 0.4,
+    contactDamage: 9,
+    attackCooldown: 0.8,
+    attackReach: 0.15,
+    killScore: 300,
+    knockbackFactor: 1,
+    blink: { interval: 4, intervalVariance: 2, telegraph: 0.6, minRange: 8, landMin: 3.5, landMax: 6 },
   },
 };
 
@@ -268,6 +301,12 @@ export const SPAWN = {
   heavyRampSeconds: 180,
   /** Maximum fraction of new spawns that are heavies (carved out of the walker share). */
   heavyChanceMax: 0.08,
+  /** Flickers start appearing after this many seconds. */
+  flickerStartTime: 60,
+  /** Seconds after the start time over which the flicker share ramps up to its maximum. */
+  flickerRampSeconds: 150,
+  /** Maximum fraction of new spawns that are flickers (carved out of the walker share). */
+  flickerChanceMax: 0.1,
 } as const;
 
 export const COMBO = {

@@ -70,7 +70,7 @@ describe('step', () => {
     const s = createState(3);
     s.player.dirX = 1;
     s.player.dirZ = 0;
-    s.zombies.push({ id: 99, kind: 'walker', x: 5, z: 0, prevX: 5, prevZ: 0, hp: ZOMBIE.hp, speed: 0, attackCooldown: 0 });
+    s.zombies.push({ id: 99, kind: 'walker', x: 5, z: 0, prevX: 5, prevZ: 0, hp: ZOMBIE.hp, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0 });
     // Hold the population target steady so spawning does not interfere with the assertion.
     const shots = Math.ceil(ZOMBIE.hp / WEAPONS.pistol.damage);
     for (let i = 0; i < shots; i++) {
@@ -88,7 +88,7 @@ describe('step', () => {
     for (let t = 0; t < 60 * 120 && !s.gameOver; t++) {
       // Keep a zombie permanently on the player.
       if (s.zombies.length === 0 || s.zombies[0].hp <= 0) {
-        s.zombies.unshift({ id: 1000 + t, kind: 'walker', x: 0.5, z: 0, prevX: 0.5, prevZ: 0, hp: 99, speed: 0, attackCooldown: 0 });
+        s.zombies.unshift({ id: 1000 + t, kind: 'walker', x: 0.5, z: 0, prevX: 0.5, prevZ: 0, hp: 99, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0 });
       }
       step(s, EMPTY_INPUT, TICK_DT);
     }

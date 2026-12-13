@@ -3,6 +3,8 @@ import {
   PLAYER,
   SEPARATION_CELL_SIZE,
   ENEMIES,
+  type BlinkDef,
+  type EnemyDef,
   SPAWN,
   UNLOCKS,
   WEAPONS,
@@ -224,6 +226,8 @@ function pickKind(state: GameState): EnemyKind {
   const roll = nextFloat(state.rng);
   if (roll < runnerChance) return 'runner';
   if (roll < runnerChance + heavyChance) return 'heavy';
+  const flickerChance = ramp(SPAWN.flickerStartTime, SPAWN.flickerRampSeconds, SPAWN.flickerChanceMax);
+  if (roll < runnerChance + heavyChance + flickerChance) return 'flicker';
   return 'walker';
 }
 
@@ -256,10 +260,53 @@ function spawnZombies(state: GameState): void {
         hp: def.hp,
         speed: def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance),
         attackCooldown: 0,
+        blinkTimer: def.blink ? def.blink.interval + nextRange(state.rng, 0, def.blink.intervalVariance) : 0,
+        telegraph: 0,
       });
       break;
     }
   }
+}
+
+/**
+ * Advances a teleporter's blink cycle: wait, charge (frozen and strobing), then land in a ring
+ * around the player. The landing point comes from the state RNG, so runs stay deterministic.
+ * @param state Game state (RNG advances on landing).
+ * @param z The teleporter.
+ * @param blink Its blink tuning.
+ * @param def Its stats (collision radius).
+ * @param dist Current distance to the player.
+ * @param dt Tick length.
+ * @returns True while the enemy is charging and must not move or attack this tick.
+ */
+function updateBlink(state: GameState, z: Zombie, blink: BlinkDef, def: EnemyDef, dist: number, dt: number): boolean {
+  if (z.telegraph > 0) {
+    z.telegraph -= dt;
+    if (z.telegraph > 0) return true;
+    const angle = nextRange(state.rng, 0, Math.PI * 2);
+    const r = nextRange(state.rng, blink.landMin, blink.landMax);
+    scratch.x = state.player.x + Math.sin(angle) * r;
+    scratch.z = state.player.z + Math.cos(angle) * r;
+    // Push the landing point out of obstacles and back inside the arena.
+    resolveStatic(scratch, def.radius, OBSTACLES, ARENA_HALF_SIZE);
+    const fromX = z.x;
+    const fromZ = z.z;
+    z.x = scratch.x;
+    z.z = scratch.z;
+    // Snap the interpolation start too, or the renderer would draw a streak across the arena.
+    z.prevX = z.x;
+    z.prevZ = z.z;
+    z.blinkTimer = blink.interval + nextRange(state.rng, 0, blink.intervalVariance);
+    state.events.push({ type: 'blink', fromX, fromZ, toX: z.x, toZ: z.z });
+    return false;
+  }
+  z.blinkTimer = Math.max(0, z.blinkTimer - dt);
+  // A ready blink waits until the player is far enough away for it to matter.
+  if (z.blinkTimer <= 0 && dist > blink.minRange) {
+    z.telegraph = blink.telegraph;
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -287,6 +334,9 @@ function updateZombies(state: GameState, dt: number): void {
       dx /= dist;
       dz /= dist;
     }
+
+    // Teleporters stand frozen while charging a blink: no movement and no attack.
+    if (def.blink && updateBlink(state, z, def.blink, def, dist, dt)) continue;
 
     // Separation: accumulate a push away from overlapping neighbours so hordes spread instead of stacking.
     let sx = 0;
