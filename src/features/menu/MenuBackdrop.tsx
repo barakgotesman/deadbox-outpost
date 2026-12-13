@@ -37,5 +37,10 @@ export function MenuBackdrop() {
   if (failed) return <TitleScene />;
   // The canvas is taller than the screen and shifted up, so the bot (the canvas centre) fights in the lower
   // part of the screen, below the menu instead of behind it.
-  return <div ref={containerRef} className="absolute inset-x-0 -top-[14%] h-[165%]" aria-hidden="true" />;
+  // The outer box clips the oversized canvas so it can never add scrollable overflow to the menu.
+  return (
+    <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+      <div ref={containerRef} className="absolute inset-x-0 -top-[14%] h-[165%]" />
+    </div>
+  );
 }

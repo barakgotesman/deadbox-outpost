@@ -110,9 +110,15 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
 
   const names = useMemo(() => new Map((lobby?.players ?? []).map((p) => [p.id, p.name])), [lobby]);
   const blockedBy = blocker(mode, info, infoFailed);
+  // Joining needs the room code the host sees in their lobby; hosting needs none.
+  const needsCode = mode === 'join' && roomCode.trim().length < NET.roomCodeLength;
 
   /** Opens the connection and wires its messages into the flow's state. */
   const connect = (): void => {
+    if (needsCode) {
+      setMessage('Enter the room code shown on the host screen.');
+      return;
+    }
     const clean = name.trim();
     if (!clean) {
       setMessage('Enter a name first.');
@@ -123,7 +129,7 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
     lastErrorRef.current = null;
     let created: HostClient;
     try {
-      created = new HostClient(hostSocketUrl(window.location), { name: clean, roomCode: mode === 'join' ? roomCode.trim() || undefined : undefined });
+      created = new HostClient(hostSocketUrl(window.location), { name: clean, roomCode: mode === 'join' ? roomCode.trim() : undefined });
     } catch {
       setMessage('Could not open a connection to the host.');
       return;
@@ -208,7 +214,7 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
   }
 
   const busy = stage === 'connecting';
-  const status = message ?? blockedBy ?? (mode === 'host' ? 'Ready: you will be the host.' : `Room found (${info?.players ?? 0}/${info?.maxPlayers ?? NET.maxPlayers} players).`);
+  const status = message ?? blockedBy ?? (needsCode ? 'Enter the room code shown on the host screen.' : mode === 'host' ? 'Ready: you will be the host.' : `Room found (${info?.players ?? 0}/${info?.maxPlayers ?? NET.maxPlayers} players).`);
   const field =
     'w-full border-[3px] border-black bg-ink-950 px-3 py-2 font-stat text-2xl font-extrabold text-bone placeholder:text-bone-dim/60 focus-visible:border-hazard short:py-1 short:text-xl';
   return (
@@ -218,7 +224,7 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
           className="grid gap-5 p-5 short:gap-3 short:p-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!blockedBy && !busy) connect();
+            if (!blockedBy && !needsCode && !busy) connect();
           }}
         >
           <div className="flex flex-col gap-3 short:gap-2">
@@ -228,12 +234,14 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
             </label>
             {mode === 'join' && (
               <label className="flex flex-col gap-1 font-stat text-sm font-semibold uppercase tracking-widest text-bone-dim">
-                Room code (optional)
+                Room code
                 <input
+                  required
+                  autoComplete="off"
                   value={roomCode}
                   maxLength={NET.roomCodeLength}
                   onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                  placeholder={info?.roomCode ?? 'ABCD'}
+                  placeholder="ABCD"
                   className={`${field} uppercase tracking-[0.3em]`}
                 />
               </label>
@@ -256,7 +264,7 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
               </div>
             )}
             <div className="flex flex-wrap gap-3 short:gap-2">
-              <Button type="submit" variant="primary" disabled={Boolean(blockedBy) || busy}>
+              <Button type="submit" variant="primary" disabled={Boolean(blockedBy) || needsCode || busy}>
                 {busy ? 'Connecting...' : mode === 'host' ? 'Open room' : 'Join room'}
               </Button>
               <Button onClick={leave}>Back</Button>
