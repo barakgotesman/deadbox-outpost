@@ -1,22 +1,86 @@
-import { forwardRef } from 'react';
+import { forwardRef, useEffect, useRef } from 'react';
+import { Notice } from '../../components/Notice';
 import type { HudSnapshot } from '../../game/session/types';
 
+/** Number of segments in the combo window bar. */
+const COMBO_SEGMENTS = 10;
+/** Milliseconds a score change takes to roll to its new value. */
+const ROLL_MS = 250;
+/** Health fraction under which the screen edge starts to pulse. */
+const DANGER_FRACTION = 0.35;
+
 /**
- * Top-right score and combo multiplier.
+ * Whether the player asked the system for less motion.
+ * @returns True when `prefers-reduced-motion: reduce` matches.
+ */
+function reducedMotion(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/**
+ * A zero-padded number that rolls toward its new value. The text is written straight to the DOM from a
+ * short animation, so a score change never costs React renders.
+ * @param props Target value and digit count.
+ */
+function RollingNumber({ value, digits }: { value: number; digits: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const shown = useRef(value);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const from = shown.current;
+    const start = performance.now();
+    let raf = 0;
+    /**
+     * One animation step: ease-out toward the target.
+     * @param now Frame timestamp.
+     */
+    const tick = (now: number): void => {
+      const t = reducedMotion() ? 1 : Math.min(1, (now - start) / ROLL_MS);
+      shown.current = Math.round(from + (value - from) * (1 - (1 - t) ** 3));
+      el.textContent = String(shown.current).padStart(digits, '0');
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, digits]);
+  return <span ref={ref} />;
+}
+
+/**
+ * Top-right score, combo multiplier and combo window. The multiplier punches up each time it grows
+ * (its `key` changes), and the window bar turns red for the last fifth.
  * @param props Snapshot.
  */
 export function Hud({ snap }: { snap: HudSnapshot }) {
+  const filled = Math.ceil(snap.comboFraction * COMBO_SEGMENTS);
+  const ending = snap.comboFraction < 0.2;
   return (
-    <div className="pointer-events-none absolute right-4 top-3 text-right font-mono text-white [text-shadow:0_2px_0_rgba(0,0,0,0.8)]">
-      <div className="text-5xl font-black tracking-wider">{String(snap.score).padStart(8, '0')}</div>
-      <div className="text-3xl font-black text-amber-300">x{snap.multiplier}</div>
-      {/* Combo window bar: drains toward the moment the streak resets. */}
-      <div className="ml-auto mt-1 h-1.5 w-32 overflow-hidden rounded bg-black/40">
-        <div className="h-full bg-amber-400" style={{ width: `${Math.round(snap.comboFraction * 100)}%` }} />
+    <div className="pointer-events-none absolute right-4 top-3 flex flex-col items-end text-outline short:right-2 short:top-1">
+      <div className="font-display text-[clamp(1.75rem,4.2vw,3rem)] leading-none text-bone short:text-2xl" aria-label={`Score ${snap.score}`}>
+        <RollingNumber value={snap.score} digits={8} />
       </div>
-      <div className="mt-1 text-sm text-emerald-100">Kills {snap.kills}</div>
+      <div key={snap.multiplier} className="punch font-display text-[clamp(1.5rem,3.2vw,2.25rem)] leading-tight text-ember short:text-xl">
+        x{snap.multiplier}
+      </div>
+      {/* Combo window: drains toward the moment the streak resets. */}
+      <div className="mt-1 flex gap-[3px] border-[3px] border-black bg-black p-[3px]" aria-hidden="true">
+        {Array.from({ length: COMBO_SEGMENTS }, (_, i) => (
+          <span key={i} className={`h-2.5 w-3 short:h-2 short:w-2 ${i < filled ? (ending ? 'bg-blood' : 'bg-ember') : 'bg-ink-700'}`} />
+        ))}
+      </div>
+      <div className="mt-1 font-stat text-lg font-extrabold uppercase tracking-widest text-bone-dim short:hidden">Kills {snap.kills}</div>
     </div>
   );
+}
+
+/**
+ * Red screen-edge pulse while the local player is nearly dead. Never shown to a downed player.
+ * @param props Snapshot.
+ */
+export function DangerVignette({ snap }: { snap: HudSnapshot }) {
+  if (!snap.localAlive || snap.hp / snap.maxHp >= DANGER_FRACTION) return null;
+  return <div className="danger-pulse pointer-events-none absolute inset-0 z-10 shadow-[inset_0_0_140px_rgba(229,50,45,0.75)]" aria-hidden="true" />;
 }
 
 /**
@@ -33,25 +97,29 @@ export const PlayerLabel = forwardRef<HTMLDivElement, { snap: HudSnapshot | null
       ref={ref}
       // The renderer positions this every frame; hide it while the player is down.
       style={{ visibility: snap && !snap.localAlive ? 'hidden' : 'visible' }}
-      className="pointer-events-none absolute left-0 top-0 text-center font-mono text-xs font-bold text-white [text-shadow:0_1px_0_#000]"
+      className="pointer-events-none absolute left-0 top-0 text-center font-stat text-sm font-extrabold uppercase tracking-wider text-bone text-outline"
     >
       <div>
         {snap?.weapon ?? 'PISTOL'}:{snap?.ammo ?? 'INF'}
       </div>
-      <div className="mx-auto mt-0.5 h-1.5 w-14 overflow-hidden rounded-sm bg-black/60">
-        <div className={pct > 35 ? 'h-full bg-lime-400' : 'h-full bg-red-500'} style={{ width: `${pct}%` }} />
+      <div className="mx-auto mt-0.5 h-2.5 w-16 overflow-hidden border-2 border-black bg-ink-950" role="img" aria-label={`${pct}% health`}>
+        <div className={pct > DANGER_FRACTION * 100 ? 'h-full bg-lime' : 'h-full bg-blood'} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
 });
 
 /**
- * Centre banner shown briefly when something is unlocked.
+ * Centre callout shown briefly when something is unlocked: it lands like a crate dropped on the field.
  * @param props Banner text.
  */
 export function UnlockNotice({ text }: { text: string }) {
   return (
-    <div className="pointer-events-none absolute left-1/2 top-1/4 -translate-x-1/2 rounded bg-black/60 px-6 py-3 text-center font-mono text-3xl font-black text-amber-300 [text-shadow:0_3px_0_#000]">
+    <div
+      key={text}
+      role="status"
+      className="slam-in pointer-events-none absolute left-1/2 top-1/4 z-20 max-w-[90vw] -translate-x-1/2 border-[3px] border-black bg-ember px-6 py-3 text-center font-display text-[clamp(1.25rem,3.4vw,2rem)] uppercase leading-tight text-ink-950 shadow-crate-lg"
+    >
       {text}
     </div>
   );
@@ -64,17 +132,16 @@ export function UnlockNotice({ text }: { text: string }) {
  */
 export function ConnectionNotice({ link, waitingFor }: { link: HudSnapshot['link']; waitingFor: HudSnapshot['waitingFor'] }) {
   // Our own link problem comes first: if it is broken, what we know about others is stale anyway.
-  const own = link === 'reconnecting' ? 'Connection lost... trying to reconnect' : link === 'stalled' ? 'The host is not responding... please wait' : null;
-  const away = waitingFor ? `${waitingFor.isHost ? 'The host' : waitingFor.name} is not here... please wait` : null;
-  const text = own ?? away;
-  if (!text) return null;
+  const own = link === 'reconnecting' ? 'Connection lost' : link === 'stalled' ? 'The host is not responding' : null;
+  const detail = link === 'reconnecting' ? 'Trying to reconnect. Hold on...' : 'Please wait.';
+  const away = waitingFor ? `${waitingFor.isHost ? 'The host' : waitingFor.name} is not here` : null;
+  const title = own ?? away;
+  if (!title) return null;
   return (
-    <div role="alert" className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/40 backdrop-blur-[2px]">
-      <div className="flex flex-col items-center gap-3 rounded bg-black/75 px-8 py-5 text-center font-mono text-white">
-        <span className="h-6 w-6 animate-spin rounded-full border-4 border-amber-300 border-t-transparent" aria-hidden="true" />
-        <p className="text-xl font-black text-amber-300">{text}</p>
-        {own === null && waitingFor && <p className="text-xs text-white/70">The game keeps running; they stand still until they are back.</p>}
-      </div>
+    <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/55 backdrop-blur-[2px]">
+      <Notice role="alert" busy title={title}>
+        {own ? detail : 'Please wait. The game keeps running; they stand still until they are back.'}
+      </Notice>
     </div>
   );
 }

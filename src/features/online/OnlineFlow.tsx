@@ -4,6 +4,8 @@ import type { LobbyMessage, RoomInfo } from '../../../shared/protocol/messages';
 import { RemoteSession } from '../../game/session/RemoteSession';
 import { fetchRoomInfo, HostClient, hostSocketUrl } from '../../net/hostClient';
 import { loadPlayerName, savePlayerName } from '../../storage/profile';
+import { Button } from '../../components/Button';
+import { Panel } from '../../components/Panel';
 import { GameScreen } from '../game/GameScreen';
 import { Lobby } from '../lobby/Lobby';
 import { RotatePrompt } from '../touch/RotatePrompt';
@@ -190,90 +192,78 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
 
   if (stage === 'ended') {
     return (
-      <main className="flex h-full flex-col items-center overflow-y-auto bg-gradient-to-b from-emerald-950 to-black text-white">
-        <div className="m-auto flex flex-col items-center gap-5 px-4 py-6">
-        <h1 className="text-4xl font-black text-red-400">DISCONNECTED</h1>
-        <p role="alert" className="max-w-sm text-center text-emerald-100">
-          {message ?? 'The connection ended.'}
-        </p>
-        <button
-          autoFocus
-          onClick={leave}
-          className="rounded bg-amber-500 px-8 py-3 text-lg font-bold text-black hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-white"
-        >
-          Back to menu
-        </button>
-        </div>
+      <main className="flex h-full flex-col items-center justify-center overflow-y-auto bg-ink-950 px-4">
+        <Panel striped title="Disconnected" className="slam-in w-full max-w-md">
+          <div className="flex flex-col items-center gap-4 p-5 short:gap-2 short:p-3">
+            <p role="alert" className="text-center font-stat text-xl text-bone">
+              {message ?? 'The connection ended.'}
+            </p>
+            <Button autoFocus variant="primary" onClick={leave}>
+              Back to menu
+            </Button>
+          </div>
+        </Panel>
       </main>
     );
   }
 
   const busy = stage === 'connecting';
+  const status = message ?? blockedBy ?? (mode === 'host' ? 'Ready: you will be the host.' : `Room found (${info?.players ?? 0}/${info?.maxPlayers ?? NET.maxPlayers} players).`);
+  const field =
+    'w-full border-[3px] border-black bg-ink-950 px-3 py-2 font-stat text-2xl font-extrabold text-bone placeholder:text-bone-dim/60 focus-visible:border-hazard short:py-1 short:text-xl';
   return (
-    <main className="flex h-full flex-col items-center overflow-y-auto bg-gradient-to-b from-emerald-950 to-black px-4 text-white">
-      <div className="m-auto flex w-full max-w-sm flex-col items-center gap-5 py-6 short:gap-3 short:py-3">
-      <h1 className="text-4xl font-black tracking-widest text-amber-400 short:text-3xl">{mode === 'host' ? 'OPEN ROOM' : 'JOIN ROOM'}</h1>
-      <form
-        className="flex w-full max-w-sm flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!blockedBy && !busy) connect();
-        }}
-      >
-        <label className="flex flex-col gap-1 text-sm text-emerald-200">
-          Your name
-          <input
-            autoFocus
-            value={name}
-            maxLength={NET.nameMaxLength}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Player"
-            className="rounded bg-white/10 px-3 py-2 text-lg text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-white"
-          />
-        </label>
-        {mode === 'join' && (
-          <label className="flex flex-col gap-1 text-sm text-emerald-200">
-            Room code (optional)
-            <input
-              value={roomCode}
-              maxLength={NET.roomCodeLength}
-              onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-              placeholder={info?.roomCode ?? 'ABCD'}
-              className="rounded bg-white/10 px-3 py-2 font-mono text-lg uppercase tracking-widest text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-white"
-            />
-          </label>
-        )}
-        <p role="status" className={`min-h-10 text-sm ${blockedBy ? 'text-amber-200' : 'text-emerald-200'}`}>
-          {message ?? blockedBy ?? (mode === 'host' ? 'Ready: you will be the host.' : `Room found (${info?.players ?? 0}/${info?.maxPlayers ?? NET.maxPlayers} players).`)}
-        </p>
-        {mode === 'host' && !blockedBy && info && info.joinUrls.length > 0 && (
-          <div className="text-sm text-emerald-100">
-            <p>Friends on the same Wi-Fi open:</p>
-            <ul className="mt-1 space-y-0.5">
-              {info.joinUrls.map((u) => (
-                <li key={u} className="select-all font-mono font-bold text-amber-300">
-                  {u}
-                </li>
-              ))}
-            </ul>
+    <main className="flex h-full flex-col items-center justify-center overflow-y-auto bg-ink-950 px-4 py-4 short:py-1">
+      <Panel title={mode === 'host' ? 'Open room' : 'Join room'} className="slam-in w-full max-w-3xl">
+        <form
+          className="grid gap-5 p-5 short:gap-3 short:p-3 sm:grid-cols-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!blockedBy && !busy) connect();
+          }}
+        >
+          <div className="flex flex-col gap-3 short:gap-2">
+            <label className="flex flex-col gap-1 font-stat text-sm font-semibold uppercase tracking-widest text-bone-dim">
+              Your name
+              <input autoFocus value={name} maxLength={NET.nameMaxLength} onChange={(e) => setName(e.target.value)} placeholder="Player" className={field} />
+            </label>
+            {mode === 'join' && (
+              <label className="flex flex-col gap-1 font-stat text-sm font-semibold uppercase tracking-widest text-bone-dim">
+                Room code (optional)
+                <input
+                  value={roomCode}
+                  maxLength={NET.roomCodeLength}
+                  onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+                  placeholder={info?.roomCode ?? 'ABCD'}
+                  className={`${field} uppercase tracking-[0.3em]`}
+                />
+              </label>
+            )}
+            <p role="status" className={`font-stat text-lg leading-tight ${message || blockedBy ? 'text-hazard' : 'text-bone-dim'}`}>
+              {status}
+            </p>
           </div>
-        )}
-        <button
-          type="submit"
-          disabled={Boolean(blockedBy) || busy}
-          className="rounded bg-amber-500 px-8 py-3 text-lg font-bold text-black hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {busy ? 'Connecting...' : mode === 'host' ? 'Open room' : 'Join room'}
-        </button>
-        <button
-          type="button"
-          onClick={leave}
-          className="rounded bg-white/15 px-6 py-2 font-bold hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white"
-        >
-          Back
-        </button>
-      </form>
-      </div>
+          <div className="flex flex-col justify-center gap-3 short:gap-2">
+            {mode === 'host' && !blockedBy && info && info.joinUrls.length > 0 && (
+              <div className="font-stat text-base text-bone-dim">
+                <p>Friends on the same Wi-Fi open:</p>
+                <ul className="mt-1 space-y-0.5">
+                  {info.joinUrls.slice(0, 2).map((u) => (
+                    <li key={u} className="select-all break-all font-extrabold text-bone">
+                      {u}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-3 short:gap-2">
+              <Button type="submit" variant="primary" disabled={Boolean(blockedBy) || busy}>
+                {busy ? 'Connecting...' : mode === 'host' ? 'Open room' : 'Join room'}
+              </Button>
+              <Button onClick={leave}>Back</Button>
+            </div>
+          </div>
+        </form>
+      </Panel>
     </main>
   );
 }

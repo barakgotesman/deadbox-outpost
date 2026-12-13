@@ -191,6 +191,14 @@ export class GameRenderer {
     this.rig.setZoom(scale);
   }
 
+  /**
+   * Turns camera shake on or off (the menu backdrop keeps the camera still).
+   * @param enabled False to ignore every shake impulse.
+   */
+  setShakeEnabled(enabled: boolean): void {
+    this.rig.shakeEnabled = enabled;
+  }
+
   /** Clears persistent effects (decals, particles) when a new run starts. */
   reset(): void {
     this.decals?.clear();

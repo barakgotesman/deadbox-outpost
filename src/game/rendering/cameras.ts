@@ -19,11 +19,15 @@ export class CameraRig {
     this.applyFrustum();
   }
 
+  /** False keeps the camera perfectly steady (menu backdrop); shake impulses are ignored. */
+  shakeEnabled = true;
+
   /**
    * Adds a camera shake impulse; impulses stack up to a cap and decay over time.
    * @param amount Impulse size in meters.
    */
   kick(amount: number): void {
+    if (!this.shakeEnabled) return;
     this.shakeAmount = Math.min(0.6, this.shakeAmount + amount);
   }
 

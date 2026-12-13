@@ -1,3 +1,5 @@
+import { Button } from '../../components/Button';
+import { Panel } from '../../components/Panel';
 import { PLAYER_COLORS } from '../../../shared/config/render';
 import type { LobbyMessage } from '../../../shared/protocol/messages';
 
@@ -14,74 +16,84 @@ interface LobbyProps {
 }
 
 /**
- * Waiting room: who is here, where others can join, and (for the host only) the Start button.
+ * One roster slot: a player, or an empty seat waiting for someone to join.
+ * @param props Slot index and the player in it (undefined for an empty seat).
+ */
+function Slot({ index, player, isLocal }: { index: number; player: LobbyMessage['players'][number] | undefined; isLocal: boolean }) {
+  if (!player) {
+    return (
+      <li className="flex items-center gap-3 border-[3px] border-dashed border-ink-700 px-3 py-1.5 text-bone-dim short:py-0.5">
+        <span className="h-4 w-4 shrink-0 border-2 border-ink-700" aria-hidden="true" />
+        <span className="font-stat text-lg font-semibold uppercase tracking-wide">Waiting for player</span>
+      </li>
+    );
+  }
+  return (
+    <li className="flex items-center gap-3 border-[3px] border-black bg-ink-800 px-3 py-1.5 shadow-crate-in short:py-0.5">
+      <span className="h-4 w-4 shrink-0 border-2 border-black" style={{ background: PLAYER_COLORS[index % PLAYER_COLORS.length].css }} aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate font-stat text-xl font-extrabold uppercase tracking-wide text-bone">
+        {player.name}
+        {isLocal && <span className="ml-2 text-base font-semibold text-bone-dim">(you)</span>}
+      </span>
+      {player.isHost && <span className="border-2 border-black bg-hazard px-2 font-display text-xs text-ink-950">Host</span>}
+      {!player.connected && <span className="font-stat text-base font-extrabold uppercase tracking-wider text-blood">Away</span>}
+    </li>
+  );
+}
+
+/**
+ * Waiting room: the four seats, the room code and join links, and (for the host only) the Start button.
+ * The room code and the seats sit side by side on wide and landscape-phone screens so nothing scrolls.
  * @param props Lobby state and handlers.
  */
 export function Lobby({ lobby, localId, isHost, latencyMs, onStart, onLeave }: LobbyProps) {
+  const seats = Array.from({ length: lobby.maxPlayers }, (_, i) => lobby.players.find((p) => p.id === i));
   return (
-    <main className="flex h-full flex-col items-center overflow-y-auto bg-gradient-to-b from-emerald-950 to-black text-white">
-      {/* `m-auto` centres the content when it fits and lets it scroll from the top when it does not. */}
-      <div className="m-auto flex flex-col items-center gap-5 px-4 py-6 short:gap-3 short:py-3">
-      <h1 className="text-4xl font-black tracking-widest text-amber-400">LOBBY</h1>
+    <main className="flex h-full flex-col items-center justify-center overflow-y-auto bg-ink-950 px-4 py-4 short:py-1">
+      <Panel striped title="Lobby" className="slam-in w-full max-w-3xl">
+        <div className="grid gap-5 p-5 short:gap-3 short:p-3 sm:grid-cols-2">
+          <section aria-label="Room" className="flex flex-col items-center justify-center gap-2 text-center">
+            <p className="font-stat text-sm font-semibold uppercase tracking-widest text-bone-dim">Room code</p>
+            <p className="font-display text-[clamp(2.25rem,7vw,3.75rem)] leading-none tracking-[0.2em] text-hazard short:text-4xl">{lobby.roomCode}</p>
+            {lobby.joinUrls.length > 0 && (
+              <div className="font-stat text-base text-bone-dim">
+                <p>Others on your network open:</p>
+                <ul className="mt-1 space-y-0.5">
+                  {lobby.joinUrls.slice(0, 2).map((u) => (
+                    <li key={u} className="select-all break-all font-extrabold text-bone">
+                      {u}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
 
-      <section aria-label="Room" className="text-center">
-        <p className="text-sm text-emerald-200">Room code</p>
-        <p className="font-mono text-5xl font-black tracking-[0.3em] text-white">{lobby.roomCode}</p>
-        {lobby.joinUrls.length > 0 && (
-          <div className="mt-3 text-sm text-emerald-100">
-            <p>Others on your network open:</p>
-            <ul className="mt-1 space-y-0.5">
-              {lobby.joinUrls.map((u) => (
-                <li key={u} className="select-all font-mono text-base font-bold text-amber-300">
-                  {u}
-                </li>
+          <section aria-label="Players" className="flex flex-col gap-3 short:gap-2">
+            <h2 className="font-stat text-sm font-semibold uppercase tracking-widest text-bone-dim">
+              Players {lobby.players.length}/{lobby.maxPlayers}
+            </h2>
+            <ul className="space-y-1.5 short:space-y-1">
+              {seats.map((p, i) => (
+                <Slot key={i} index={i} player={p} isLocal={p?.id === localId} />
               ))}
             </ul>
-          </div>
-        )}
-      </section>
-
-      <section aria-label="Players" className="w-full max-w-sm">
-        <h2 className="mb-2 text-sm uppercase tracking-wider text-emerald-200">
-          Players {lobby.players.length}/{lobby.maxPlayers}
-        </h2>
-        <ul className="space-y-1.5">
-          {lobby.players.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 rounded bg-white/10 px-3 py-2">
-              <span className="h-4 w-4 shrink-0 rounded-sm" style={{ background: PLAYER_COLORS[p.id % PLAYER_COLORS.length].css }} aria-hidden="true" />
-              <span className="min-w-0 flex-1 truncate font-bold">
-                {p.name}
-                {p.id === localId && <span className="ml-2 text-xs font-normal text-emerald-200">(you)</span>}
-              </span>
-              {p.isHost && <span className="rounded bg-amber-500 px-2 py-0.5 text-xs font-black text-black">HOST</span>}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <div className="flex flex-col items-center gap-2">
-        {isHost ? (
-          <button
-            autoFocus
-            onClick={onStart}
-            className="rounded bg-amber-500 px-10 py-3 text-xl font-bold text-black outline-offset-4 hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-white"
-          >
-            START GAME
-          </button>
-        ) : (
-          <p role="status" className="text-emerald-100">
-            Waiting for the host to start...
-          </p>
-        )}
-        <button
-          onClick={onLeave}
-          className="rounded bg-white/15 px-6 py-2 font-bold hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white"
-        >
-          Leave room
-        </button>
-        {latencyMs > 0 && <p className="text-xs text-emerald-200/70">Ping {Math.round(latencyMs)} ms</p>}
-      </div>
-      </div>
+            <div className="flex flex-wrap items-center gap-3 short:gap-2">
+              {isHost ? (
+                <Button autoFocus variant="primary" onClick={onStart}>
+                  Start game
+                </Button>
+              ) : (
+                <p role="status" className="font-stat text-lg text-bone">
+                  Waiting for the host to start...
+                </p>
+              )}
+              <Button onClick={onLeave}>Leave room</Button>
+              {latencyMs > 0 && <span className="font-stat text-base text-bone-dim">Ping {Math.round(latencyMs)} ms</span>}
+            </div>
+          </section>
+        </div>
+      </Panel>
     </main>
   );
 }

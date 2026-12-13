@@ -1,3 +1,6 @@
+import { Button } from '../../components/Button';
+import { Panel } from '../../components/Panel';
+import { Stat } from '../../components/Stat';
 import { PLAYER_COLORS } from '../../../shared/config/render';
 import type { HudSnapshot } from '../../game/session/types';
 
@@ -19,60 +22,58 @@ export function GameOver({ snap, online = false, onRestart, onExit }: GameOverPr
   const ranked = [...snap.scoreboard].sort((a, b) => b.score - a.score);
   const team = snap.scoreboard.length > 1;
   return (
-    <div role="dialog" aria-label="Game over" className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/70 text-white">
-      <h2 className="text-6xl font-black text-red-500">{team ? 'GAME OVER' : 'YOU DIED'}</h2>
-      {team ? (
-        <table className="font-mono text-lg">
-          <thead>
-            <tr className="text-xs uppercase tracking-wider text-emerald-200">
-              <th className="px-3 text-left">#</th>
-              <th className="px-3 text-left">Player</th>
-              <th className="px-3 text-right">Score</th>
-              <th className="px-3 text-right">Kills</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ranked.map((r, i) => (
-              <tr key={r.id} className={r.isLocal ? 'font-black text-amber-300' : ''}>
-                <td className="px-3">{i + 1}</td>
-                <td className="px-3">
-                  <span className="mr-2 inline-block h-3 w-3 rounded-sm align-middle" style={{ background: PLAYER_COLORS[r.id % PLAYER_COLORS.length].css }} aria-hidden="true" />
-                  {r.name}
-                </td>
-                <td className="px-3 text-right tabular-nums">{r.score}</td>
-                <td className="px-3 text-right tabular-nums">{r.kills}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="font-mono text-2xl">Score {snap.score}</p>
-      )}
-      <p className="text-emerald-100">
-        {team ? `Survived ${Math.floor(snap.seconds)}s` : `${snap.kills} kills - survived ${Math.floor(snap.seconds)}s`}
-      </p>
-      <div className="mt-2 flex items-center gap-3">
-        {onRestart ? (
-          <button
-            autoFocus
-            onClick={onRestart}
-            className="rounded bg-amber-500 px-8 py-2 text-lg font-bold text-black hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-white"
-          >
-            {online ? 'Play again' : 'Restart'}
-          </button>
-        ) : (
-          <p role="status" className="text-emerald-100">
-            Waiting for the host to start again...
-          </p>
-        )}
-        <button
-          autoFocus={!onRestart}
-          onClick={onExit}
-          className="rounded bg-white/20 px-8 py-2 text-lg font-bold hover:bg-white/30 focus-visible:outline-2 focus-visible:outline-white"
-        >
-          {online ? 'Leave' : 'Menu'}
-        </button>
-      </div>
+    <div role="dialog" aria-label="Game over" className="absolute inset-0 z-30 flex items-center justify-center bg-black/65 p-3">
+      <Panel striped className="slam-in w-[min(94vw,32rem)]">
+        <div className="flex flex-col items-center gap-5 px-6 py-6 short:gap-2 short:py-3">
+          <h2 className="font-display text-5xl uppercase leading-none text-blood text-outline short:text-3xl">{team ? 'Overrun' : 'You died'}</h2>
+          {team ? (
+            <table className="w-full font-stat text-xl">
+              <thead>
+                <tr className="text-sm uppercase tracking-widest text-bone-dim">
+                  <th className="px-2 text-left">#</th>
+                  <th className="px-2 text-left">Player</th>
+                  <th className="px-2 text-right">Score</th>
+                  <th className="px-2 text-right">Kills</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ranked.map((r, i) => (
+                  <tr key={r.id} className={r.isLocal ? 'text-hazard' : 'text-bone'}>
+                    <td className="px-2 font-extrabold">{i + 1}</td>
+                    <td className="px-2 font-extrabold uppercase">
+                      <span className="mr-2 inline-block h-3 w-3 border-2 border-black align-middle" style={{ background: PLAYER_COLORS[r.id % PLAYER_COLORS.length].css }} aria-hidden="true" />
+                      {r.name}
+                    </td>
+                    <td className="px-2 text-right font-extrabold tabular-nums">{r.score}</td>
+                    <td className="px-2 text-right font-extrabold tabular-nums">{r.kills}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="flex gap-8">
+              <Stat label="Score" value={snap.score} tone="text-hazard" />
+              <Stat label="Kills" value={snap.kills} />
+              <Stat label="Survived" value={`${Math.floor(snap.seconds)}s`} />
+            </div>
+          )}
+          {team && <p className="font-stat text-lg text-bone-dim">Survived {Math.floor(snap.seconds)}s</p>}
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {onRestart ? (
+              <Button autoFocus variant="primary" onClick={onRestart}>
+                {online ? 'Play again' : 'Restart'}
+              </Button>
+            ) : (
+              <p role="status" className="font-stat text-lg text-bone-dim">
+                Waiting for the host to start again...
+              </p>
+            )}
+            <Button autoFocus={!onRestart} onClick={onExit}>
+              {online ? 'Leave' : 'Menu'}
+            </Button>
+          </div>
+        </div>
+      </Panel>
     </div>
   );
 }

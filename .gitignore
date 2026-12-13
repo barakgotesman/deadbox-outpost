@@ -2,7 +2,9 @@ node_modules
 dist
 .env
 *.tsbuildinfo
-.impeccable
+.impeccable/*
+# The full design doc: DESIGN.md is a map that points here.
+!.impeccable/design-full.md
 # Third-party reference screenshots: local inspiration only, never published
 imagesRefs/
 dist-server

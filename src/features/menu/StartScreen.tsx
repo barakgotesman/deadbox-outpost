@@ -1,6 +1,11 @@
+import { useState } from 'react';
+import { Button } from '../../components/Button';
+import { Panel } from '../../components/Panel';
+import { Notice } from '../../components/Notice';
 import { useDeviceMode } from '../../hooks/useDeviceMode';
 import type { SavedRun } from '../../storage/runSave';
 import { needsHomeScreenInstall } from '../../utils/fullscreen';
+import { MenuBackdrop } from './MenuBackdrop';
 
 /** Props for {@link StartScreen}. */
 interface StartScreenProps {
@@ -14,80 +19,87 @@ interface StartScreenProps {
   onJoinRoom: () => void;
 }
 
-
 /**
- * Title screen with the controls list. It scrolls when the screen is shorter than its content, and
- * shrinks its spacing on short screens, so every button stays reachable on a phone in landscape.
+ * Title screen: the real game running behind the logo, one dominant action, a smaller co-op row and a
+ * controls panel that opens on demand. A phone held sideways is short, so there the logo and the buttons
+ * sit side by side and everything fits without scrolling; the help is an overlay, never inline content.
  * @param props Saved run and start handlers.
  */
 export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom }: StartScreenProps) {
   const { isTouch } = useDeviceMode();
+  const [helpOpen, setHelpOpen] = useState(false);
+  const lines = isTouch
+    ? ['Left thumb: move', 'Auto-aim and auto-fire at the nearest enemy', 'Right thumb: drag to aim yourself', 'Swipe or tap the weapon chip to switch guns (new guns unlock as your combo grows)']
+    : ['WASD / arrows: move', 'Mouse: aim, hold left button to shoot', '1-4: switch weapon (new guns unlock as your combo grows)', 'Esc: pause (your run is saved automatically)'];
   return (
-    <main className="flex h-full flex-col items-center overflow-y-auto bg-gradient-to-b from-emerald-950 to-black text-white">
-      {/* `m-auto` centres the content when it fits and lets it scroll from the top when it does not. */}
-      <div className="m-auto flex flex-col items-center gap-6 px-4 py-6 short:gap-2.5 short:py-3">
-        <h1 className="text-center text-6xl font-black tracking-widest text-amber-400 drop-shadow-[0_4px_0_rgba(0,0,0,0.6)] short:text-4xl">
-          DEADBOX OUTPOST
+    <main className="relative h-full overflow-y-auto bg-ink-950">
+      <MenuBackdrop />
+      {/* Keeps the menu readable over the bright world: darker toward the edges and under the logo. */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(10,13,10,0.35)_0%,rgba(10,13,10,0.8)_100%)]" aria-hidden="true" />
+      {/* Portrait and desktop: logo over buttons. Short (landscape phone): logo left, buttons right. */}
+      <div className="relative z-10 flex min-h-full flex-col items-center justify-center gap-7 px-4 py-8 short:flex-row short:gap-6 short:px-5 short:py-2">
+        <h1 className="slam-in text-center font-display uppercase leading-[0.9] text-hazard text-outline [filter:drop-shadow(0_7px_0_#000)] short:[filter:drop-shadow(0_5px_0_#000)]">
+          <span className="block text-[clamp(3rem,10vw,6rem)] short:text-[clamp(2rem,8vw,3.5rem)]">Deadbox</span>
+          <span className="block text-[clamp(1.75rem,5.4vw,3.2rem)] tracking-[0.18em] text-bone short:text-[clamp(1.1rem,4.4vw,1.75rem)]">Outpost</span>
         </h1>
-        <p className="text-emerald-200 short:hidden">Classic mode - survive the horde. (POC)</p>
-        {save && (
-          <button
-            autoFocus
-            onClick={onContinue}
-            className="rounded bg-emerald-500 px-10 py-3 text-xl font-bold text-black outline-offset-4 hover:bg-emerald-400 focus-visible:outline-2 focus-visible:outline-white short:py-1.5 short:text-lg"
-          >
-            CONTINUE
-            <span className="block text-sm font-normal">
-              Score {save.state.players[0].score} - {Math.floor(save.state.time)}s
-            </span>
-          </button>
-        )}
-        <button
-          autoFocus={!save}
-          onClick={onPlay}
-          className="rounded bg-amber-500 px-10 py-3 text-xl font-bold text-black outline-offset-4 hover:bg-amber-400 focus-visible:outline-2 focus-visible:outline-white short:py-1.5 short:text-lg"
-        >
-          {save ? 'NEW GAME' : 'PLAY'}
-        </button>
-        <div className="flex gap-3">
-          <button
-            onClick={onOpenRoom}
-            className="rounded bg-white/15 px-6 py-2 font-bold outline-offset-4 hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white"
-          >
-            OPEN ROOM
-          </button>
-          <button
-            onClick={onJoinRoom}
-            className="rounded bg-white/15 px-6 py-2 font-bold outline-offset-4 hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-white"
-          >
-            JOIN ROOM
-          </button>
+
+        <div className="flex flex-col items-center gap-4 short:gap-2">
+          {save ? (
+            <div className="flex flex-wrap items-center justify-center gap-4 short:gap-2">
+              <Button autoFocus variant="primary" onClick={onContinue}>
+                Continue
+                <span className="font-stat text-base font-semibold normal-case tracking-normal short:hidden">
+                  {save.state.players[0].score} pts / {Math.floor(save.state.time)}s
+                </span>
+              </Button>
+              <Button onClick={onPlay}>New game</Button>
+            </div>
+          ) : (
+            <Button autoFocus variant="primary" onClick={onPlay}>
+              Play
+            </Button>
+          )}
+          <div className="flex gap-3 short:gap-2">
+            <Button onClick={onOpenRoom}>Open room</Button>
+            <Button onClick={onJoinRoom}>Join room</Button>
+          </div>
+          <p className="max-w-xs text-center font-stat text-base text-bone text-outline short:hidden">Co-op for up to 4 players on the same network.</p>
+          <Button variant="quiet" onClick={() => setHelpOpen(true)} aria-haspopup="dialog">
+            How to play
+          </Button>
         </div>
-        <p className="max-w-sm text-center text-xs text-emerald-200/70 short:hidden">
-          Co-op for up to 4 players on the same network (one player runs the host).
-        </p>
-        {needsHomeScreenInstall() && (
-          <p className="max-w-xs rounded bg-white/10 px-4 py-2 text-center text-sm text-amber-200">
-            Fullscreen on iPhone: tap Share, then &quot;Add to Home Screen&quot;, and open the game from the new icon.
-          </p>
-        )}
-        {isTouch ? (
-          <ul className="text-sm text-emerald-100/80 short:text-xs">
-            <li>Left thumb: move</li>
-            <li>Auto-aim and auto-fire at the nearest enemy</li>
-            <li>Right thumb: drag to aim yourself</li>
-            <li>Tap the weapon buttons to switch (new guns unlock as your combo grows)</li>
-          </ul>
-        ) : (
-          <ul className="text-sm text-emerald-100/80">
-            <li>WASD / arrows: move</li>
-            <li>Mouse: aim, hold left button: shoot</li>
-            <li>Esc: pause (your run is saved automatically)</li>
-            <li>1-4: switch weapon (new guns unlock as your combo grows)</li>
-            {import.meta.env.DEV && <li>T: spawn +50 zombies (dev)</li>}
-          </ul>
-        )}
       </div>
+
+      {needsHomeScreenInstall() && (
+        <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center px-3 short:hidden">
+          <Notice title="Fullscreen on iPhone">Tap Share, then &quot;Add to Home Screen&quot;, and open the game from the new icon.</Notice>
+        </div>
+      )}
+
+      {helpOpen && (
+        <div
+          role="dialog"
+          aria-label="How to play"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-3"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setHelpOpen(false);
+          }}
+        >
+          <Panel title="How to play" className="slam-in w-[min(94vw,30rem)]">
+            <ul className="space-y-1 px-4 py-3 font-stat text-lg text-bone short:text-base">
+              {lines.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+              {import.meta.env.DEV && <li className="text-bone-dim">T: spawn +50 zombies (dev)</li>}
+            </ul>
+            <div className="flex justify-center border-t-[3px] border-black px-4 py-3 short:py-2">
+              <Button autoFocus variant="primary" onClick={() => setHelpOpen(false)}>
+                Got it
+              </Button>
+            </div>
+          </Panel>
+        </div>
+      )}
     </main>
   );
 }

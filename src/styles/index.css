@@ -1,6 +1,102 @@
 @import 'tailwindcss';
 
+/* Fonts are self-hosted (the LAN may have no internet). Licences: see docs/assets.md. */
+@font-face {
+  font-family: 'Bungee';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/bungee-400-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/barlow-condensed-600-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('/fonts/barlow-condensed-800-latin.woff2') format('woff2');
+}
+
 /* Short screens: a phone held in landscape is only about 330-400 px tall. Used as `short:` in class names. */
 @custom-variant short (@media (max-height: 520px));
 
-html, body, #root { height: 100%; height: 100dvh; margin: 0; background: #0b1a0b; overflow: hidden; }
+/* UI design tokens (see DESIGN.md). Colour means something: hazard = act here / score, blood = damage only,
+   lime = health and revive only, ember = combo and unlocks. */
+@theme {
+  --color-ink-950: #0a0d0a;
+  --color-ink-900: #12170f;
+  --color-ink-800: #1a2116;
+  --color-ink-700: #2c3627;
+  --color-bone: #f4efe2;
+  --color-bone-dim: #b9b39f;
+  --color-hazard: #ffc61a;
+  --color-hazard-dim: #c99600;
+  --color-blood: #e5322d;
+  --color-ember: #ff7a1a;
+  --color-lime: #a3e635;
+
+  --font-display: 'Bungee', 'Arial Black', Impact, sans-serif;
+  --font-stat: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif;
+
+  --shadow-crate: 0 4px 0 #000;
+  --shadow-crate-lg: 0 6px 0 #000;
+  --shadow-crate-in: 0 1px 0 #000;
+}
+
+html, body, #root { height: 100%; height: 100dvh; margin: 0; background: #0a0d0a; overflow: hidden; }
+body { font-family: var(--font-stat); font-weight: 600; color: var(--color-bone); font-variant-numeric: tabular-nums; }
+
+/* Browser surfaces that belong to the design, not to the browser default. */
+::selection { background: var(--color-hazard); color: var(--color-ink-950); }
+:focus-visible { outline: 3px solid var(--color-hazard); outline-offset: 3px; }
+input { caret-color: var(--color-hazard); }
+
+/* Hard 2 px ink outline for text drawn over the 3D world: it never depends on the grass behind it. */
+.text-outline {
+  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;
+}
+
+/* 45 degree hazard stripe: reserved for system states (reconnecting, host away, paused). */
+.hazard-stripe {
+  background-image: repeating-linear-gradient(-45deg, var(--color-hazard) 0 10px, var(--color-ink-950) 10px 20px);
+}
+
+/* A panel's own entrance: lands like a crate dropped from just above. Runs once. */
+@keyframes slam-in {
+  0% { opacity: 0; transform: translateY(-14px) scale(1.12); }
+  60% { opacity: 1; transform: translateY(2px) scale(0.99); }
+  100% { opacity: 1; transform: none; }
+}
+.slam-in { animation: slam-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* The multiplier punches up when it increases (re-triggered by changing its React key). */
+@keyframes punch {
+  0% { transform: scale(1.5); }
+  100% { transform: scale(1); }
+}
+.punch { animation: punch 180ms cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: right center; }
+
+/* Low health: the screen edge breathes red. */
+@keyframes danger-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.8; }
+}
+.danger-pulse { animation: danger-pulse 900ms ease-in-out infinite; }
+
+/* The title horde shuffles forward a few pixels and back; slow enough to read as a crowd, not a loop. */
+@keyframes march {
+  from { transform: translateX(0); }
+  to { transform: translateX(-26px); }
+}
+.march { animation: march 11s ease-in-out infinite alternate; }
+
+@media (prefers-reduced-motion: reduce) {
+  .slam-in, .punch, .danger-pulse { animation: none; }
+  .march { animation: none !important; }
+}

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clearRun, saveRun } from '../../storage/runSave';
+import { Button } from '../../components/Button';
+import { Notice } from '../../components/Notice';
 import { PauseMenu } from '../pause/PauseMenu';
 import { canFullscreen, toggleFullscreen } from '../../utils/fullscreen';
 import { GameRenderer } from '../../game/rendering/GameRenderer';
 import { LocalSession } from '../../game/session/LocalSession';
 import type { GameSession, HudSnapshot } from '../../game/session/types';
 import { GameOver } from '../game-over/GameOver';
-import { ConnectionNotice, Hud, PlayerLabel, UnlockNotice } from '../hud/Hud';
+import { ConnectionNotice, DangerVignette, Hud, PlayerLabel, UnlockNotice } from '../hud/Hud';
 import { Scoreboard, SpectatorBanner } from '../hud/Scoreboard';
 import { WeaponBar } from '../hud/WeaponBar';
 import { PerfOverlay } from '../../dev/PerfOverlay';
@@ -150,11 +152,13 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
 
   if (error) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 bg-black text-white">
-        <p role="alert">Could not start the game: {error}</p>
-        <button className="rounded bg-amber-500 px-6 py-2 font-bold text-black" onClick={onExit}>
+      <div className="flex h-full flex-col items-center justify-center gap-4 bg-ink-950 px-4 text-bone">
+        <Notice role="alert" title="Could not start the game">
+          {error}
+        </Notice>
+        <Button variant="primary" onClick={onExit}>
           Back
-        </button>
+        </Button>
       </div>
     );
   }
@@ -164,6 +168,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
       <div ref={containerRef} className="absolute inset-0" />
       <div ref={fxRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
       <PlayerLabel ref={labelRef} snap={snap} />
+      {snap && <DangerVignette snap={snap} />}
       {snap && <Hud snap={snap} />}
       {snap && <Scoreboard snap={snap} />}
       {snap && <WeaponBar snap={snap} onSelect={isTouch ? (id) => sessionRef.current?.selectWeapon(id) : undefined} />}
@@ -176,7 +181,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
           <button
             aria-label="Menu"
             onClick={pauseNow}
-            className="rounded bg-black/40 px-3 py-1 text-sm font-bold text-white/80 hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-white"
+            className="border-[3px] border-black bg-ink-900/85 px-3 py-0.5 font-display text-sm text-bone shadow-crate hover:border-hazard hover:text-hazard active:translate-y-0.5"
           >
             II
           </button>
@@ -184,7 +189,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
             <button
               aria-label="Toggle fullscreen"
               onClick={() => void toggleFullscreen()}
-              className="rounded bg-black/40 px-3 py-1 text-sm font-bold text-white/80 hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-white"
+              className="border-[3px] border-black bg-ink-900/85 px-3 py-0.5 font-display text-sm text-bone shadow-crate hover:border-hazard hover:text-hazard active:translate-y-0.5"
             >
               [ ]
             </button>

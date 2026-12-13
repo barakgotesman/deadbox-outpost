@@ -1,5 +1,5 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
-import { WEAPON_ORDER, type WeaponId } from '../../../shared/config/game';
+import { UNLOCKS, WEAPON_ORDER, type WeaponId } from '../../../shared/config/game';
 import { cycleWeapon } from '../../../shared/engine/weaponCycle';
 import type { HudSnapshot, WeaponSlot } from '../../game/session/types';
 import { GunIcon } from './GunIcon';
@@ -25,37 +25,42 @@ function ammoLabel(slot: WeaponSlot): string {
 }
 
 /**
- * One desktop weapon card: gun image, slot key and ammo. Locked guns show a dark silhouette.
+ * Combo multiplier that unlocks a weapon, or null for the starting weapon.
+ * @param id Weapon.
+ */
+function unlockMultiplier(id: WeaponId): number | null {
+  return UNLOCKS.find((u) => u.weapon === id)?.multiplier ?? null;
+}
+
+/**
+ * One desktop weapon slot: key, gun image and ammo. Locked guns show a dark silhouette and the combo
+ * multiplier that unlocks them.
  * @param props The slot to show.
  */
 function WeaponCard({ slot }: { slot: WeaponSlot }) {
   const low = slot.ammoFraction !== null && slot.ammoFraction < 0.2;
+  const need = unlockMultiplier(slot.id);
   return (
     <div
       className={[
-        'relative flex h-[62px] w-[88px] flex-col items-center rounded-lg border-2 px-2 pb-1 pt-1.5',
-        slot.active
-          ? 'scale-105 border-amber-300 bg-black/75 shadow-[0_0_14px_rgba(251,191,36,0.55)]'
-          : 'border-white/20 bg-black/45',
-        slot.unlocked ? '' : 'opacity-60',
+        'relative flex h-[68px] w-[92px] flex-col items-center border-[3px] px-2 pb-1 pt-1.5 transition-transform duration-100',
+        slot.active ? '-translate-y-1.5 border-hazard bg-ink-900 shadow-crate-lg' : 'border-black bg-ink-900/85 shadow-crate',
+        slot.unlocked ? '' : 'opacity-70',
       ].join(' ')}
     >
-      <span className="absolute left-1.5 top-0.5 font-mono text-[10px] font-bold text-white/70">{slot.key}</span>
+      <span className={`absolute left-1 top-0 font-display text-[11px] ${slot.active ? 'text-hazard' : 'text-bone-dim'}`}>{slot.key}</span>
       <GunIcon weapon={slot.id} silhouette={!slot.unlocked} className="h-8 w-full" />
       {slot.unlocked ? (
         <>
-          <span className={`font-mono text-xs font-black ${low ? 'text-red-400' : 'text-white'}`}>{ammoLabel(slot)}</span>
+          <span className={`font-stat text-base font-extrabold leading-none ${low ? 'text-blood' : 'text-bone'}`}>{ammoLabel(slot)}</span>
           {slot.ammoFraction !== null && (
-            <span className="mt-0.5 h-1 w-full overflow-hidden rounded bg-white/20">
-              <span
-                className={`block h-full ${low ? 'bg-red-500' : 'bg-amber-300'}`}
-                style={{ width: `${Math.round(slot.ammoFraction * 100)}%` }}
-              />
+            <span className="mt-0.5 block h-1.5 w-full overflow-hidden bg-black">
+              <span className={`block h-full ${low ? 'bg-blood' : 'bg-hazard'}`} style={{ width: `${Math.round(slot.ammoFraction * 100)}%` }} />
             </span>
           )}
         </>
       ) : (
-        <span className="font-mono text-[10px] font-bold text-white/60">LOCKED</span>
+        <span className="font-stat text-sm font-extrabold uppercase leading-none text-ember">{need ? `x${need} combo` : 'Locked'}</span>
       )}
     </div>
   );
@@ -128,9 +133,9 @@ function CompactSwitcher({ snap, onSelect }: { snap: HudSnapshot; onSelect: (id:
         startX.current = null;
       }}
     >
-      <div className="flex w-[92px] flex-col items-center rounded-lg border-2 border-amber-300/80 bg-black/70 px-2 pb-1 pt-1">
+      <div className="flex w-[92px] flex-col items-center border-[3px] border-hazard bg-ink-900 px-2 pb-1 pt-1 shadow-crate">
         <GunIcon weapon={active.id} className="h-7 w-full" />
-        <span className={`font-mono text-xs font-black leading-tight ${low ? 'text-red-400' : 'text-white'}`}>
+        <span className={`font-stat text-base font-extrabold leading-tight ${low ? 'text-blood' : 'text-bone'}`}>
           {ammoLabel(active)}
         </span>
       </div>
@@ -139,8 +144,8 @@ function CompactSwitcher({ snap, onSelect }: { snap: HudSnapshot; onSelect: (id:
           <span
             key={s.id}
             className={[
-              'h-1.5 w-1.5 rounded-full',
-              s.active ? 'bg-amber-300' : s.unlocked ? 'bg-white/60' : 'bg-white/20',
+              'h-1.5 w-1.5',
+              s.active ? 'bg-hazard' : s.unlocked ? 'bg-bone-dim' : 'bg-ink-700',
             ].join(' ')}
           />
         ))}
@@ -157,7 +162,7 @@ function CompactSwitcher({ snap, onSelect }: { snap: HudSnapshot; onSelect: (id:
 export function WeaponBar({ snap, onSelect }: WeaponBarProps) {
   if (onSelect) return <CompactSwitcher snap={snap} onSelect={onSelect} />;
   return (
-    <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 gap-2">
+    <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 gap-2.5">
       {snap.slots.map((slot) => (
         <WeaponCard key={slot.id} slot={slot} />
       ))}

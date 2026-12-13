@@ -1,0 +1,8 @@
+# Third-party assets
+
+| Asset | Files | Source | Licence | Attribution |
+|---|---|---|---|---|
+| Bungee (display font) | `public/fonts/bungee-400-latin.woff2` | Google Fonts, by David Jonathan Ross | SIL Open Font License 1.1 | Not required; keep the licence with redistributions |
+| Barlow Condensed 600/800 (stat and UI font) | `public/fonts/barlow-condensed-600-latin.woff2`, `barlow-condensed-800-latin.woff2` | Google Fonts, by Jeremy Tribby | SIL Open Font License 1.1 | Not required; keep the licence with redistributions |
+
+Everything else in the game (models, textures, HUD art, title scene) is original and procedural.
