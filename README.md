@@ -46,6 +46,10 @@ All art is procedural (primitives and canvas textures), so no third-party assets
 - **Lobber** (ranged): olive body with a glowing green sac, 3 HP, 400 points, weak in melee. Closes to 12 m, backs off if you get within 6 m, then winds up for 0.5 s (arms overhead) and throws a slow green projectile (9 m/s, 14 damage) aimed where you stand at release, so sidestepping dodges it. Tuning in `ENEMIES.lobber.ranged`. Phases in 90 s into a run, up to 8% of spawns.
 - **Crateback** (heavy): huge, slow, 16 HP, hits for 30, shrugs off knockback (`knockbackFactor`), 600 points. Dark head over a crate-brown torso, 1.7x size and wider. Phases in 40 s into a run and ramps up to 8% of spawns over the next 3 minutes (`SPAWN.heavy*`). `T` (dev) mixes some into the stress spawns.
 
+## Health boxes
+
+White crates with a red cross spawn at random reachable spots (not inside obstacles) while you are below 85% HP, so they are never wasted. Walk over one to heal 25 HP; a box only gets picked up when you are hurt. Each box vanishes after 15 s (it blinks for the last 4 s), at most 3 exist at once, and the gap between spawn checks shrinks from about 22 s to 10 s over the first 5 minutes as the horde gets harder. All tuning is in `PICKUPS` in `shared/config/game.ts`; the timing rule is `pickupInterval` in `shared/engine/pickups.ts`.
+
 ## Weapons
 
 | Slot | Weapon | Unlock | Weight | Recoil push | Notes |

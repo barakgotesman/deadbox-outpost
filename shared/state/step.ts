@@ -3,6 +3,7 @@ import {
   PLAYER,
   SEPARATION_CELL_SIZE,
   ENEMIES,
+  PICKUPS,
   type BlinkDef,
   type EnemyDef,
   type RangedDef,
@@ -14,6 +15,7 @@ import {
   type WeaponId,
 } from '../config/game';
 import { OBSTACLES } from '../engine/arena';
+import { pickupInterval } from '../engine/pickups';
 import { rayCircle, resolveStatic } from '../engine/collision';
 import { registerKill, tickCombo } from '../engine/combo';
 import { nextFloat, nextRange } from '../engine/rng';
@@ -55,6 +57,7 @@ export function step(state: GameState, input: InputSnapshot, dt: number): void {
   spawnZombies(state);
   updateZombies(state, dt);
   updateProjectiles(state, dt);
+  updatePickups(state, dt);
   tickCombo(state.combo, dt);
 
   state.tick++;
@@ -309,6 +312,64 @@ function updateBlink(state: GameState, z: Zombie, blink: BlinkDef, def: EnemyDef
   // A ready blink waits until the player is far enough away for it to matter.
   if (z.blinkTimer <= 0 && dist > blink.minRange) {
     z.telegraph = blink.telegraph;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Ages health boxes (removing expired ones), lets a hurt player collect them, and spawns new ones.
+ * A box is only collected when it can heal, so walking over one at full health does not waste it.
+ * @param state Game state (RNG advances on spawn checks).
+ * @param dt Tick length.
+ */
+function updatePickups(state: GameState, dt: number): void {
+  const { pickups, player } = state;
+  let write = 0;
+  for (let i = 0; i < pickups.length; i++) {
+    const pk = pickups[i];
+    pk.life -= dt;
+    if (pk.life <= 0) continue;
+    const hurt = player.hp > 0 && player.hp < PLAYER.maxHp;
+    if (hurt && Math.hypot(pk.x - player.x, pk.z - player.z) < PLAYER.radius + PICKUPS.radius) {
+      const healed = Math.min(PICKUPS.healAmount, PLAYER.maxHp - player.hp);
+      player.hp += healed;
+      state.events.push({ type: 'heal', x: pk.x, z: pk.z, amount: healed });
+      continue;
+    }
+    pickups[write++] = pk;
+  }
+  pickups.length = write;
+
+  state.pickupTimer -= dt;
+  if (state.pickupTimer > 0) return;
+  // Spawn only when it helps: the player is hurt, there is room, and a valid spot exists.
+  const needsHealth = player.hp > 0 && player.hp < PLAYER.maxHp * PICKUPS.spawnBelowHpFraction;
+  if (needsHealth && pickups.length < PICKUPS.maxActive && spawnPickup(state)) {
+    state.pickupTimer = pickupInterval(state.time, nextFloat(state.rng));
+  } else {
+    state.pickupTimer = PICKUPS.retryDelay;
+  }
+}
+
+/**
+ * Drops a health box at a random spot around the player: not inside an obstacle or the wall, and not
+ * on top of another box. Gives up after a few tries (the caller retries soon).
+ * @param state Game state (RNG advances).
+ * @returns True if a box was placed.
+ */
+function spawnPickup(state: GameState): boolean {
+  const { player, pickups } = state;
+  const lim = ARENA_HALF_SIZE - PICKUPS.edgeClearance;
+  for (let attempt = 0; attempt < PICKUPS.attempts; attempt++) {
+    const angle = nextRange(state.rng, 0, Math.PI * 2);
+    const r = nextRange(state.rng, PICKUPS.minPlayerDistance, PICKUPS.maxPlayerDistance);
+    const x = player.x + Math.sin(angle) * r;
+    const z = player.z + Math.cos(angle) * r;
+    if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
+    if (OBSTACLES.some((o) => Math.hypot(x - o.x, z - o.z) < o.radius + PICKUPS.edgeClearance)) continue;
+    if (pickups.some((p) => Math.hypot(x - p.x, z - p.z) < PICKUPS.minSpacing)) continue;
+    pickups.push({ id: state.nextId++, x, z, life: PICKUPS.lifetime });
     return true;
   }
   return false;

@@ -22,8 +22,11 @@ import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/
 export interface GameView {
   /** Reads current device input mapped into world space. */
   readInput(): InputSnapshot;
-  /** Draws the current state interpolated by `alpha`. */
-  draw(state: GameState, alpha: number, events: readonly GameEvent[], dt: number): void;
+  /**
+   * Draws the current state interpolated by `alpha`. While `paused`, transient effects (shake, muzzle
+   * flash, recoil, particles) still settle with `dt`, but the animation clock stays frozen.
+   */
+  draw(state: GameState, alpha: number, events: readonly GameEvent[], dt: number, paused?: boolean): void;
   /** Clears persistent visual effects for a new run. */
   reset(): void;
   /** True once per dev stress-key press. */
@@ -220,9 +223,9 @@ export class LocalSession {
     if (dt > 0) this.fps += (1 / dt - this.fps) * 0.1;
 
     if (this.paused) {
-      // Frozen: keep drawing the last frame, but no input, no ticks.
-      this.lastTime = now;
-      this.view.draw(this.state, 0, [], 0);
+      // Frozen: no input and no ticks, but let leftover shake, flash and recoil fade out instead of
+      // freezing mid-shot behind the pause menu.
+      this.view.draw(this.state, 0, [], dt, true);
       return;
     }
     const fresh = this.applyTouch(this.view.readInput());

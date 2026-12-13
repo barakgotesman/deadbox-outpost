@@ -56,6 +56,15 @@ export interface Zombie {
   shootTimer: number;
 }
 
+/** A health box lying on the map. */
+export interface Pickup {
+  id: number;
+  x: number;
+  z: number;
+  /** Seconds before it vanishes. */
+  life: number;
+}
+
 /** An enemy projectile in flight. It flies straight and is dodged, not shot down. */
 export interface Projectile {
   id: number;
@@ -78,6 +87,7 @@ export type GameEvent =
   | { type: 'hit'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'kill'; x: number; z: number; dirX: number; dirZ: number; points: number; multiplier: number }
   | { type: 'blink'; fromX: number; fromZ: number; toX: number; toZ: number }
+  | { type: 'heal'; x: number; z: number; amount: number }
   | { type: 'playerHurt'; amount: number }
   | { type: 'gameOver' };
 
@@ -90,6 +100,10 @@ export interface GameState {
   zombies: Zombie[];
   /** Enemy projectiles in flight. */
   projectiles: Projectile[];
+  /** Health boxes on the map. */
+  pickups: Pickup[];
+  /** Seconds until the next health-box spawn check. */
+  pickupTimer: number;
   nextId: number;
   score: number;
   kills: number;

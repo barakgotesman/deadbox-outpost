@@ -369,6 +369,42 @@ export const SPAWN = {
   lobberChanceMax: 0.08,
 } as const;
 
+/** Health boxes: spawn over time while the player is hurt, and vanish if left alone. */
+export const PICKUPS = {
+  /** HP restored by one box (capped at max HP). */
+  healAmount: 25,
+  /** Seconds a box stays before it disappears. */
+  lifetime: 15,
+  /** The box blinks during its last this-many seconds so players know it is about to vanish. */
+  blinkSeconds: 4,
+  /** Pickup radius of a box (m), added to the player's radius. */
+  radius: 0.7,
+  /** Most boxes on the map at once. */
+  maxActive: 3,
+  /** Seconds before the first spawn check of a run. */
+  firstSpawnDelay: 12,
+  /** Seconds between spawn checks at the start of a run... */
+  intervalStart: 22,
+  /** ...shrinking to this by `intervalRampSeconds`, because the horde gets harder over time. */
+  intervalEnd: 10,
+  intervalRampSeconds: 300,
+  /** Random +/- fraction applied to each interval so spawns are not on a metronome. */
+  intervalJitter: 0.15,
+  /** Boxes only spawn while the player is below this fraction of max HP (no wasted boxes). */
+  spawnBelowHpFraction: 0.85,
+  /** Seconds before checking again when a spawn was skipped (player healthy, or no spot found). */
+  retryDelay: 3,
+  /** A new box lands this far from the player: close enough to reach, far enough to need a decision. */
+  minPlayerDistance: 5,
+  maxPlayerDistance: 22,
+  /** Minimum gap between two boxes (m). */
+  minSpacing: 5,
+  /** Extra clearance from obstacles and the arena wall (m). */
+  edgeClearance: 1.5,
+  /** Random spots tried per spawn before giving up. */
+  attempts: 12,
+} as const;
+
 export const COMBO = {
   /** Seconds after a kill within which the next kill continues the streak. */
   window: 2.0,

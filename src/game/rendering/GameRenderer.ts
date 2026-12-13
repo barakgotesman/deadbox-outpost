@@ -17,6 +17,7 @@ import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/
 import { CameraRig } from './cameras';
 import { PlayerRig } from './characters';
 import { ZombieCrowd } from './enemyCrowd';
+import { PickupView } from './pickups';
 import { ProjectileView } from './projectiles';
 import { Disposables } from './disposables';
 import { BlobShadows, BloodDecals, Particles, Tracers } from './effects';
@@ -57,6 +58,7 @@ export class GameRenderer {
   private hurt: HurtFlash | null = null;
   private crowd: ZombieCrowd | null = null;
   private projectiles: ProjectileView | null = null;
+  private pickups: PickupView | null = null;
   private player: PlayerRig | null = null;
   private time = 0;
   private aimX = 0;
@@ -115,6 +117,7 @@ export class GameRenderer {
     }
     this.crowd = new ZombieCrowd(this.scene, this.disposables, this.shadows);
     this.projectiles = new ProjectileView(this.scene, this.disposables);
+    this.pickups = new PickupView(this.scene, this.disposables);
     this.player = new PlayerRig(this.scene, this.disposables);
 
     this.input = new InputController(renderer.domElement);
@@ -197,11 +200,12 @@ export class GameRenderer {
    * @param alpha Interpolation factor 0..1 between the previous and current tick.
    * @param events Gameplay events since the last draw (consumed for effects).
    * @param dt Real frame delta seconds.
+   * @param paused True while the game is paused: effects still settle with `dt`, but the animation clock does not advance.
    */
-  draw(state: GameState, alpha: number, events: readonly GameEvent[], dt: number): void {
+  draw(state: GameState, alpha: number, events: readonly GameEvent[], dt: number, paused = false): void {
     const { renderer, crowd, player, shadows, decals, tracers, sun } = this;
     if (!renderer || !crowd || !player || !shadows || !decals || !tracers || !sun) return;
-    this.time += dt;
+    if (!paused) this.time += dt;
 
     const p = state.player;
     const px = p.prevX + (p.x - p.prevX) * alpha;
@@ -221,6 +225,7 @@ export class GameRenderer {
     player.update(px, pz, p.dirX, p.dirZ, speed, this.time, dt);
     crowd.update(state.zombies, alpha, this.time, px, pz);
     this.projectiles?.update(state.projectiles, alpha, this.time);
+    this.pickups?.update(state.pickups, this.time);
     shadows.end();
     tracers.update(dt);
     this.particles?.update(dt);
