@@ -7,6 +7,8 @@ const SAVE_KEY = 'deadbox-outpost.run';
 const SAVE_VERSION = 1;
 /** Upper bound on saved enemies; rejects absurd or tampered payloads. */
 const MAX_SAVED_ZOMBIES = 400;
+/** Upper bound on saved projectiles; rejects absurd or tampered payloads. */
+const MAX_SAVED_PROJECTILES = 200;
 
 const num = z.number().finite();
 const weaponId = z.enum(WEAPON_ORDER as [WeaponId, ...WeaponId[]]);
@@ -30,10 +32,18 @@ const runSchema = z.object({
         z.object({
           id: num, kind: enemyKind, x: num, z: num, prevX: num, prevZ: num, hp: num, speed: num, attackCooldown: num,
           // Added after the first release; older saves default to idle.
-          blinkTimer: num.default(0), telegraph: num.default(0),
+          blinkTimer: num.default(0), telegraph: num.default(0), shootTimer: num.default(0),
         }),
       )
       .max(MAX_SAVED_ZOMBIES),
+    projectiles: z
+      .array(
+        z.object({
+          id: num, x: num, z: num, prevX: num, prevZ: num, vx: num, vz: num, life: num, radius: num, damage: num,
+        }),
+      )
+      .max(MAX_SAVED_PROJECTILES)
+      .default([]),
     nextId: num,
     score: num,
     kills: num,

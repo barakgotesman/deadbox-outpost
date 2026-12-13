@@ -52,6 +52,23 @@ export interface Zombie {
   blinkTimer: number;
   /** Seconds of blink charge-up left; above 0 the enemy is frozen and strobing. */
   telegraph: number;
+  /** Seconds until a ranged enemy may start its next throw (unused by other kinds). */
+  shootTimer: number;
+}
+
+/** An enemy projectile in flight. It flies straight and is dodged, not shot down. */
+export interface Projectile {
+  id: number;
+  x: number;
+  z: number;
+  prevX: number;
+  prevZ: number;
+  vx: number;
+  vz: number;
+  /** Seconds before it fizzles out. */
+  life: number;
+  radius: number;
+  damage: number;
 }
 
 /** Gameplay events emitted by a tick. Visual effects are spawned from these, never streamed per frame. */
@@ -71,6 +88,8 @@ export interface GameState {
   rng: Rng;
   player: Player;
   zombies: Zombie[];
+  /** Enemy projectiles in flight. */
+  projectiles: Projectile[];
   nextId: number;
   score: number;
   kills: number;

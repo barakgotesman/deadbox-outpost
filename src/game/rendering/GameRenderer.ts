@@ -17,6 +17,7 @@ import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/
 import { CameraRig } from './cameras';
 import { PlayerRig } from './characters';
 import { ZombieCrowd } from './enemyCrowd';
+import { ProjectileView } from './projectiles';
 import { Disposables } from './disposables';
 import { BlobShadows, BloodDecals, Particles, Tracers } from './effects';
 import { FloatingTexts, HurtFlash } from './overlayFx';
@@ -55,6 +56,7 @@ export class GameRenderer {
   private floats: FloatingTexts | null = null;
   private hurt: HurtFlash | null = null;
   private crowd: ZombieCrowd | null = null;
+  private projectiles: ProjectileView | null = null;
   private player: PlayerRig | null = null;
   private time = 0;
   private aimX = 0;
@@ -112,6 +114,7 @@ export class GameRenderer {
       this.hurt = new HurtFlash(this.fxLayer);
     }
     this.crowd = new ZombieCrowd(this.scene, this.disposables, this.shadows);
+    this.projectiles = new ProjectileView(this.scene, this.disposables);
     this.player = new PlayerRig(this.scene, this.disposables);
 
     this.input = new InputController(renderer.domElement);
@@ -217,6 +220,7 @@ export class GameRenderer {
     player.setWeapon(p.weapon);
     player.update(px, pz, p.dirX, p.dirZ, speed, this.time, dt);
     crowd.update(state.zombies, alpha, this.time, px, pz);
+    this.projectiles?.update(state.projectiles, alpha, this.time);
     shadows.end();
     tracers.update(dt);
     this.particles?.update(dt);

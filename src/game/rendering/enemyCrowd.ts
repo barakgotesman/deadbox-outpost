@@ -81,7 +81,7 @@ class KindCrowd {
   add(z: Zombie, x: number, zz: number, yaw: number, time: number, shadows: BlobShadows): void {
     const { rig } = this;
     if (this.n >= rig.capacity) return;
-    rig.animate(pose, time, z.id);
+    rig.animate(pose, time, z.id, z.telegraph);
     const hip = rig.hipY;
 
     // The upper body leans, sways and bobs about the hips; the legs only turn with the facing.
@@ -165,8 +165,9 @@ export class ZombieCrowd {
       runner: new KindCrowd(scene, d, ENEMY_RIGS.runner),
       heavy: new KindCrowd(scene, d, ENEMY_RIGS.heavy),
       flicker: new KindCrowd(scene, d, ENEMY_RIGS.flicker),
+      lobber: new KindCrowd(scene, d, ENEMY_RIGS.lobber),
     };
-    this.all = [this.crowds.walker, this.crowds.runner, this.crowds.heavy, this.crowds.flicker];
+    this.all = [this.crowds.walker, this.crowds.runner, this.crowds.heavy, this.crowds.flicker, this.crowds.lobber];
   }
 
   /** Number of enemies drawn last frame. */
@@ -188,7 +189,7 @@ export class ZombieCrowd {
     for (let i = 0; i < n; i++) {
       const z = zombies[i];
       // A charging teleporter strobes: it is drawn on alternate ~40 ms slices, a clear warning.
-      if (z.telegraph > 0 && Math.floor(time * 24) % 2 === 0) continue;
+      if (z.kind === 'flicker' && z.telegraph > 0 && Math.floor(time * 24) % 2 === 0) continue;
       const x = z.prevX + (z.x - z.prevX) * alpha;
       const zz = z.prevZ + (z.z - z.prevZ) * alpha;
       const yaw = Math.atan2(targetX - x, targetZ - zz);

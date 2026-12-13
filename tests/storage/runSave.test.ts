@@ -18,7 +18,7 @@ function midRun(seed = 7): GameState {
   s.tick = 120;
   s.time = 2;
   s.score = 1500;
-  s.zombies.push({ id: 3, kind: 'heavy', x: 5, z: -2, prevX: 5, prevZ: -2, hp: 9, speed: 1.2, attackCooldown: 0.3, blinkTimer: 0, telegraph: 0 });
+  s.zombies.push({ id: 3, kind: 'heavy', x: 5, z: -2, prevX: 5, prevZ: -2, hp: 9, speed: 1.2, attackCooldown: 0.3, blinkTimer: 0, telegraph: 0, shootTimer: 0 });
   return s;
 }
 

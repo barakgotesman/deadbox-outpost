@@ -43,6 +43,7 @@ All art is procedural (primitives and canvas textures), so no third-party assets
 - **Shambler** (walker): slow baseline horde, 3 HP, 100 points.
 - **Sprinter** (runner): fast, 2 HP, 200 points. Phases in 15 s into a run and ramps up to 40% of spawns over the next 2 minutes. Red head and torso so it reads apart from walkers. Stats in `ENEMIES` in `shared/config/game.ts`.
 - **Flicker** (teleporter): thin, pale violet, 2 HP, 300 points. Every 4-6 s, if you are more than 8 m away, it freezes and strobes for 0.6 s (the warning), then vanishes and reappears 3.5-6 m from you. Tuning in `ENEMIES.flicker.blink`. Phases in 60 s into a run, up to 10% of spawns over the next 2.5 minutes.
+- **Lobber** (ranged): olive body with a glowing green sac, 3 HP, 400 points, weak in melee. Closes to 12 m, backs off if you get within 6 m, then winds up for 0.5 s (arms overhead) and throws a slow green projectile (9 m/s, 14 damage) aimed where you stand at release, so sidestepping dodges it. Tuning in `ENEMIES.lobber.ranged`. Phases in 90 s into a run, up to 8% of spawns.
 - **Crateback** (heavy): huge, slow, 16 HP, hits for 30, shrugs off knockback (`knockbackFactor`), 600 points. Dark head over a crate-brown torso, 1.7x size and wider. Phases in 40 s into a run and ramps up to 8% of spawns over the next 3 minutes (`SPAWN.heavy*`). `T` (dev) mixes some into the stress spawns.
 
 ## Weapons

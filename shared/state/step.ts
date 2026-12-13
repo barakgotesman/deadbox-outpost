@@ -5,6 +5,7 @@ import {
   ENEMIES,
   type BlinkDef,
   type EnemyDef,
+  type RangedDef,
   SPAWN,
   UNLOCKS,
   WEAPONS,
@@ -53,6 +54,7 @@ export function step(state: GameState, input: InputSnapshot, dt: number): void {
   aimAndFire(state, input, dt);
   spawnZombies(state);
   updateZombies(state, dt);
+  updateProjectiles(state, dt);
   tickCombo(state.combo, dt);
 
   state.tick++;
@@ -228,6 +230,8 @@ function pickKind(state: GameState): EnemyKind {
   if (roll < runnerChance + heavyChance) return 'heavy';
   const flickerChance = ramp(SPAWN.flickerStartTime, SPAWN.flickerRampSeconds, SPAWN.flickerChanceMax);
   if (roll < runnerChance + heavyChance + flickerChance) return 'flicker';
+  const lobberChance = ramp(SPAWN.lobberStartTime, SPAWN.lobberRampSeconds, SPAWN.lobberChanceMax);
+  if (roll < runnerChance + heavyChance + flickerChance + lobberChance) return 'lobber';
   return 'walker';
 }
 
@@ -262,6 +266,7 @@ function spawnZombies(state: GameState): void {
         attackCooldown: 0,
         blinkTimer: def.blink ? def.blink.interval + nextRange(state.rng, 0, def.blink.intervalVariance) : 0,
         telegraph: 0,
+        shootTimer: def.ranged ? def.ranged.interval + nextRange(state.rng, 0, def.ranged.intervalVariance) : 0,
       });
       break;
     }
@@ -310,6 +315,94 @@ function updateBlink(state: GameState, z: Zombie, blink: BlinkDef, def: EnemyDef
 }
 
 /**
+ * Advances a ranged enemy's throw cycle: wait, wind up (standing still), then release a projectile
+ * aimed at where the player stands at that moment, so moving sideways dodges it.
+ * @param state Game state (a projectile is added on release).
+ * @param z The ranged enemy.
+ * @param ranged Its ranged tuning.
+ * @param def Its stats.
+ * @param dist Current distance to the player.
+ * @param dx Unit direction to the player, x.
+ * @param dz Unit direction to the player, z.
+ * @param dt Tick length.
+ * @returns True while winding up and must not move this tick.
+ */
+function updateRanged(
+  state: GameState,
+  z: Zombie,
+  ranged: RangedDef,
+  def: EnemyDef,
+  dist: number,
+  dx: number,
+  dz: number,
+  dt: number,
+): boolean {
+  if (z.telegraph > 0) {
+    z.telegraph -= dt;
+    if (z.telegraph > 0) return true;
+    // Release: spawn just outside the thrower so it never starts inside its own body.
+    const sx = z.x + dx * (def.radius + ranged.projectileRadius);
+    const sz = z.z + dz * (def.radius + ranged.projectileRadius);
+    state.projectiles.push({
+      id: state.nextId++,
+      x: sx,
+      z: sz,
+      prevX: sx,
+      prevZ: sz,
+      vx: dx * ranged.projectileSpeed,
+      vz: dz * ranged.projectileSpeed,
+      life: ranged.projectileLife,
+      radius: ranged.projectileRadius,
+      damage: ranged.projectileDamage,
+    });
+    z.shootTimer = ranged.interval + nextRange(state.rng, 0, ranged.intervalVariance);
+    return false;
+  }
+  z.shootTimer = Math.max(0, z.shootTimer - dt);
+  if (z.shootTimer <= 0 && dist <= ranged.maxRange && dist > 1e-4) {
+    z.telegraph = ranged.windup;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Flies enemy projectiles in a straight line. They hurt the player on contact and vanish on
+ * contact, against obstacles, at the arena edge or when their life runs out.
+ * @param state Game state.
+ * @param dt Tick length.
+ */
+function updateProjectiles(state: GameState, dt: number): void {
+  const { projectiles, player } = state;
+  let write = 0;
+  for (let i = 0; i < projectiles.length; i++) {
+    const pr = projectiles[i];
+    pr.prevX = pr.x;
+    pr.prevZ = pr.z;
+    pr.x += pr.vx * dt;
+    pr.z += pr.vz * dt;
+    pr.life -= dt;
+
+    let alive = pr.life > 0 && Math.abs(pr.x) < ARENA_HALF_SIZE && Math.abs(pr.z) < ARENA_HALF_SIZE;
+    if (alive && player.hp > 0 && Math.hypot(pr.x - player.x, pr.z - player.z) < PLAYER.radius + pr.radius) {
+      player.hp = Math.max(0, player.hp - pr.damage);
+      state.events.push({ type: 'playerHurt', amount: pr.damage });
+      alive = false;
+    }
+    if (alive) {
+      for (const o of OBSTACLES) {
+        if (Math.hypot(pr.x - o.x, pr.z - o.z) < o.radius + pr.radius) {
+          alive = false;
+          break;
+        }
+      }
+    }
+    if (alive) projectiles[write++] = pr;
+  }
+  projectiles.length = write;
+}
+
+/**
  * Moves zombies toward the player with separation, resolves contact damage and removes the dead.
  * @param state Game state.
  * @param dt Tick length.
@@ -337,6 +430,8 @@ function updateZombies(state: GameState, dt: number): void {
 
     // Teleporters stand frozen while charging a blink: no movement and no attack.
     if (def.blink && updateBlink(state, z, def.blink, def, dist, dt)) continue;
+    // Ranged enemies stand still while winding up a throw.
+    if (def.ranged && updateRanged(state, z, def.ranged, def, dist, dx, dz, dt)) continue;
 
     // Separation: accumulate a push away from overlapping neighbours so hordes spread instead of stacking.
     let sx = 0;
@@ -357,7 +452,16 @@ function updateZombies(state: GameState, dt: number): void {
     });
 
     // Stop at attack reach instead of walking into the player's centre.
-    const advance = dist > reach * 0.9 ? 1 : 0;
+    // Ranged enemies close to their hold range, then stop; if you get too near they back away.
+    const advance = def.ranged
+      ? dist > def.ranged.holdRange
+        ? 1
+        : dist < def.ranged.retreatRange
+          ? -0.7
+          : 0
+      : dist > reach * 0.9
+        ? 1
+        : 0;
     scratch.x = z.x + (dx * advance * z.speed + sx * z.speed) * dt;
     scratch.z = z.z + (dz * advance * z.speed + sz * z.speed) * dt;
     resolveStatic(scratch, def.radius, OBSTACLES, ARENA_HALF_SIZE);

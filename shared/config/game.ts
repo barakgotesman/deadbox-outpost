@@ -181,7 +181,7 @@ export const UNLOCKS: readonly { readonly weapon: WeaponId; readonly multiplier:
 ];
 
 /** Enemy archetypes. Names and looks are original; behaviour differs only through these stats. */
-export type EnemyKind = 'walker' | 'runner' | 'heavy' | 'flicker';
+export type EnemyKind = 'walker' | 'runner' | 'heavy' | 'flicker' | 'lobber';
 
 /** Teleport behaviour of an enemy: it stands charging, then reappears near the player. */
 export interface BlinkDef {
@@ -196,6 +196,28 @@ export interface BlinkDef {
   /** The enemy lands in a ring around the player between these distances (m). */
   readonly landMin: number;
   readonly landMax: number;
+}
+
+/** Ranged-attack behaviour: the enemy keeps its distance and throws slow, dodgeable projectiles. */
+export interface RangedDef {
+  /** Advances while farther than this from the player, then holds position (m). */
+  readonly holdRange: number;
+  /** Backs away while closer than this (m). */
+  readonly retreatRange: number;
+  /** Only throws when the player is within this distance (m). */
+  readonly maxRange: number;
+  /** Seconds the enemy stands still winding up before the projectile leaves (the warning). */
+  readonly windup: number;
+  /** Seconds between throws, measured from the previous throw. */
+  readonly interval: number;
+  /** Random extra seconds so lobbers do not throw in sync. */
+  readonly intervalVariance: number;
+  /** Projectile speed (m/s); slow enough to sidestep. */
+  readonly projectileSpeed: number;
+  readonly projectileDamage: number;
+  readonly projectileRadius: number;
+  /** Seconds before an unhit projectile fizzles out. */
+  readonly projectileLife: number;
 }
 
 /** Stats of one enemy kind. */
@@ -215,6 +237,8 @@ export interface EnemyDef {
   readonly knockbackFactor: number;
   /** Teleport behaviour, or null for enemies that only walk. */
   readonly blink: BlinkDef | null;
+  /** Ranged attack, or null for melee-only enemies. */
+  readonly ranged: RangedDef | null;
 }
 
 /** All enemy kinds. Walkers are the baseline horde; runners are fast and fragile; heavies are slow tanks. */
@@ -231,6 +255,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     killScore: 100,
     knockbackFactor: 1,
     blink: null,
+    ranged: null,
   },
   runner: {
     label: 'Sprinter',
@@ -244,6 +269,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     killScore: 200,
     knockbackFactor: 1,
     blink: null,
+    ranged: null,
   },
   heavy: {
     label: 'Crateback',
@@ -257,6 +283,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     killScore: 600,
     knockbackFactor: 0.15,
     blink: null,
+    ranged: null,
   },
   flicker: {
     label: 'Flicker',
@@ -270,6 +297,33 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     killScore: 300,
     knockbackFactor: 1,
     blink: { interval: 4, intervalVariance: 2, telegraph: 0.6, minRange: 8, landMin: 3.5, landMax: 6 },
+    ranged: null,
+  },
+  lobber: {
+    label: 'Lobber',
+    radius: 0.42,
+    hp: 3,
+    speed: 2.2,
+    speedVariance: 0.3,
+    // Weak in melee: its threat is the projectile.
+    contactDamage: 6,
+    attackCooldown: 0.8,
+    attackReach: 0.15,
+    killScore: 400,
+    knockbackFactor: 1,
+    blink: null,
+    ranged: {
+      holdRange: 12,
+      retreatRange: 6,
+      maxRange: 18,
+      windup: 0.5,
+      interval: 3,
+      intervalVariance: 1.5,
+      projectileSpeed: 9,
+      projectileDamage: 14,
+      projectileRadius: 0.3,
+      projectileLife: 3,
+    },
   },
 };
 
@@ -307,6 +361,12 @@ export const SPAWN = {
   flickerRampSeconds: 150,
   /** Maximum fraction of new spawns that are flickers (carved out of the walker share). */
   flickerChanceMax: 0.1,
+  /** Lobbers start appearing after this many seconds. */
+  lobberStartTime: 90,
+  /** Seconds after the start time over which the lobber share ramps up to its maximum. */
+  lobberRampSeconds: 150,
+  /** Maximum fraction of new spawns that are lobbers (carved out of the walker share). */
+  lobberChanceMax: 0.08,
 } as const;
 
 export const COMBO = {

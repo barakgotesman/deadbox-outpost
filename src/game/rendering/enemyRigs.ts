@@ -55,8 +55,9 @@ export interface RigSpec {
    * @param p Pose to write (reused, never allocated).
    * @param time Render time in seconds.
    * @param id Enemy id; offsets the gait so a crowd does not move in lockstep.
+   * @param charge Seconds of ability charge-up left (0 when idle); poses can show it.
    */
-  animate(p: Pose, time: number, id: number): void;
+  animate(p: Pose, time: number, id: number, charge: number): void;
 }
 
 /**
@@ -241,10 +242,45 @@ const FLICKER: RigSpec = {
   },
 };
 
+/** Lobber: sickly olive body with a glowing acid sac on its belly; raises both arms to throw. */
+const LOBBER: RigSpec = {
+  hipY: 0.65,
+  capacity: CROWD_CAPACITY,
+  shadow: 0.95,
+  torsoTints: null,
+  parts: [
+    block([0.5, 0.7, 0.34], [0, 0.98, 0], 0x4f6b3a),
+    // The acid sac it throws: bright so it reads as the dangerous part from far away.
+    block([0.4, 0.32, 0.22], [0, 0.88, 0.26], 0x9cff3a),
+    { size: [0.4, 0.4, 0.4], pivot: [0, 1.33, 0.02], offset: [0, 0.2, 0], color: 0x2b3a22, role: 'head', attach: 'body' },
+    limb([0.15, 0.6, 0.15], [-0.34, 1.25, 0], 0x8fa57a, 'armL'),
+    limb([0.15, 0.6, 0.15], [0.34, 1.25, 0], 0x8fa57a, 'armR'),
+    limb([0.19, 0.65, 0.21], [-0.13, 0.65, 0], 0x3a3f2e, 'legL', 'hips'),
+    limb([0.19, 0.65, 0.21], [0.13, 0.65, 0], 0x3a3f2e, 'legR', 'hips'),
+  ],
+  animate(p, time, id, charge) {
+    const phase = time * 3.5 + id * 1.7;
+    const s = Math.sin(phase);
+    const winding = charge > 0;
+    // Winding up: lean back and throw both arms overhead.
+    p.lean = winding ? -0.25 : 0.12;
+    p.roll = s * 0.05;
+    p.bob = Math.abs(s) * 0.04;
+    p.wobble = 0;
+    p.headPitch = winding ? -0.3 : 0.1;
+    p.headRoll = 0;
+    p.armL = winding ? -2.9 : -0.9 + s * 0.1;
+    p.armR = winding ? -2.9 : -0.9 - s * 0.1;
+    p.legL = s * 0.45;
+    p.legR = -s * 0.45;
+  },
+};
+
 /** Rig of every enemy kind. */
 export const ENEMY_RIGS: Readonly<Record<EnemyKind, RigSpec>> = {
   walker: SHAMBLER,
   runner: SPRINTER,
   heavy: CRATEBACK,
   flicker: FLICKER,
+  lobber: LOBBER,
 };

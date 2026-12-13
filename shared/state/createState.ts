@@ -14,6 +14,7 @@ export function createState(seed: number): GameState {
     rng: createRng(seed),
     player: { x: 0, z: 0, prevX: 0, prevZ: 0, dirX: 0, dirZ: -1, hp: PLAYER.maxHp, fireCooldown: 0, kickX: 0, kickZ: 0, weapon: 'pistol', ammo: { pistol: 0, shotgun: 0, smg: 0, minigun: 0 } },
     zombies: [],
+    projectiles: [],
     nextId: 1,
     score: 0,
     kills: 0,
