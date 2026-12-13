@@ -29,6 +29,7 @@ export function debugSpawn(state: GameState, count: number, capacity: number): v
       hp: def.hp,
       speed: def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance),
       attackCooldown: 0,
+      lastHitBy: 0,
       blinkTimer: def.blink ? def.blink.interval + nextRange(state.rng, 0, def.blink.intervalVariance) : 0,
       telegraph: 0,
       shootTimer: def.ranged ? def.ranged.interval + nextRange(state.rng, 0, def.ranged.intervalVariance) : 0,
@@ -37,12 +38,15 @@ export function debugSpawn(state: GameState, count: number, capacity: number): v
 }
 
 /**
- * Dev helper: unlocks every weapon with full ammo so the whole arsenal can be tried immediately.
+ * Dev helper: unlocks every weapon with full ammo for every player so the whole arsenal can be tried
+ * immediately.
  * @param state Game state (mutated).
  */
 export function debugUnlockAll(state: GameState): void {
-  for (const id of WEAPON_ORDER) {
-    if (!state.unlocked.includes(id)) state.unlocked.push(id);
-    state.player.ammo[id] = WEAPONS[id].maxAmmo ?? 0;
+  for (const p of state.players) {
+    for (const id of WEAPON_ORDER) {
+      if (!p.unlocked.includes(id)) p.unlocked.push(id);
+      p.ammo[id] = WEAPONS[id].maxAmmo ?? 0;
+    }
   }
 }

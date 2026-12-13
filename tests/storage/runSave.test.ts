@@ -17,8 +17,8 @@ function midRun(seed = 7): GameState {
   const s = createState(seed);
   s.tick = 120;
   s.time = 2;
-  s.score = 1500;
-  s.zombies.push({ id: 3, kind: 'heavy', x: 5, z: -2, prevX: 5, prevZ: -2, hp: 9, speed: 1.2, attackCooldown: 0.3, blinkTimer: 0, telegraph: 0, shootTimer: 0 });
+  s.players[0].score = 1500;
+  s.zombies.push({ id: 3, kind: 'heavy', x: 5, z: -2, prevX: 5, prevZ: -2, hp: 9, speed: 1.2, attackCooldown: 0.3, blinkTimer: 0, telegraph: 0, shootTimer: 0, lastHitBy: 0 });
   return s;
 }
 
@@ -42,7 +42,7 @@ describe('run save', () => {
     saveRun(s);
     const loaded = loadRun();
     expect(loaded).not.toBeNull();
-    expect(loaded?.state.score).toBe(1500);
+    expect(loaded?.state.players[0].score).toBe(1500);
     expect(loaded?.state.zombies).toEqual(s.zombies);
     expect(loaded?.state.rng).toEqual(s.rng);
     expect(loaded?.state.events).toEqual([]);
@@ -69,9 +69,11 @@ describe('run save', () => {
 
   it('discards tampered data and wrong versions', () => {
     saveRun(midRun());
-    const saved = JSON.parse(store.get(KEY) ?? '{}') as { version: number; state: { score: unknown } };
+    const saved = JSON.parse(store.get(KEY) ?? '{}') as { version: number; state: { players: Record<string, unknown>[] } };
 
-    store.set(KEY, JSON.stringify({ ...saved, state: { ...saved.state, score: 'lots' } }));
+    const tampered = structuredClone(saved);
+    tampered.state.players[0].score = 'lots';
+    store.set(KEY, JSON.stringify(tampered));
     expect(loadRun()).toBeNull();
 
     saveRun(midRun());
@@ -93,7 +95,7 @@ describe('run save', () => {
 
     // JSON turns NaN into null, which the schema must reject too.
     save((s) => {
-      s.player.hp = Number.NaN;
+      s.players[0].hp = Number.NaN;
     });
     expect(loadRun()).toBeNull();
 

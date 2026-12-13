@@ -21,30 +21,30 @@ function fireX(extra: Partial<InputSnapshot> = {}): InputSnapshot {
  * @param hp Hit points.
  */
 function addZombie(s: GameState, id: number, x: number, z: number, hp: number = ZOMBIE.hp): void {
-  s.zombies.push({ id, kind: 'walker', x, z, prevX: x, prevZ: z, hp, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0 });
+  s.zombies.push({ id, kind: 'walker', x, z, prevX: x, prevZ: z, hp, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0, lastHitBy: 0 });
 }
 
 describe('weapons', () => {
   it('locked weapons cannot be selected', () => {
     const s = createState(1);
     step(s, { ...EMPTY_INPUT, selectWeapon: 'shotgun' }, TICK_DT);
-    expect(s.player.weapon).toBe('pistol');
+    expect(s.players[0].weapon).toBe('pistol');
   });
 
   it('reaching the combo milestone unlocks and equips the shotgun with starting ammo', () => {
     const s = createState(1);
     const milestone = UNLOCKS[0];
     // Pre-load a streak one kill short of the milestone, then score the final kill.
-    s.combo.streak = COMBO.killsPerStep * (milestone.multiplier - 1);
-    s.combo.timer = COMBO.window;
-    s.player.dirX = 1;
-    s.player.dirZ = 0;
+    s.players[0].combo.streak = COMBO.killsPerStep * (milestone.multiplier - 1);
+    s.players[0].combo.timer = COMBO.window;
+    s.players[0].dirX = 1;
+    s.players[0].dirZ = 0;
     addZombie(s, 50, 4, 0, 1);
     step(s, fireX(), TICK_DT);
-    expect(s.unlocked).toContain(milestone.weapon);
-    expect(s.player.weapon).toBe(milestone.weapon);
+    expect(s.players[0].unlocked).toContain(milestone.weapon);
+    expect(s.players[0].weapon).toBe(milestone.weapon);
     // Starting ammo plus the refund for the kill that unlocked it is capped by maxAmmo.
-    expect(s.player.ammo.shotgun).toBeGreaterThanOrEqual(WEAPONS.shotgun.startAmmo ?? 0);
+    expect(s.players[0].ammo.shotgun).toBeGreaterThanOrEqual(WEAPONS.shotgun.startAmmo ?? 0);
     expect(s.events.some((e) => e.type === 'unlock')).toBe(true);
   });
 
@@ -52,9 +52,9 @@ describe('weapons', () => {
     /** Creates a state with the shotgun equipped and a small ammo supply. */
     const make = (): GameState => {
       const s = createState(9);
-      s.unlocked.push('shotgun');
-      s.player.weapon = 'shotgun';
-      s.player.ammo.shotgun = 5;
+      s.players[0].unlocked.push('shotgun');
+      s.players[0].weapon = 'shotgun';
+      s.players[0].ammo.shotgun = 5;
       return s;
     };
     const a = make();
@@ -64,17 +64,17 @@ describe('weapons', () => {
     const shots = a.events.filter((e) => e.type === 'shot');
     expect(shots).toHaveLength(WEAPONS.shotgun.pellets);
     expect(shots.filter((e) => e.type === 'shot' && e.first)).toHaveLength(1);
-    expect(a.player.ammo.shotgun).toBe(4);
+    expect(a.players[0].ammo.shotgun).toBe(4);
     expect(JSON.stringify(a.events)).toBe(JSON.stringify(b.events));
   });
 
   it('shotgun damages a close zombie with several pellets', () => {
     const s = createState(2);
-    s.unlocked.push('shotgun');
-    s.player.weapon = 'shotgun';
-    s.player.ammo.shotgun = 5;
-    s.player.dirX = 1;
-    s.player.dirZ = 0;
+    s.players[0].unlocked.push('shotgun');
+    s.players[0].weapon = 'shotgun';
+    s.players[0].ammo.shotgun = 5;
+    s.players[0].dirX = 1;
+    s.players[0].dirZ = 0;
     addZombie(s, 77, 2, 0, 100);
     step(s, fireX(), TICK_DT);
     const z = s.zombies.find((q) => q.id === 77);
@@ -84,17 +84,17 @@ describe('weapons', () => {
 
   it('an empty shotgun falls back to the pistol', () => {
     const s = createState(3);
-    s.unlocked.push('shotgun');
-    s.player.weapon = 'shotgun';
-    s.player.ammo.shotgun = 0;
+    s.players[0].unlocked.push('shotgun');
+    s.players[0].weapon = 'shotgun';
+    s.players[0].ammo.shotgun = 0;
     step(s, fireX(), TICK_DT);
-    expect(s.player.weapon).toBe('pistol');
+    expect(s.players[0].weapon).toBe('pistol');
   });
 
   it('knocks a hit zombie back along the shot', () => {
     const s = createState(4);
-    s.player.dirX = 1;
-    s.player.dirZ = 0;
+    s.players[0].dirX = 1;
+    s.players[0].dirZ = 0;
     addZombie(s, 5, 6, 0, 50);
     step(s, fireX(), TICK_DT);
     expect(s.zombies.find((z) => z.id === 5)?.x).toBeGreaterThan(6);
@@ -104,8 +104,8 @@ describe('weapons', () => {
 describe('muzzle and new guns', () => {
   it('shots start at the barrel tip, offset to the gun side', () => {
     const s = createState(1);
-    s.player.dirX = 1;
-    s.player.dirZ = 0;
+    s.players[0].dirX = 1;
+    s.players[0].dirZ = 0;
     step(s, fireX(), TICK_DT);
     const shot = s.events.find((e) => e.type === 'shot');
     expect(shot?.type === 'shot' ? shot.fromX : NaN).toBeCloseTo(WEAPONS.pistol.muzzle.forward);
@@ -115,8 +115,8 @@ describe('muzzle and new guns', () => {
 
   it('bullets converge on the aim point from the muzzle, so a point-blank target is hit', () => {
     const s = createState(2);
-    s.player.dirX = 1;
-    s.player.dirZ = 0;
+    s.players[0].dirX = 1;
+    s.players[0].dirZ = 0;
     addZombie(s, 3, 1.6, 0, 50);
     step(s, { ...EMPTY_INPUT, aimX: 1.6, aimZ: 0, fire: true }, TICK_DT);
     expect(s.zombies.find((z) => z.id === 3)?.hp).toBeLessThan(50);
@@ -126,9 +126,9 @@ describe('muzzle and new guns', () => {
     /** Creates a state with the SMG equipped and plenty of ammo. */
     const make = (): GameState => {
       const s = createState(11);
-      s.unlocked.push('smg');
-      s.player.weapon = 'smg';
-      s.player.ammo.smg = 50;
+      s.players[0].unlocked.push('smg');
+      s.players[0].weapon = 'smg';
+      s.players[0].ammo.smg = 50;
       return s;
     };
     const a = make();
@@ -136,7 +136,7 @@ describe('muzzle and new guns', () => {
     const angles: number[] = [];
     for (let i = 0; i < 20; i++) {
       for (const s of [a, b]) {
-        s.player.fireCooldown = 0;
+        s.players[0].fireCooldown = 0;
         step(s, fireX(), TICK_DT);
       }
       const ev = a.events.filter((e) => e.type === 'shot').pop();
@@ -150,11 +150,11 @@ describe('muzzle and new guns', () => {
     expect(WEAPONS.smg.fireInterval).toBeLessThan(WEAPONS.pistol.fireInterval);
     expect(WEAPONS.minigun.fireInterval).toBeLessThan(WEAPONS.smg.fireInterval);
     const s = createState(5);
-    s.unlocked.push('minigun');
-    s.player.weapon = 'minigun';
-    s.player.ammo.minigun = 10;
+    s.players[0].unlocked.push('minigun');
+    s.players[0].weapon = 'minigun';
+    s.players[0].ammo.minigun = 10;
     step(s, fireX(), TICK_DT);
-    expect(s.player.ammo.minigun).toBe(9);
+    expect(s.players[0].ammo.minigun).toBe(9);
   });
 
   it('unlock milestones rise with weapon power', () => {
@@ -179,11 +179,11 @@ describe('recoil push and weight', () => {
    * @param id Weapon to hold.
    */
   function equip(s: GameState, id: 'pistol' | 'shotgun' | 'smg' | 'minigun'): void {
-    if (!s.unlocked.includes(id)) s.unlocked.push(id);
-    s.player.weapon = id;
-    s.player.ammo[id] = 100;
-    s.player.dirX = 1;
-    s.player.dirZ = 0;
+    if (!s.players[0].unlocked.includes(id)) s.players[0].unlocked.push(id);
+    s.players[0].weapon = id;
+    s.players[0].ammo[id] = 100;
+    s.players[0].dirX = 1;
+    s.players[0].dirZ = 0;
   }
 
   /**
@@ -195,7 +195,7 @@ describe('recoil push and weight', () => {
     equip(s, id);
     step(s, fireX(), TICK_DT);
     for (let i = 0; i < 90; i++) step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0 }, TICK_DT);
-    return s.player.x;
+    return s.players[0].x;
   }
 
   it('firing shoves the player backward, further for heavier-recoil guns', () => {
@@ -212,18 +212,18 @@ describe('recoil push and weight', () => {
     equip(s, 'shotgun');
     step(s, fireX(), TICK_DT);
     for (let i = 0; i < 120; i++) step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0 }, TICK_DT);
-    expect(Math.hypot(s.player.kickX, s.player.kickZ)).toBeLessThan(1e-3);
+    expect(Math.hypot(s.players[0].kickX, s.players[0].kickZ)).toBeLessThan(1e-3);
   });
 
   it('recoil cannot push the player through the arena wall', () => {
     const s = createState(3);
     equip(s, 'shotgun');
-    s.player.x = -39.5;
+    s.players[0].x = -39.5;
     for (let i = 0; i < 30; i++) {
-      s.player.fireCooldown = 0;
+      s.players[0].fireCooldown = 0;
       step(s, fireX(), TICK_DT);
     }
-    expect(s.player.x).toBeGreaterThanOrEqual(-40 + PLAYER.radius - 1e-9);
+    expect(s.players[0].x).toBeGreaterThanOrEqual(-40 + PLAYER.radius - 1e-9);
   });
 
   it('heavier guns slow walking, with a floor', () => {
@@ -241,7 +241,7 @@ describe('recoil push and weight', () => {
       const s = createState(4);
       equip(s, id);
       step(s, { ...EMPTY_INPUT, moveZ: 1, aimX: 0, aimZ: 50 }, 1);
-      return s.player.z;
+      return s.players[0].z;
     };
     expect(run('minigun')).toBeLessThan(run('pistol'));
   });

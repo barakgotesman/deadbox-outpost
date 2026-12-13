@@ -22,7 +22,7 @@ import { rayCircle, resolveStatic } from '../engine/collision';
 import { registerKill, tickCombo } from '../engine/combo';
 import { nextFloat, nextRange } from '../engine/rng';
 import { SpatialGrid } from '../engine/spatialGrid';
-import type { Barrel, GameState, InputSnapshot, Zombie } from './types';
+import { EMPTY_INPUT, type Barrel, type GameState, type InputSnapshot, type Player, type Zombie } from './types';
 
 const grid = new SpatialGrid(SEPARATION_CELL_SIZE);
 /** Scratch position reused by collision resolution to avoid per-zombie allocation. */
@@ -37,49 +37,84 @@ function clampAxis(v: number): number {
 }
 
 /**
+ * Players that are still up (not downed).
+ * @param state Game state.
+ */
+function alivePlayers(state: GameState): Player[] {
+  return state.players.filter((p) => p.hp > 0);
+}
+
+/**
+ * The living player closest to a point, or null when everyone is down.
+ * @param state Game state.
+ * @param x World x.
+ * @param z World z.
+ */
+function nearestAlivePlayer(state: GameState, x: number, z: number): Player | null {
+  let best: Player | null = null;
+  let bestD = Infinity;
+  for (const p of state.players) {
+    if (p.hp <= 0) continue;
+    const d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
+    if (d < bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
+/**
  * Advances the simulation by one fixed tick. Mutates `state` in place.
  * @param state Game state (mutated).
- * @param input Player input for this tick.
+ * @param input One input (drives player 0, as in single-player) or one input per player, in player order.
  * @param dt Fixed tick length in seconds.
  */
-export function step(state: GameState, input: InputSnapshot, dt: number): void {
+export function step(state: GameState, input: InputSnapshot | readonly InputSnapshot[], dt: number): void {
   if (state.gameOver) return;
 
-  const p = state.player;
+  const inputs: readonly InputSnapshot[] = 'moveX' in input ? [input] : input;
   // Snapshot previous positions so the renderer can interpolate between ticks.
-  p.prevX = p.x;
-  p.prevZ = p.z;
+  for (const p of state.players) {
+    p.prevX = p.x;
+    p.prevZ = p.z;
+  }
   for (const z of state.zombies) {
     z.prevX = z.x;
     z.prevZ = z.z;
   }
 
-  movePlayer(state, input, dt);
-  aimAndFire(state, input, dt);
+  for (let i = 0; i < state.players.length; i++) {
+    const inp = inputs[i] ?? EMPTY_INPUT;
+    movePlayer(state, state.players[i], inp, dt);
+    aimAndFire(state, state.players[i], inp, dt);
+  }
   spawnZombies(state);
   updateBarrels(state, dt);
   updateZombies(state, dt);
   updateProjectiles(state, dt);
   updatePickups(state, dt);
-  tickCombo(state.combo, dt);
+  for (const p of state.players) tickCombo(p.combo, dt);
 
   state.tick++;
   state.time += dt;
 
-  if (p.hp <= 0) {
+  // The match ends when every player is down (a spectating player does not keep it alive).
+  if (state.players.every((p) => p.hp <= 0)) {
     state.gameOver = true;
     state.events.push({ type: 'gameOver' });
   }
 }
 
 /**
- * Applies movement input with obstacle and arena collision.
+ * Applies movement input with obstacle and arena collision. Downed players do not move.
  * @param state Game state.
- * @param input Player input.
+ * @param p The player to move.
+ * @param input That player's input.
  * @param dt Tick length.
  */
-function movePlayer(state: GameState, input: InputSnapshot, dt: number): void {
-  const p = state.player;
+function movePlayer(state: GameState, p: Player, input: InputSnapshot, dt: number): void {
+  if (p.hp <= 0) return;
   let mx = clampAxis(input.moveX);
   let mz = clampAxis(input.moveZ);
   // Normalise so diagonals are not faster than cardinal movement.
@@ -114,11 +149,12 @@ export function weightFactor(weapon: WeaponId): number {
 /**
  * Updates aim direction and fires the current weapon (hitscan) when ready.
  * @param state Game state.
- * @param input Player input.
+ * @param p The shooter.
+ * @param input That player's input.
  * @param dt Tick length.
  */
-function aimAndFire(state: GameState, input: InputSnapshot, dt: number): void {
-  const p = state.player;
+function aimAndFire(state: GameState, p: Player, input: InputSnapshot, dt: number): void {
+  if (p.hp <= 0) return;
   const ax = input.aimX - p.x;
   const az = input.aimZ - p.z;
   const alen = Math.hypot(ax, az);
@@ -130,7 +166,7 @@ function aimAndFire(state: GameState, input: InputSnapshot, dt: number): void {
   p.fireCooldown = Math.max(0, p.fireCooldown - dt);
 
   // Weapon switching only works for unlocked weapons (clients are never trusted).
-  if (input.selectWeapon && state.unlocked.includes(input.selectWeapon)) p.weapon = input.selectWeapon;
+  if (input.selectWeapon && p.unlocked.includes(input.selectWeapon)) p.weapon = input.selectWeapon;
 
   if (!input.fire || p.fireCooldown > 0) return;
   let def = WEAPONS[p.weapon];
@@ -170,21 +206,21 @@ function aimAndFire(state: GameState, input: InputSnapshot, dt: number): void {
   for (let n = 0; n < def.pellets; n++) {
     // Spread comes from the seeded RNG so every weapon stays deterministic.
     const angle = def.spread > 0 ? baseAngle + nextRange(state.rng, -def.spread / 2, def.spread / 2) : baseAngle;
-    fireRay(state, def, ox, oz, angle, n === 0);
+    fireRay(state, p, def, ox, oz, angle, n === 0);
   }
 }
 
 /**
  * Casts one hitscan ray: it ends at the nearest of an obstacle, a zombie or max range.
  * @param state Game state.
+ * @param p The shooter (credited with hits; bullets never hurt other players).
  * @param def Weapon stats.
  * @param ox Ray origin x (the muzzle).
  * @param oz Ray origin z (the muzzle).
  * @param angle Ray angle (0 = +Z, matching the character yaw convention).
  * @param first True for the first ray of a trigger pull (drives one-per-shot effects like recoil).
  */
-function fireRay(state: GameState, def: WeaponDef, ox: number, oz: number, angle: number, first: boolean): void {
-  const p = state.player;
+function fireRay(state: GameState, p: Player, def: WeaponDef, ox: number, oz: number, angle: number, first: boolean): void {
   const dx = Math.sin(angle);
   const dz = Math.cos(angle);
   let best: number = def.range;
@@ -214,15 +250,17 @@ function fireRay(state: GameState, def: WeaponDef, ox: number, oz: number, angle
   }
   const toX = ox + dx * best;
   const toZ = oz + dz * best;
-  state.events.push({ type: 'shot', weapon: p.weapon, fromX: ox, fromZ: oz, toX, toZ, first });
+  state.events.push({ type: 'shot', player: p.id, weapon: p.weapon, fromX: ox, fromZ: oz, toX, toZ, first });
   if (targetBarrel) {
     targetBarrel.hp -= def.damage;
+    targetBarrel.owner = p.id;
     // A barrel shot to pieces goes off this tick; one lit by a blast waits out its chain delay.
     if (targetBarrel.hp <= 0 && targetBarrel.fuse === -1) targetBarrel.fuse = 0;
     state.events.push({ type: 'barrelHit', x: toX, z: toZ, dirX: dx, dirZ: dz });
   }
   if (target) {
     target.hp -= def.damage;
+    target.lastHitBy = p.id;
     // Shove the zombie along the shot; the movement pass resolves any collision this causes.
     const shove = def.knockback * ENEMIES[target.kind].knockbackFactor;
     target.x += dx * shove;
@@ -264,7 +302,13 @@ function pickKind(state: GameState): EnemyKind {
  * @param state Game state.
  */
 function spawnZombies(state: GameState): void {
-  const target = Math.min(SPAWN.maxAlive, Math.floor(SPAWN.initialTarget + state.time * SPAWN.growthPerSecond));
+  const living = alivePlayers(state);
+  if (living.length === 0) return;
+  // Difficulty scales with the players in the match (connected, up or down): more players, bigger horde.
+  const extra = Math.max(0, state.players.filter((p) => p.connected).length - 1);
+  const scale = 1 + SPAWN.perExtraPlayer * extra;
+  const cap = SPAWN.maxAlive + SPAWN.maxAlivePerExtraPlayer * extra;
+  const target = Math.min(cap, Math.floor((SPAWN.initialTarget + state.time * SPAWN.growthPerSecond) * scale));
   let spawned = 0;
   while (state.zombies.length < target && spawned < SPAWN.maxPerTick) {
     spawned++;
@@ -275,7 +319,7 @@ function spawnZombies(state: GameState): void {
       const lim = ARENA_HALF_SIZE - SPAWN.edgeInset;
       const x = edge === 0 ? -lim : edge === 1 ? lim : along;
       const z = edge === 2 ? -lim : edge === 3 ? lim : along;
-      if (Math.hypot(x - state.player.x, z - state.player.z) < SPAWN.minPlayerDistance) continue;
+      if (living.some((p) => Math.hypot(x - p.x, z - p.z) < SPAWN.minPlayerDistance)) continue;
       const kind = pickKind(state);
       const def = ENEMIES[kind];
       state.zombies.push({
@@ -288,6 +332,7 @@ function spawnZombies(state: GameState): void {
         hp: def.hp,
         speed: def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance),
         attackCooldown: 0,
+        lastHitBy: 0,
         blinkTimer: def.blink ? def.blink.interval + nextRange(state.rng, 0, def.blink.intervalVariance) : 0,
         telegraph: 0,
         shootTimer: def.ranged ? def.ranged.interval + nextRange(state.rng, 0, def.ranged.intervalVariance) : 0,
@@ -304,18 +349,27 @@ function spawnZombies(state: GameState): void {
  * @param z The teleporter.
  * @param blink Its blink tuning.
  * @param def Its stats (collision radius).
- * @param dist Current distance to the player.
+ * @param dist Current distance to the target player.
+ * @param target The player it is hunting (it lands in a ring around them).
  * @param dt Tick length.
  * @returns True while the enemy is charging and must not move or attack this tick.
  */
-function updateBlink(state: GameState, z: Zombie, blink: BlinkDef, def: EnemyDef, dist: number, dt: number): boolean {
+function updateBlink(
+  state: GameState,
+  z: Zombie,
+  blink: BlinkDef,
+  def: EnemyDef,
+  dist: number,
+  target: Player,
+  dt: number,
+): boolean {
   if (z.telegraph > 0) {
     z.telegraph -= dt;
     if (z.telegraph > 0) return true;
     const angle = nextRange(state.rng, 0, Math.PI * 2);
     const r = nextRange(state.rng, blink.landMin, blink.landMax);
-    scratch.x = state.player.x + Math.sin(angle) * r;
-    scratch.z = state.player.z + Math.cos(angle) * r;
+    scratch.x = target.x + Math.sin(angle) * r;
+    scratch.z = target.z + Math.cos(angle) * r;
     // Push the landing point out of obstacles and back inside the arena.
     resolveStatic(scratch, def.radius, OBSTACLES, ARENA_HALF_SIZE);
     resolveStatic(scratch, def.radius, state.barrels, ARENA_HALF_SIZE);
@@ -345,7 +399,7 @@ function updateBlink(state: GameState, z: Zombie, blink: BlinkDef, def: EnemyDef
  * @param dt Tick length.
  */
 function updateBarrels(state: GameState, dt: number): void {
-  const { barrels, player } = state;
+  const { barrels } = state;
   for (let i = 0; i < barrels.length; i++) {
     const b = barrels[i];
     if (b.fuse < 0) continue;
@@ -366,12 +420,15 @@ function updateBarrels(state: GameState, dt: number): void {
   state.barrelTimer -= dt;
   if (state.barrelTimer > 0) return;
   state.barrelTimer = BARRELS.respawnSeconds;
-  const spot = findBarrelSpot(state.rng, barrels, player.x, player.z, BARRELS.respawnMinDistance, BARRELS.respawnMaxDistance);
-  if (spot) barrels.push({ id: state.nextId++, x: spot.x, z: spot.z, radius: BARRELS.radius, hp: BARRELS.hp, fuse: -1 });
+  const ref = alivePlayers(state)[0];
+  if (!ref) return;
+  const spot = findBarrelSpot(state.rng, barrels, ref.x, ref.z, BARRELS.respawnMinDistance, BARRELS.respawnMaxDistance);
+  if (spot) barrels.push({ id: state.nextId++, x: spot.x, z: spot.z, radius: BARRELS.radius, hp: BARRELS.hp, fuse: -1, owner: 0 });
 }
 
 /**
- * Detonates a barrel: damages and shoves enemies, hurts and shoves the player, and lights other
+ * Detonates a barrel: damages and shoves enemies, hurts and shoves the player who shot it (never their
+ * teammates: friendly fire is off), and lights other
  * barrels in range so they chain (further ones go off a little later, which reads as a wave).
  * Damage and shove fall off linearly with distance from the centre.
  * @param state Game state (mutated).
@@ -389,6 +446,7 @@ function explode(state: GameState, b: Barrel): void {
     if (d >= R) continue;
     const f = 1 - d / R;
     z.hp -= BARRELS.zombieDamage * (BARRELS.zombieMinFraction + (1 - BARRELS.zombieMinFraction) * f);
+    z.lastHitBy = b.owner;
     // Throw it away from the centre; the movement pass then resolves any collision this causes.
     const nx = d > 1e-4 ? dx / d : 1;
     const nz = d > 1e-4 ? dz / d : 0;
@@ -397,15 +455,16 @@ function explode(state: GameState, b: Barrel): void {
     z.z += nz * shove;
   }
 
-  const p = state.player;
-  const pdx = p.x - b.x;
-  const pdz = p.z - b.z;
+  // Only the shooter is at risk, so a barrel is a danger to use rather than to be near.
+  const p = state.players.find((pl) => pl.id === b.owner);
+  const pdx = p ? p.x - b.x : 0;
+  const pdz = p ? p.z - b.z : 0;
   const pd = Math.hypot(pdx, pdz);
-  if (pd < R && p.hp > 0) {
+  if (p && pd < R && p.hp > 0) {
     const f = 1 - pd / R;
     const dmg = Math.round(BARRELS.playerDamage * (BARRELS.playerMinFraction + (1 - BARRELS.playerMinFraction) * f));
     p.hp = Math.max(0, p.hp - dmg);
-    state.events.push({ type: 'playerHurt', amount: dmg });
+    state.events.push({ type: 'playerHurt', player: p.id, amount: dmg });
     const nx = pd > 1e-4 ? pdx / pd : 1;
     const nz = pd > 1e-4 ? pdz / pd : 0;
     p.kickX += nx * BARRELS.playerKick * f;
@@ -417,6 +476,7 @@ function explode(state: GameState, b: Barrel): void {
     const d = Math.hypot(o.x - b.x, o.z - b.z);
     if (d >= R) continue;
     o.hp = 0;
+    o.owner = b.owner;
     o.fuse = BARRELS.chainDelay + d * BARRELS.chainStagger;
   }
 }
@@ -428,17 +488,20 @@ function explode(state: GameState, b: Barrel): void {
  * @param dt Tick length.
  */
 function updatePickups(state: GameState, dt: number): void {
-  const { pickups, player } = state;
+  const { pickups } = state;
   let write = 0;
   for (let i = 0; i < pickups.length; i++) {
     const pk = pickups[i];
     pk.life -= dt;
     if (pk.life <= 0) continue;
-    const hurt = player.hp > 0 && player.hp < PLAYER.maxHp;
-    if (hurt && Math.hypot(pk.x - player.x, pk.z - player.z) < PLAYER.radius + PICKUPS.radius) {
-      const healed = Math.min(PICKUPS.healAmount, PLAYER.maxHp - player.hp);
-      player.hp += healed;
-      state.events.push({ type: 'heal', x: pk.x, z: pk.z, amount: healed });
+    // The first hurt player to reach it takes it.
+    const taker = state.players.find(
+      (p) => p.hp > 0 && p.hp < PLAYER.maxHp && Math.hypot(pk.x - p.x, pk.z - p.z) < PLAYER.radius + PICKUPS.radius,
+    );
+    if (taker) {
+      const healed = Math.min(PICKUPS.healAmount, PLAYER.maxHp - taker.hp);
+      taker.hp += healed;
+      state.events.push({ type: 'heal', player: taker.id, x: pk.x, z: pk.z, amount: healed });
       continue;
     }
     pickups[write++] = pk;
@@ -447,9 +510,13 @@ function updatePickups(state: GameState, dt: number): void {
 
   state.pickupTimer -= dt;
   if (state.pickupTimer > 0) return;
-  // Spawn only when it helps: the player is hurt, there is room, and a valid spot exists.
-  const needsHealth = player.hp > 0 && player.hp < PLAYER.maxHp * PICKUPS.spawnBelowHpFraction;
-  if (needsHealth && pickups.length < PICKUPS.maxActive && spawnPickup(state)) {
+  // Spawn only when it helps: someone is hurt, there is room, and a valid spot exists. The box lands
+  // near the most hurt player.
+  let neediest: Player | null = null;
+  for (const p of state.players) {
+    if (p.hp > 0 && p.hp < PLAYER.maxHp * PICKUPS.spawnBelowHpFraction && (!neediest || p.hp < neediest.hp)) neediest = p;
+  }
+  if (neediest && pickups.length < PICKUPS.maxActive && spawnPickup(state, neediest)) {
     state.pickupTimer = pickupInterval(state.time, nextFloat(state.rng));
   } else {
     state.pickupTimer = PICKUPS.retryDelay;
@@ -460,10 +527,11 @@ function updatePickups(state: GameState, dt: number): void {
  * Drops a health box at a random spot around the player: not inside an obstacle or the wall, and not
  * on top of another box. Gives up after a few tries (the caller retries soon).
  * @param state Game state (RNG advances).
+ * @param player The player the box is placed around.
  * @returns True if a box was placed.
  */
-function spawnPickup(state: GameState): boolean {
-  const { player, pickups } = state;
+function spawnPickup(state: GameState, player: Player): boolean {
+  const { pickups } = state;
   const lim = ARENA_HALF_SIZE - PICKUPS.edgeClearance;
   for (let attempt = 0; attempt < PICKUPS.attempts; attempt++) {
     const angle = nextRange(state.rng, 0, Math.PI * 2);
@@ -538,7 +606,7 @@ function updateRanged(
  * @param dt Tick length.
  */
 function updateProjectiles(state: GameState, dt: number): void {
-  const { projectiles, player } = state;
+  const { projectiles } = state;
   let write = 0;
   for (let i = 0; i < projectiles.length; i++) {
     const pr = projectiles[i];
@@ -549,10 +617,13 @@ function updateProjectiles(state: GameState, dt: number): void {
     pr.life -= dt;
 
     let alive = pr.life > 0 && Math.abs(pr.x) < ARENA_HALF_SIZE && Math.abs(pr.z) < ARENA_HALF_SIZE;
-    if (alive && player.hp > 0 && Math.hypot(pr.x - player.x, pr.z - player.z) < PLAYER.radius + pr.radius) {
-      player.hp = Math.max(0, player.hp - pr.damage);
-      state.events.push({ type: 'playerHurt', amount: pr.damage });
-      alive = false;
+    if (alive) {
+      const victim = state.players.find((p) => p.hp > 0 && Math.hypot(pr.x - p.x, pr.z - p.z) < PLAYER.radius + pr.radius);
+      if (victim) {
+        victim.hp = Math.max(0, victim.hp - pr.damage);
+        state.events.push({ type: 'playerHurt', player: victim.id, amount: pr.damage });
+        alive = false;
+      }
     }
     if (alive) {
       for (const o of OBSTACLES) {
@@ -573,7 +644,7 @@ function updateProjectiles(state: GameState, dt: number): void {
  * @param dt Tick length.
  */
 function updateZombies(state: GameState, dt: number): void {
-  const { zombies, player } = state;
+  const { zombies } = state;
 
   // Rebuild the neighbour grid so separation checks only touch nearby zombies.
   grid.clear();
@@ -584,6 +655,9 @@ function updateZombies(state: GameState, dt: number): void {
     if (z.hp <= 0) continue;
     const def = ENEMIES[z.kind];
     const reach = def.radius + PLAYER.radius + def.attackReach;
+    // Each enemy hunts the nearest living player; with everyone down the horde just stands.
+    const player = nearestAlivePlayer(state, z.x, z.z);
+    if (!player) continue;
 
     let dx = player.x - z.x;
     let dz = player.z - z.z;
@@ -594,7 +668,7 @@ function updateZombies(state: GameState, dt: number): void {
     }
 
     // Teleporters stand frozen while charging a blink: no movement and no attack.
-    if (def.blink && updateBlink(state, z, def.blink, def, dist, dt)) continue;
+    if (def.blink && updateBlink(state, z, def.blink, def, dist, player, dt)) continue;
     // Ranged enemies stand still while winding up a throw.
     if (def.ranged && updateRanged(state, z, def.ranged, def, dist, dx, dz, dt)) continue;
 
@@ -639,7 +713,7 @@ function updateZombies(state: GameState, dt: number): void {
     if (dist <= reach && z.attackCooldown <= 0 && player.hp > 0) {
       z.attackCooldown = def.attackCooldown;
       player.hp = Math.max(0, player.hp - def.contactDamage);
-      state.events.push({ type: 'playerHurt', amount: def.contactDamage });
+      state.events.push({ type: 'playerHurt', player: player.id, amount: def.contactDamage });
     }
   }
 
@@ -651,17 +725,20 @@ function updateZombies(state: GameState, dt: number): void {
       zombies[write++] = z;
       continue;
     }
-    const mult = registerKill(state.combo);
+    // The kill, its points and its combo belong to whoever last damaged the enemy.
+    const killer = state.players.find((p) => p.id === z.lastHitBy) ?? state.players[0];
+    const mult = registerKill(killer.combo);
     const points = ENEMIES[z.kind].killScore * mult;
-    state.score += points;
-    state.kills++;
-    grantKillRewards(state);
+    killer.score += points;
+    killer.kills++;
+    grantKillRewards(state, killer);
     state.events.push({
       type: 'kill',
+      player: killer.id,
       x: z.x,
       z: z.z,
-      dirX: player.dirX,
-      dirZ: player.dirZ,
+      dirX: killer.dirX,
+      dirZ: killer.dirZ,
       points,
       multiplier: mult,
     });
@@ -673,19 +750,19 @@ function updateZombies(state: GameState, dt: number): void {
  * Refunds ammo for a kill and unlocks any weapon whose combo milestone was just reached.
  * Unlocking auto-equips the new weapon so the reward is felt immediately.
  * @param state Game state (mutated).
+ * @param p The player who scored the kill; ammo and unlocks are per player.
  */
-function grantKillRewards(state: GameState): void {
-  const p = state.player;
-  for (const id of state.unlocked) {
+function grantKillRewards(state: GameState, p: Player): void {
+  for (const id of p.unlocked) {
     const def = WEAPONS[id];
     if (def.startAmmo === null) continue;
     p.ammo[id] = Math.min(def.maxAmmo ?? Infinity, p.ammo[id] + def.ammoPerKill);
   }
   for (const u of UNLOCKS) {
-    if (state.unlocked.includes(u.weapon) || state.combo.multiplier < u.multiplier) continue;
-    state.unlocked.push(u.weapon);
+    if (p.unlocked.includes(u.weapon) || p.combo.multiplier < u.multiplier) continue;
+    p.unlocked.push(u.weapon);
     p.ammo[u.weapon] = WEAPONS[u.weapon].startAmmo ?? 0;
     p.weapon = u.weapon;
-    state.events.push({ type: 'unlock', weapon: u.weapon });
+    state.events.push({ type: 'unlock', player: p.id, weapon: u.weapon });
   }
 }

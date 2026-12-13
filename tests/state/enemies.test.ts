@@ -45,7 +45,7 @@ describe('enemy kinds', () => {
     for (let i = 0; i < 600; i++) {
       s.zombies.length = 0;
       step(s, EMPTY_INPUT, TICK_DT);
-      s.player.hp = 100;
+      s.players[0].hp = 100;
       for (const z of s.zombies) kinds.push(z.kind);
     }
     const share = kinds.filter((k) => k === 'runner').length / kinds.length;
@@ -55,11 +55,11 @@ describe('enemy kinds', () => {
 
   it('a killed runner scores its own value', () => {
     const s = createState(1);
-    s.player.dirX = 1;
-    s.player.dirZ = 0;
-    s.zombies.push({ id: 9, kind: 'runner', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0 });
+    s.players[0].dirX = 1;
+    s.players[0].dirZ = 0;
+    s.zombies.push({ id: 9, kind: 'runner', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0, lastHitBy: 0 });
     step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0, fire: true }, TICK_DT);
-    expect(s.score).toBe(ENEMIES.runner.killScore);
+    expect(s.players[0].score).toBe(ENEMIES.runner.killScore);
   });
 
   it('heavies are slower, tougher, harder to shove and worth more than runners', () => {
@@ -82,7 +82,7 @@ describe('enemy kinds', () => {
     for (let i = 0; i < 1500; i++) {
       s.zombies.length = 0;
       step(s, EMPTY_INPUT, TICK_DT);
-      s.player.hp = 100;
+      s.players[0].hp = 100;
       for (const z of s.zombies) kinds.push(z.kind);
     }
     const share = kinds.filter((k) => k === 'heavy').length / kinds.length;
@@ -97,9 +97,9 @@ describe('enemy kinds', () => {
      */
     const shove = (kind: 'walker' | 'heavy'): number => {
       const s = createState(1);
-      s.player.dirX = 1;
-      s.player.dirZ = 0;
-      s.zombies.push({ id: 9, kind, x: 6, z: 0, prevX: 6, prevZ: 0, hp: 99, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0 });
+      s.players[0].dirX = 1;
+      s.players[0].dirZ = 0;
+      s.zombies.push({ id: 9, kind, x: 6, z: 0, prevX: 6, prevZ: 0, hp: 99, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0, lastHitBy: 0 });
       step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0, fire: true }, TICK_DT);
       return s.zombies[0].x - 6;
     };
@@ -108,11 +108,11 @@ describe('enemy kinds', () => {
 
   it('a killed heavy scores its own value', () => {
     const s = createState(1);
-    s.player.dirX = 1;
-    s.player.dirZ = 0;
-    s.zombies.push({ id: 9, kind: 'heavy', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0 });
+    s.players[0].dirX = 1;
+    s.players[0].dirZ = 0;
+    s.zombies.push({ id: 9, kind: 'heavy', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0, lastHitBy: 0 });
     step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0, fire: true }, TICK_DT);
-    expect(s.score).toBe(ENEMIES.heavy.killScore);
+    expect(s.players[0].score).toBe(ENEMIES.heavy.killScore);
   });
 
   it('flickers are fragile, mid-speed and teleport', () => {
@@ -136,7 +136,7 @@ describe('enemy kinds', () => {
     for (let i = 0; i < 1500; i++) {
       s.zombies.length = 0;
       step(s, EMPTY_INPUT, TICK_DT);
-      s.player.hp = 100;
+      s.players[0].hp = 100;
       for (const z of s.zombies) kinds.push(z.kind);
     }
     const share = kinds.filter((k) => k === 'flicker').length / kinds.length;
@@ -151,7 +151,7 @@ describe('enemy kinds', () => {
  * @param x Start x (the player is at the origin).
  */
 function addReadyFlicker(s: GameState, x: number): void {
-  s.zombies.push({ id: 50, kind: 'flicker', x, z: 0, prevX: x, prevZ: 0, hp: 2, speed: 2.8, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0 });
+  s.zombies.push({ id: 50, kind: 'flicker', x, z: 0, prevX: x, prevZ: 0, hp: 2, speed: 2.8, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0, lastHitBy: 0 });
 }
 
 describe('flicker blink', () => {
@@ -159,7 +159,7 @@ describe('flicker blink', () => {
     const blink = ENEMIES.flicker.blink;
     if (!blink) throw new Error('flicker has no blink');
     const s = createState(3);
-    s.player.hp = 100000;
+    s.players[0].hp = 100000;
     addReadyFlicker(s, 25);
     step(s, EMPTY_INPUT, TICK_DT);
     const f = s.zombies.find((z) => z.id === 50);
@@ -182,9 +182,9 @@ describe('flicker blink', () => {
 
   it('never lands outside the arena', () => {
     const s = createState(9);
-    s.player.hp = 100000;
-    s.player.x = ARENA_HALF_SIZE - 1;
-    s.player.prevX = s.player.x;
+    s.players[0].hp = 100000;
+    s.players[0].x = ARENA_HALF_SIZE - 1;
+    s.players[0].prevX = s.players[0].x;
     addReadyFlicker(s, -25);
     for (let t = 0; t < 120; t++) step(s, EMPTY_INPUT, TICK_DT);
     for (const z of s.zombies) {
@@ -195,7 +195,7 @@ describe('flicker blink', () => {
 
   it('does not blink when already close to the player', () => {
     const s = createState(3);
-    s.player.hp = 100000;
+    s.players[0].hp = 100000;
     addReadyFlicker(s, 3);
     for (let t = 0; t < 30; t++) step(s, EMPTY_INPUT, TICK_DT);
     expect(s.zombies.find((z) => z.id === 50)?.telegraph).toBe(0);
@@ -209,7 +209,7 @@ describe('flicker blink', () => {
      */
     const run = (seed: number): [number, number] => {
       const s = createState(seed);
-      s.player.hp = 100000;
+      s.players[0].hp = 100000;
       addReadyFlicker(s, 25);
       for (let t = 0; t < 90; t++) step(s, EMPTY_INPUT, TICK_DT);
       const f = s.zombies.find((z) => z.id === 50);
@@ -220,11 +220,11 @@ describe('flicker blink', () => {
 
   it('a killed flicker scores its own value', () => {
     const s = createState(1);
-    s.player.dirX = 1;
-    s.player.dirZ = 0;
-    s.zombies.push({ id: 9, kind: 'flicker', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 99, telegraph: 0, shootTimer: 0 });
+    s.players[0].dirX = 1;
+    s.players[0].dirZ = 0;
+    s.zombies.push({ id: 9, kind: 'flicker', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 99, telegraph: 0, shootTimer: 0, lastHitBy: 0 });
     step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0, fire: true }, TICK_DT);
-    expect(s.score).toBe(ENEMIES.flicker.killScore);
+    expect(s.players[0].score).toBe(ENEMIES.flicker.killScore);
   });
 });
 
@@ -234,7 +234,7 @@ describe('flicker blink', () => {
  * @param x Start x (the player is at the origin).
  */
 function addReadyLobber(s: GameState, x: number): void {
-  s.zombies.push({ id: 60, kind: 'lobber', x, z: 0, prevX: x, prevZ: 0, hp: 3, speed: 2.2, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0 });
+  s.zombies.push({ id: 60, kind: 'lobber', x, z: 0, prevX: x, prevZ: 0, hp: 3, speed: 2.2, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0, lastHitBy: 0 });
 }
 
 describe('lobber', () => {
@@ -260,7 +260,7 @@ describe('lobber', () => {
     for (let i = 0; i < 1500; i++) {
       s.zombies.length = 0;
       step(s, EMPTY_INPUT, TICK_DT);
-      s.player.hp = 100;
+      s.players[0].hp = 100;
       for (const z of s.zombies) kinds.push(z.kind);
     }
     const share = kinds.filter((k) => k === 'lobber').length / kinds.length;
@@ -272,7 +272,7 @@ describe('lobber', () => {
     const r = ENEMIES.lobber.ranged;
     if (!r) throw new Error('lobber has no ranged attack');
     const s = createState(3);
-    s.player.hp = 100000;
+    s.players[0].hp = 100000;
     addReadyLobber(s, 6.5);
     step(s, EMPTY_INPUT, TICK_DT);
     const l = s.zombies.find((z) => z.id === 60);
@@ -298,7 +298,7 @@ describe('lobber', () => {
     const s = createState(3);
     addReadyLobber(s, 6.5);
     for (let t = 0; t < 150; t++) step(s, EMPTY_INPUT, TICK_DT);
-    expect(s.player.hp).toBe(100 - r.projectileDamage);
+    expect(s.players[0].hp).toBe(100 - r.projectileDamage);
     expect(s.projectiles.length).toBe(0);
   });
 
@@ -309,7 +309,7 @@ describe('lobber', () => {
     for (let t = 0; t < 36; t++) step(s, EMPTY_INPUT, TICK_DT);
     expect(s.projectiles.length).toBe(1);
     for (let t = 0; t < 60; t++) step(s, { ...EMPTY_INPUT, moveZ: 1, aimX: 0, aimZ: 10 }, TICK_DT);
-    expect(s.player.hp).toBe(100);
+    expect(s.players[0].hp).toBe(100);
   });
 
   it('projectiles fizzle at the arena edge', () => {
@@ -317,15 +317,15 @@ describe('lobber', () => {
     s.projectiles.push({ id: 70, x: ARENA_HALF_SIZE - 0.1, z: 0, prevX: 0, prevZ: 0, vx: 9, vz: 0, life: 3, radius: 0.3, damage: 14 });
     step(s, EMPTY_INPUT, TICK_DT * 30);
     expect(s.projectiles.length).toBe(0);
-    expect(s.player.hp).toBe(100);
+    expect(s.players[0].hp).toBe(100);
   });
 
   it('closes in to its hold range, then stops', () => {
     const r = ENEMIES.lobber.ranged;
     if (!r) throw new Error('lobber has no ranged attack');
     const s = createState(3);
-    s.player.hp = 100000;
-    s.zombies.push({ id: 60, kind: 'lobber', x: 17, z: 0, prevX: 17, prevZ: 0, hp: 3, speed: 2.2, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 999 });
+    s.players[0].hp = 100000;
+    s.zombies.push({ id: 60, kind: 'lobber', x: 17, z: 0, prevX: 17, prevZ: 0, hp: 3, speed: 2.2, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 999, lastHitBy: 0 });
     for (let t = 0; t < 600; t++) step(s, EMPTY_INPUT, TICK_DT);
     const l = s.zombies.find((z) => z.id === 60);
     const d = Math.hypot(l?.x ?? 0, l?.z ?? 0);
@@ -335,10 +335,10 @@ describe('lobber', () => {
 
   it('a killed lobber scores its own value', () => {
     const s = createState(1);
-    s.player.dirX = 1;
-    s.player.dirZ = 0;
-    s.zombies.push({ id: 9, kind: 'lobber', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 99 });
+    s.players[0].dirX = 1;
+    s.players[0].dirZ = 0;
+    s.zombies.push({ id: 9, kind: 'lobber', x: 4, z: 0, prevX: 4, prevZ: 0, hp: 1, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 99, lastHitBy: 0 });
     step(s, { ...EMPTY_INPUT, aimX: 50, aimZ: 0, fire: true }, TICK_DT);
-    expect(s.score).toBe(ENEMIES.lobber.killScore);
+    expect(s.players[0].score).toBe(ENEMIES.lobber.killScore);
   });
 });

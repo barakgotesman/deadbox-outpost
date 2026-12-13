@@ -15,8 +15,8 @@ const FIRE_RIGHT = { ...EMPTY_INPUT, aimX: 50, aimZ: 0, fire: true };
 function bare(seed = 3): GameState {
   const s = createState(seed);
   s.barrels.length = 0;
-  s.player.dirX = 1;
-  s.player.dirZ = 0;
+  s.players[0].dirX = 1;
+  s.players[0].dirZ = 0;
   // Keep the refill timer and the horde out of the way.
   s.barrelTimer = 9999;
   return s;
@@ -30,7 +30,7 @@ function bare(seed = 3): GameState {
  * @param hp Starting hit points.
  */
 function addBarrel(s: GameState, x: number, z: number, hp: number = BARRELS.hp): void {
-  s.barrels.push({ id: s.nextId++, x, z, radius: BARRELS.radius, hp, fuse: -1 });
+  s.barrels.push({ id: s.nextId++, x, z, radius: BARRELS.radius, hp, fuse: -1, owner: 0 });
 }
 
 /**
@@ -42,7 +42,7 @@ function addBarrel(s: GameState, x: number, z: number, hp: number = BARRELS.hp):
  * @param hp Hit points.
  */
 function addWalker(s: GameState, id: number, x: number, z: number, hp: number): void {
-  s.zombies.push({ id, kind: 'walker', x, z, prevX: x, prevZ: z, hp, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0 });
+  s.zombies.push({ id, kind: 'walker', x, z, prevX: x, prevZ: z, hp, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0, lastHitBy: 0 });
 }
 
 describe('barrel placement', () => {
@@ -113,7 +113,7 @@ describe('explosions', () => {
     const s = bare();
     addBarrel(s, 10, 0, 1);
     addWalker(s, 1, 10, 2, 50);
-    s.zombies.push({ id: 2, kind: 'heavy', x: 10, z: -2, prevX: 10, prevZ: -2, hp: 50, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0 });
+    s.zombies.push({ id: 2, kind: 'heavy', x: 10, z: -2, prevX: 10, prevZ: -2, hp: 50, speed: 0, attackCooldown: 0, blinkTimer: 0, telegraph: 0, shootTimer: 0, lastHitBy: 0 });
     step(s, FIRE_RIGHT, TICK_DT);
     const walkerShove = Math.abs(s.zombies[0].z - 2);
     const heavyShove = Math.abs(s.zombies[1].z + 2);
@@ -128,8 +128,8 @@ describe('explosions', () => {
     step(s, FIRE_RIGHT, TICK_DT);
     // The two placed enemies are gone (the spawner may have added fresh ones at the arena edge).
     expect(s.zombies.some((z) => z.id === 1 || z.id === 2)).toBe(false);
-    expect(s.kills).toBe(2);
-    expect(s.score).toBeGreaterThanOrEqual(2 * ENEMIES.walker.killScore);
+    expect(s.players[0].kills).toBe(2);
+    expect(s.players[0].score).toBeGreaterThanOrEqual(2 * ENEMIES.walker.killScore);
     expect(s.events.filter((e) => e.type === 'kill').length).toBe(2);
   });
 
@@ -142,7 +142,7 @@ describe('explosions', () => {
       const s = bare();
       addBarrel(s, dist, 0, 1);
       step(s, FIRE_RIGHT, TICK_DT);
-      return { dmg: PLAYER.maxHp - s.player.hp, kick: -s.player.kickX };
+      return { dmg: PLAYER.maxHp - s.players[0].hp, kick: -s.players[0].kickX };
     };
     const close = blast(3);
     const far = blast(5.5);
@@ -159,12 +159,12 @@ describe('explosions', () => {
     addBarrel(s, BARRELS.blastRadius + 2, 0, 1);
     step(s, FIRE_RIGHT, TICK_DT);
     expect(s.events.some((e) => e.type === 'explosion')).toBe(true);
-    expect(s.player.hp).toBe(PLAYER.maxHp);
+    expect(s.players[0].hp).toBe(PLAYER.maxHp);
   });
 
   it('can kill the player', () => {
     const s = bare();
-    s.player.hp = 5;
+    s.players[0].hp = 5;
     addBarrel(s, 2.5, 0, 1);
     step(s, FIRE_RIGHT, TICK_DT);
     expect(s.gameOver).toBe(true);
@@ -192,7 +192,7 @@ describe('barrels as obstacles and refills', () => {
     const s = bare();
     addBarrel(s, 2, 0);
     for (let t = 0; t < 60; t++) step(s, { ...EMPTY_INPUT, moveX: 1, aimX: 50, aimZ: 0 }, TICK_DT);
-    expect(s.player.x).toBeLessThanOrEqual(2 - BARRELS.radius - PLAYER.radius + 1e-6);
+    expect(s.players[0].x).toBeLessThanOrEqual(2 - BARRELS.radius - PLAYER.radius + 1e-6);
   });
 
   it('refills toward the configured count over time, away from the player', () => {
@@ -205,8 +205,8 @@ describe('barrels as obstacles and refills', () => {
     }
     expect(s.barrels.length).toBe(1);
     const b = s.barrels[0];
-    expect(Math.hypot(b.x - s.player.x, b.z - s.player.z)).toBeGreaterThanOrEqual(BARRELS.respawnMinDistance - 1);
-    expect(Math.hypot(b.x - s.player.x, b.z - s.player.z)).toBeLessThanOrEqual(BARRELS.respawnMaxDistance + 1);
+    expect(Math.hypot(b.x - s.players[0].x, b.z - s.players[0].z)).toBeGreaterThanOrEqual(BARRELS.respawnMinDistance - 1);
+    expect(Math.hypot(b.x - s.players[0].x, b.z - s.players[0].z)).toBeLessThanOrEqual(BARRELS.respawnMaxDistance + 1);
   });
 
   it('does not refill past the configured count', () => {

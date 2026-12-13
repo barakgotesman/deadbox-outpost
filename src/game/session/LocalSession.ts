@@ -280,7 +280,7 @@ export class LocalSession {
   private applyTouch(base: InputSnapshot): InputSnapshot {
     if (!this.touch) return base;
     const t = this.touch.read();
-    const p = this.state.player;
+    const p = this.state.players[0];
     let aimX = p.x + p.dirX * TOUCH_UI.manualAimDistance;
     let aimZ = p.z + p.dirZ * TOUCH_UI.manualAimDistance;
     let fire = false;
@@ -304,7 +304,7 @@ export class LocalSession {
    * @param id Weapon.
    */
   private ammoText(id: WeaponId): string {
-    return WEAPONS[id].startAmmo === null ? 'INF' : String(this.state.player.ammo[id]);
+    return WEAPONS[id].startAmmo === null ? 'INF' : String(this.state.players[0].ammo[id]);
   }
 
   /**
@@ -314,28 +314,30 @@ export class LocalSession {
    */
   private ammoFraction(id: WeaponId): number | null {
     const max = WEAPONS[id].maxAmmo;
-    return max === null ? null : Math.min(1, this.state.player.ammo[id] / max);
+    return max === null ? null : Math.min(1, this.state.players[0].ammo[id] / max);
   }
 
   /** Pushes a HUD snapshot to subscribers. */
   private emit(): void {
     const s = this.state;
+    // The local player is always player 0 in a local session.
+    const me = s.players[0];
     const snap: HudSnapshot = {
-      score: s.score,
-      kills: s.kills,
-      multiplier: s.combo.multiplier,
-      streak: s.combo.streak,
-      comboFraction: Math.min(1, s.combo.timer / COMBO.window),
-      hp: s.player.hp,
+      score: me.score,
+      kills: me.kills,
+      multiplier: me.combo.multiplier,
+      streak: me.combo.streak,
+      comboFraction: Math.min(1, me.combo.timer / COMBO.window),
+      hp: me.hp,
       maxHp: PLAYER.maxHp,
-      weapon: WEAPONS[s.player.weapon].label,
-      ammo: this.ammoText(s.player.weapon),
+      weapon: WEAPONS[me.weapon].label,
+      ammo: this.ammoText(me.weapon),
       slots: WEAPON_ORDER.map((id, i) => ({
         id,
         key: i + 1,
         label: WEAPONS[id].label,
-        unlocked: s.unlocked.includes(id),
-        active: s.player.weapon === id,
+        unlocked: me.unlocked.includes(id),
+        active: me.weapon === id,
         ammo: this.ammoText(id),
         ammoFraction: this.ammoFraction(id),
       })),

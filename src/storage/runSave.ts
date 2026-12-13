@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { ENEMIES, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../../shared/config/game';
+import { COOP, ENEMIES, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../../shared/config/game';
 import type { GameState } from '../../shared/state/types';
 
 /** localStorage key of the saved run. Bump `SAVE_VERSION` when the saved shape changes. */
 const SAVE_KEY = 'deadbox-outpost.run';
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 /** Upper bound on saved enemies; rejects absurd or tampered payloads. */
 const MAX_SAVED_ZOMBIES = 400;
 /** Upper bound on saved projectiles; rejects absurd or tampered payloads. */
@@ -22,22 +22,31 @@ const runSchema = z.object({
     tick: num,
     time: num,
     rng: z.object({ s: num }),
-    player: z.object({
-      x: num, z: num, prevX: num, prevZ: num, dirX: num, dirZ: num, hp: num,
-      fireCooldown: num, kickX: num, kickZ: num, weapon: weaponId,
-      ammo: z.object({ pistol: num, shotgun: num, smg: num, minigun: num }),
-    }),
+    players: z
+      .array(
+        z.object({
+          id: num, connected: z.boolean(), score: num, kills: num,
+          combo: z.object({ streak: num, timer: num, multiplier: num }),
+          unlocked: z.array(weaponId).max(WEAPON_ORDER.length),
+          x: num, z: num, prevX: num, prevZ: num, dirX: num, dirZ: num, hp: num,
+          fireCooldown: num, kickX: num, kickZ: num, weapon: weaponId,
+          ammo: z.object({ pistol: num, shotgun: num, smg: num, minigun: num }),
+        }),
+      )
+      .min(1)
+      .max(COOP.maxPlayers),
     zombies: z
       .array(
         z.object({
           id: num, kind: enemyKind, x: num, z: num, prevX: num, prevZ: num, hp: num, speed: num, attackCooldown: num,
+          lastHitBy: num.default(0),
           // Added after the first release; older saves default to idle.
           blinkTimer: num.default(0), telegraph: num.default(0), shootTimer: num.default(0),
         }),
       )
       .max(MAX_SAVED_ZOMBIES),
     barrels: z
-      .array(z.object({ id: num, x: num, z: num, radius: num, hp: num, fuse: num }))
+      .array(z.object({ id: num, x: num, z: num, radius: num, hp: num, fuse: num, owner: num.default(0) }))
       .max(MAX_SAVED_PROJECTILES)
       .default([]),
     barrelTimer: num.default(5),
@@ -55,10 +64,6 @@ const runSchema = z.object({
       .max(MAX_SAVED_PROJECTILES)
       .default([]),
     nextId: num,
-    score: num,
-    kills: num,
-    combo: z.object({ streak: num, timer: num, multiplier: num }),
-    unlocked: z.array(weaponId).max(WEAPON_ORDER.length),
     gameOver: z.boolean(),
   }),
 });

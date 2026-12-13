@@ -45,6 +45,14 @@ export const MAP = {
   outerTrees: 130,
 } as const;
 
+/** Co-op limits and scaling. */
+export const COOP = {
+  /** Most players in one match. */
+  maxPlayers: 4,
+  /** Spawn ring radius (m) when several players start together around the arena centre. */
+  startRingRadius: 1.8,
+} as const;
+
 export const PLAYER = {
   radius: 0.4,
   speed: 6,
@@ -337,6 +345,10 @@ export const SPAWN = {
   growthPerSecond: 0.5,
   /** Population cap (proves the 200+ goal). */
   maxAlive: 250,
+  /** Population target grows by this fraction per extra connected player (1 player = x1.0). */
+  perExtraPlayer: 0.6,
+  /** The population cap grows by this many per extra connected player (stays within the renderer's crowd capacity). */
+  maxAlivePerExtraPlayer: 20,
   /** Max zombies spawned per tick so a big gap fills over several ticks. */
   maxPerTick: 2,
   /** Spawns never appear closer than this to the player. */

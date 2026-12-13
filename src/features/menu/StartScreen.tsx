@@ -30,7 +30,7 @@ export function StartScreen({ save, onPlay, onContinue }: StartScreenProps) {
         >
           CONTINUE
           <span className="block text-sm font-normal">
-            Score {save.state.score} - {Math.floor(save.state.time)}s
+            Score {save.state.players[0].score} - {Math.floor(save.state.time)}s
           </span>
         </button>
       )}

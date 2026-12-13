@@ -63,6 +63,8 @@ export class GameRenderer {
   private pickups: PickupView | null = null;
   private barrelView: BarrelView | null = null;
   private explosions: ExplosionFx | null = null;
+  /** Id of the player this client controls and follows; shake, hurt flash and score popups are theirs. */
+  private localId = 0;
   /** Latest player position, used to scale explosion shake by distance. */
   private lastPx = 0;
   private lastPz = 0;
@@ -217,7 +219,7 @@ export class GameRenderer {
     if (!renderer || !crowd || !player || !shadows || !decals || !tracers || !sun) return;
     if (!paused) this.time += dt;
 
-    const p = state.player;
+    const p = state.players.find((pl) => pl.id === this.localId) ?? state.players[0];
     const px = p.prevX + (p.x - p.prevX) * alpha;
     const pz = p.prevZ + (p.z - p.prevZ) * alpha;
 
@@ -262,7 +264,7 @@ export class GameRenderer {
         // Tracers start at the muzzle (the simulation spawns the shot there) at the barrel height.
         tracers.spawn(e.fromX, e.fromZ, e.toX, e.toZ, WEAPONS[e.weapon].muzzle.height);
         // Per-shot effects fire once per trigger pull, not once per shotgun pellet.
-        if (e.first) {
+        if (e.first && e.player === this.localId) {
           player.kick(e.weapon);
           this.rig.kick(WEAPONS[e.weapon].shake);
         }
@@ -287,7 +289,7 @@ export class GameRenderer {
         }
         this.particles?.burst(e.x, e.z, e.dirX, e.dirZ, PARTICLES.perKill, 6);
         this.rig.kick(SHAKE.kill);
-        this.spawnKillText(e.x, e.z, e.points, e.multiplier);
+        if (e.player === this.localId) this.spawnKillText(e.x, e.z, e.points, e.multiplier);
         break;
       }
       case 'barrelHit':
@@ -303,6 +305,7 @@ export class GameRenderer {
         break;
       }
       case 'playerHurt':
+        if (e.player !== this.localId) break;
         this.hurt?.trigger();
         this.rig.kick(SHAKE.hurt);
         break;

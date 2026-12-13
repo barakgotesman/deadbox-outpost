@@ -18,8 +18,19 @@ export interface InputSnapshot {
 /** Idle input. */
 export const EMPTY_INPUT: InputSnapshot = { moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false, selectWeapon: null };
 
-/** The player entity. `prevX/prevZ` hold the last tick's position for render interpolation. */
+/**
+ * One player. `prevX/prevZ` hold the last tick's position for render interpolation. Score, combo and
+ * weapon unlocks belong to the player, so co-op scoring is individual. A player with `hp <= 0` is down
+ * (clients show a spectator view); `connected` is false once they have left the match.
+ */
 export interface Player {
+  /** Stable slot id (0..3); also the index in `GameState.players`. */
+  id: number;
+  connected: boolean;
+  score: number;
+  kills: number;
+  combo: ComboState;
+  unlocked: WeaponId[];
   x: number;
   z: number;
   prevX: number;
@@ -48,6 +59,8 @@ export interface Zombie {
   hp: number;
   speed: number;
   attackCooldown: number;
+  /** Id of the player who last damaged it; kills are credited to them. */
+  lastHitBy: number;
   /** Seconds until a teleporter starts its next blink (unused by other kinds). */
   blinkTimer: number;
   /** Seconds of blink charge-up left; above 0 the enemy is frozen and strobing. */
@@ -65,6 +78,8 @@ export interface Barrel {
   radius: number;
   hp: number;
   fuse: number;
+  /** Player who last shot it; its blast damage and kills are credited to (and only hurt) them. */
+  owner: number;
 }
 
 /** A health box lying on the map. */
@@ -93,15 +108,15 @@ export interface Projectile {
 
 /** Gameplay events emitted by a tick. Visual effects are spawned from these, never streamed per frame. */
 export type GameEvent =
-  | { type: 'shot'; weapon: WeaponId; fromX: number; fromZ: number; toX: number; toZ: number; first: boolean }
-  | { type: 'unlock'; weapon: WeaponId }
+  | { type: 'shot'; player: number; weapon: WeaponId; fromX: number; fromZ: number; toX: number; toZ: number; first: boolean }
+  | { type: 'unlock'; player: number; weapon: WeaponId }
   | { type: 'hit'; x: number; z: number; dirX: number; dirZ: number }
-  | { type: 'kill'; x: number; z: number; dirX: number; dirZ: number; points: number; multiplier: number }
+  | { type: 'kill'; player: number; x: number; z: number; dirX: number; dirZ: number; points: number; multiplier: number }
   | { type: 'blink'; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'explosion'; x: number; z: number; radius: number }
   | { type: 'barrelHit'; x: number; z: number; dirX: number; dirZ: number }
-  | { type: 'heal'; x: number; z: number; amount: number }
-  | { type: 'playerHurt'; amount: number }
+  | { type: 'heal'; player: number; x: number; z: number; amount: number }
+  | { type: 'playerHurt'; player: number; amount: number }
   | { type: 'gameOver' };
 
 /** Whole simulation state. Mutated in place by `step` for speed; deterministic given seed + inputs. */
@@ -109,7 +124,8 @@ export interface GameState {
   tick: number;
   time: number;
   rng: Rng;
-  player: Player;
+  /** Every player in the match, indexed by id. Single-player has exactly one. */
+  players: Player[];
   zombies: Zombie[];
   /** Enemy projectiles in flight. */
   projectiles: Projectile[];
@@ -122,10 +138,7 @@ export interface GameState {
   /** Seconds until the next health-box spawn check. */
   pickupTimer: number;
   nextId: number;
-  score: number;
-  kills: number;
-  combo: ComboState;
-  unlocked: WeaponId[];
+  /** True once every player is down. */
   gameOver: boolean;
   /** Events produced since the consumer last cleared this array. */
   events: GameEvent[];

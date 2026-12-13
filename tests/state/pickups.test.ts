@@ -47,12 +47,12 @@ describe('health boxes', () => {
 
   it('spawn once the player is hurt, in a valid spot', () => {
     const s = createState(5);
-    s.player.hp = 40;
+    s.players[0].hp = 40;
     s.pickupTimer = 0;
     idle(s, 0.1);
     expect(s.pickups.length).toBe(1);
     const p = s.pickups[0];
-    const d = Math.hypot(p.x - s.player.x, p.z - s.player.z);
+    const d = Math.hypot(p.x - s.players[0].x, p.z - s.players[0].z);
     expect(d).toBeGreaterThanOrEqual(PICKUPS.minPlayerDistance - 0.5);
     expect(d).toBeLessThanOrEqual(PICKUPS.maxPlayerDistance + 0.5);
     expect(Math.abs(p.x)).toBeLessThan(ARENA_HALF_SIZE);
@@ -63,11 +63,11 @@ describe('health boxes', () => {
 
   it('never exceed the active cap and keep their distance from each other', () => {
     const s = createState(8);
-    s.player.hp = 10;
+    s.players[0].hp = 10;
     for (let i = 0; i < 40; i++) {
       s.pickupTimer = 0;
       idle(s, TICK_DT * 2);
-      s.player.hp = 10;
+      s.players[0].hp = 10;
     }
     expect(s.pickups.length).toBeLessThanOrEqual(PICKUPS.maxActive);
     for (const a of s.pickups) {
@@ -79,30 +79,30 @@ describe('health boxes', () => {
 
   it('disappear after their lifetime if left alone', () => {
     const s = createState(5);
-    s.player.hp = 90;
+    s.players[0].hp = 90;
     s.pickups.push({ id: 90, x: 30, z: 30, life: PICKUPS.lifetime });
     s.pickupTimer = 9999;
     idle(s, PICKUPS.lifetime - 1);
     expect(s.pickups.length).toBe(1);
     idle(s, 2);
     expect(s.pickups.length).toBe(0);
-    expect(s.player.hp).toBe(90);
+    expect(s.players[0].hp).toBe(90);
   });
 
   it('heal a hurt player on contact, without going over max HP', () => {
     const s = createState(5);
     s.pickupTimer = 9999;
-    s.player.hp = 50;
+    s.players[0].hp = 50;
     s.pickups.push({ id: 91, x: 0, z: 0, life: 10 });
     idle(s, TICK_DT * 2);
-    expect(s.player.hp).toBe(50 + PICKUPS.healAmount);
+    expect(s.players[0].hp).toBe(50 + PICKUPS.healAmount);
     expect(s.pickups.length).toBe(0);
     expect(s.events.some((e) => e.type === 'heal')).toBe(true);
 
-    s.player.hp = PLAYER.maxHp - 5;
+    s.players[0].hp = PLAYER.maxHp - 5;
     s.pickups.push({ id: 92, x: 0, z: 0, life: 10 });
     idle(s, TICK_DT * 2);
-    expect(s.player.hp).toBe(PLAYER.maxHp);
+    expect(s.players[0].hp).toBe(PLAYER.maxHp);
   });
 
   it('are left alone by a player at full health', () => {
@@ -111,7 +111,7 @@ describe('health boxes', () => {
     s.pickups.push({ id: 93, x: 0, z: 0, life: 10 });
     idle(s, 1);
     expect(s.pickups.length).toBe(1);
-    expect(s.player.hp).toBe(PLAYER.maxHp);
+    expect(s.players[0].hp).toBe(PLAYER.maxHp);
   });
 
   it('spawn identically for the same seed', () => {
@@ -121,7 +121,7 @@ describe('health boxes', () => {
      */
     const run = (seed: number): number[] => {
       const s = createState(seed);
-      s.player.hp = 30;
+      s.players[0].hp = 30;
       s.pickupTimer = 0;
       idle(s, 5);
       return s.pickups.flatMap((p) => [p.x, p.z]);
