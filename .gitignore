@@ -5,3 +5,4 @@ dist
 .impeccable
 # Third-party reference screenshots: local inspiration only, never published
 imagesRefs/
+dist-server

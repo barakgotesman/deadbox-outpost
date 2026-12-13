@@ -12,7 +12,13 @@ Original browser top-down zombie-survival shooter. Read `CLAUDE.md` for the full
 | `npm run build` | Typecheck + production build |
 | `npm run typecheck` | `tsc -b` (app + node configs) |
 | `npm run lint` | ESLint |
-| `npm test` | Vitest (engine + state) |
+| `npm test` | Vitest (engine, state, protocol, server) |
+| `npm run host` | Builds, then runs the LAN host (room, lobby, authoritative match) on this computer only |
+| `npm run host:lan` | Same, but reachable from other devices on your network (see below) |
+
+### LAN host (work in progress)
+
+The host server and protocol are built and tested (`server/`, `shared/protocol/`, [docs/protocol.md](docs/protocol.md)); the in-game "Open room" / "Join room" screens and the browser connection are **not built yet**, so for now the host can only be exercised by the automated tests or a raw WebSocket client. `npm run host:lan` binds every network interface, which exposes the port to your local network and may trigger a firewall prompt; only use it on a network you trust. Rules for co-op are in [docs/gameplay.md](docs/gameplay.md).
 
 ## Controls
 

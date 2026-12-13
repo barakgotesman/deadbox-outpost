@@ -1,0 +1,351 @@
+import { describe, expect, it } from 'vitest';
+import { PLAYER, TICK_DT } from '../../shared/config/game';
+import { NET } from '../../shared/config/net';
+import { parseServerMessage, type ServerMessage } from '../../shared/protocol/messages';
+import { Room, sanitizeName, type ClientHandle, type Connection } from '../../server/room';
+
+/** A fake transport that records what the room sends. */
+class FakeConn implements Connection {
+  texts: string[] = [];
+  closed: { code: number; reason: string } | null = null;
+  handle!: ClientHandle;
+
+  /** Records a sent message. */
+  send(text: string): void {
+    this.texts.push(text);
+  }
+
+  /** Records the close. */
+  close(code: number, reason: string): void {
+    this.closed = { code, reason };
+  }
+
+  /** Every message received so far, parsed (an invalid host message fails the test). */
+  get msgs(): ServerMessage[] {
+    return this.texts.map((t) => {
+      const m = parseServerMessage(t);
+      if (!m) throw new Error(`host sent an invalid message: ${t.slice(0, 80)}`);
+      return m;
+    });
+  }
+
+  /**
+   * The messages of one type.
+   * @param type Message type.
+   */
+  ofType<T extends ServerMessage['t']>(type: T): Extract<ServerMessage, { t: T }>[] {
+    return this.msgs.filter((m): m is Extract<ServerMessage, { t: T }> => m.t === type);
+  }
+
+  /** Sends a message as this client. */
+  say(msg: object | string): void {
+    this.handle.receive(typeof msg === 'string' ? msg : JSON.stringify(msg));
+  }
+}
+
+/** A room with a fixed clock and a deterministic random source. */
+function makeRoom(): { room: Room; clock: { t: number } } {
+  const clock = { t: 0 };
+  let seed = 1;
+  const room = new Room({
+    joinUrls: ['http://192.168.1.5:3000'],
+    now: () => clock.t,
+    random: () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    },
+  });
+  return { room, clock };
+}
+
+/**
+ * Connects a fake client and sends hello.
+ * @param room Room to join.
+ * @param name Display name.
+ * @param extra Extra hello fields.
+ */
+function join(room: Room, name: string, extra: object = {}): FakeConn {
+  const c = new FakeConn();
+  c.handle = room.connect(c);
+  c.say({ t: 'hello', v: NET.protocolVersion, name, ...extra });
+  return c;
+}
+
+/** Runs `n` host ticks. */
+function ticks(room: Room, n: number): void {
+  for (let i = 0; i < n; i++) room.tick(TICK_DT);
+}
+
+const INPUT = { t: 'input', seq: 1, moveX: 0, moveZ: 0, aimX: 10, aimZ: 0, fire: false, weapon: null };
+
+describe('joining', () => {
+  it('makes the first player the host and tells everyone who is here', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    expect(a.ofType('welcome')[0]).toMatchObject({ playerId: 0, isHost: true, roomCode: room.code });
+    expect(b.ofType('welcome')[0]).toMatchObject({ playerId: 1, isHost: false });
+    const lobby = a.ofType('lobby').at(-1);
+    expect(lobby?.players.map((p) => p.name)).toEqual(['Ana', 'Ben']);
+    expect(lobby?.players.map((p) => p.isHost)).toEqual([true, false]);
+    expect(lobby?.joinUrls).toEqual(['http://192.168.1.5:3000']);
+    expect(lobby?.phase).toBe('lobby');
+    expect(b.ofType('lobby').at(-1)).toEqual(lobby);
+  });
+
+  it('holds at most four players', () => {
+    const { room } = makeRoom();
+    const players = ['A', 'B', 'C', 'D'].map((n) => join(room, n));
+    const fifth = join(room, 'E');
+    expect(fifth.ofType('error')[0].code).toBe('room_full');
+    expect(fifth.closed).not.toBeNull();
+    expect(room.size).toBe(4);
+    expect(players.every((p) => p.closed === null)).toBe(true);
+  });
+
+  it('reuses the lowest free slot when someone leaves', () => {
+    const { room } = makeRoom();
+    join(room, 'A');
+    const b = join(room, 'B');
+    join(room, 'C');
+    b.handle.disconnect();
+    const d = join(room, 'D');
+    expect(d.ofType('welcome')[0].playerId).toBe(1);
+  });
+
+  it('cleans, defaults and de-duplicates names', () => {
+    expect(sanitizeName('  Ana\u0000\u0007  Maria\n  ')).toBe('Ana Maria');
+    expect(sanitizeName('x'.repeat(100))).toHaveLength(NET.nameMaxLength);
+    const { room } = makeRoom();
+    join(room, 'Ana');
+    join(room, 'ana');
+    join(room, '   \u0001  ');
+    const names = room.lobbyMessage().players.map((p) => p.name);
+    expect(names[0]).toBe('Ana');
+    expect(names[1]).toBe('ana 2');
+    expect(names[2]).toBe('Player 3');
+  });
+
+  it('refuses a mismatched protocol version with a clear error', () => {
+    const { room } = makeRoom();
+    const c = join(room, 'Old', { v: NET.protocolVersion + 1 });
+    expect(c.ofType('error')[0].code).toBe('version_mismatch');
+    expect(c.closed).not.toBeNull();
+    expect(room.size).toBe(0);
+  });
+
+  it('checks the room code when one is given (case-insensitively)', () => {
+    const { room } = makeRoom();
+    expect(join(room, 'A', { roomCode: 'ZZZZ' }).ofType('error')[0].code).toBe('wrong_room');
+    const ok = join(room, 'B', { roomCode: room.code.toLowerCase() });
+    expect(ok.ofType('welcome')).toHaveLength(1);
+  });
+
+  it('refuses a second hello and any message before hello', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'A');
+    a.say({ t: 'hello', v: NET.protocolVersion, name: 'again' });
+    expect(a.ofType('error')[0].code).toBe('bad_message');
+    expect(room.size).toBe(1);
+
+    const stranger = new FakeConn();
+    stranger.handle = room.connect(stranger);
+    stranger.say(INPUT);
+    stranger.say({ t: 'start' });
+    expect(stranger.ofType('error').map((e) => e.code)).toEqual(['not_joined', 'not_joined']);
+    // Latency probes are harmless before joining.
+    stranger.say({ t: 'ping', ts: 5 });
+    expect(stranger.ofType('pong')[0].ts).toBe(5);
+  });
+});
+
+describe('malformed messages', () => {
+  it('answers garbage with an error but keeps the connection', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'A');
+    a.say('{not json');
+    a.say({ t: 'dance' });
+    expect(a.ofType('error').map((e) => e.code)).toEqual(['bad_message', 'bad_message']);
+    expect(a.closed).toBeNull();
+    expect(room.size).toBe(1);
+  });
+
+  it('closes a connection that sends an oversized message', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'A');
+    a.say('x'.repeat(NET.clientMessageMaxBytes + 1));
+    expect(a.closed).not.toBeNull();
+    expect(room.size).toBe(0);
+  });
+});
+
+describe('rate limiting', () => {
+  it('drops a burst of input beyond the allowance silently and keeps the connection', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'A');
+    // 200 messages in zero time: the burst allowance passes, the rest are dropped, strikes stay under the limit.
+    for (let i = 0; i < 200; i++) a.say({ ...INPUT, seq: i });
+    expect(a.closed).toBeNull();
+    expect(a.ofType('error')).toHaveLength(0);
+  });
+
+  it('disconnects a client that keeps flooding past the limit', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'A');
+    for (let i = 0; i < 2000; i++) a.say({ t: 'ping', ts: i });
+    expect(a.closed?.reason).toBe('rate_limited');
+    expect(a.ofType('error').at(-1)?.code).toBe('rate_limited');
+    expect(room.size).toBe(0);
+  });
+
+  it('lets normal traffic through as time passes', () => {
+    const { room, clock } = makeRoom();
+    const a = join(room, 'A');
+    for (let i = 0; i < 100; i++) {
+      clock.t += 1000 / NET.inputRatePerSecond;
+      a.say({ ...INPUT, seq: i });
+    }
+    expect(a.closed).toBeNull();
+    for (let i = 0; i < 20; i++) {
+      clock.t += 1000;
+      a.say({ t: 'ping', ts: i });
+    }
+    expect(a.ofType('pong')).toHaveLength(20);
+  });
+});
+
+describe('starting a match', () => {
+  it('only the host can start, and only from the lobby', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    b.say({ t: 'start' });
+    expect(b.ofType('error')[0].code).toBe('not_host');
+    expect(room.phase).toBe('lobby');
+    expect(room.state).toBeNull();
+
+    a.say({ t: 'start' });
+    expect(room.phase).toBe('playing');
+    expect(room.state?.players).toHaveLength(2);
+    expect(a.ofType('lobby').at(-1)?.phase).toBe('playing');
+    expect(b.ofType('snap')).toHaveLength(1);
+  });
+
+  it('refuses newcomers once the match is running', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    a.say({ t: 'start' });
+    expect(join(room, 'Late').ofType('error')[0].code).toBe('game_started');
+  });
+
+  it('leaves empty slots downed and disconnected', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'A');
+    const b = join(room, 'B');
+    const c = join(room, 'C');
+    b.handle.disconnect();
+    a.say({ t: 'start' });
+    const players = room.state?.players ?? [];
+    expect(players).toHaveLength(3);
+    expect(players.map((p) => p.connected)).toEqual([true, false, true]);
+    expect(players[1].hp).toBe(0);
+    expect(c.ofType('welcome')[0].playerId).toBe(2);
+  });
+});
+
+describe('running a match', () => {
+  it('sends snapshots at the configured rate, identical for every player', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    a.say({ t: 'start' });
+    ticks(room, NET.hostTickRate);
+    // One immediate snapshot at the start plus one every hostTickRate / snapshotRate ticks.
+    expect(a.ofType('snap')).toHaveLength(1 + NET.snapshotRate);
+    expect(b.texts.filter((t) => t.includes('"t":"snap"'))).toEqual(a.texts.filter((t) => t.includes('"t":"snap"')));
+    const snaps = a.ofType('snap');
+    expect(snaps.at(-1)?.tick).toBe(NET.hostTickRate);
+    expect(snaps.at(-1)?.players).toHaveLength(2);
+  });
+
+  it('moves each player by their own input, clamped to the speed limit', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    a.say({ t: 'start' });
+    const [p0, p1] = room.state?.players ?? [];
+    const start = { x0: p0.x, x1: p1.x, z1: p1.z };
+    // Ana asks for an absurd speed; Ben stands still.
+    a.say({ ...INPUT, moveX: 9999, aimX: 1e9, aimZ: 1e9 });
+    b.say({ ...INPUT, seq: 2 });
+    ticks(room, 30);
+    const walked = p0.x - start.x0;
+    expect(walked).toBeGreaterThan(1);
+    expect(walked).toBeLessThanOrEqual(PLAYER.speed * 30 * TICK_DT + 1e-6);
+    expect(p1.x).toBe(start.x1);
+    expect(p1.z).toBe(start.z1);
+  });
+
+  it('ignores a request for a weapon the player has not unlocked', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    a.say({ t: 'start' });
+    a.say({ ...INPUT, weapon: 'minigun' });
+    ticks(room, 5);
+    expect(room.state?.players[0].weapon).toBe('pistol');
+  });
+
+  it('keeps going when a player leaves, and downs the leaver', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    a.say({ t: 'start' });
+    b.handle.disconnect();
+    ticks(room, 10);
+    const p1 = room.state?.players[1];
+    expect(p1?.connected).toBe(false);
+    expect(p1?.hp).toBe(0);
+    expect(room.phase).toBe('playing');
+    expect(a.ofType('lobby').at(-1)?.players.map((p) => p.name)).toEqual(['Ana']);
+  });
+
+  it('ends when everyone is down, sends a final snapshot, and the host can start again', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    a.say({ t: 'start' });
+    if (room.state) room.state.players[0].hp = 0;
+    ticks(room, 1);
+    expect(room.phase).toBe('over');
+    expect(a.ofType('snap').at(-1)?.over).toBe(true);
+    expect(a.ofType('lobby').at(-1)?.phase).toBe('over');
+
+    a.say({ t: 'start' });
+    expect(room.phase).toBe('playing');
+    expect(room.state?.tick).toBe(0);
+    expect(room.state?.players[0].hp).toBe(PLAYER.maxHp);
+  });
+});
+
+describe('host leaving', () => {
+  it('sends everyone home and reopens an empty room', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    a.say({ t: 'start' });
+    a.handle.disconnect();
+    expect(b.ofType('error').at(-1)?.code).toBe('host_left');
+    expect(b.closed).not.toBeNull();
+    expect(room.size).toBe(0);
+    expect(room.phase).toBe('lobby');
+    expect(join(room, 'Cy').ofType('welcome')[0].isHost).toBe(true);
+  });
+
+  it('a polite leave message also disconnects the player', () => {
+    const { room } = makeRoom();
+    join(room, 'Ana');
+    const b = join(room, 'Ben');
+    b.say({ t: 'leave' });
+    expect(b.closed).not.toBeNull();
+    expect(room.size).toBe(1);
+  });
+});

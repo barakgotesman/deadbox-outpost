@@ -19,4 +19,4 @@ Single-player is the same simulation with one player. Saving and Continue apply 
 
 ## Status
 
-The shared simulation supports multiple players (`GameState.players`, per-player inputs, scoring and difficulty scaling). The protocol, the Node host server, the lobby and the remote session are not built yet; see the LAN plan in `docs/decisions/0001-lan-host-server.md`.
+The shared simulation supports multiple players (`GameState.players`, per-player inputs, scoring and difficulty scaling). The protocol (`shared/protocol`, documented in `docs/protocol.md`) and the Node host server (`server/`: room, lobby, authoritative loop, snapshots) are built and tested. The browser connection, the Open room and Join room screens, the lobby UI, the scoreboard and the spectator view are not built yet.

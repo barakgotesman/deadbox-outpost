@@ -1,0 +1,188 @@
+import { z } from 'zod';
+import { ENEMIES, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../config/game';
+import { NET } from '../config/net';
+
+const finite = z.number().finite();
+const weaponId = z.enum(WEAPON_ORDER as [WeaponId, ...WeaponId[]]);
+/** Enemy kinds in a fixed order, so snapshots can send a small index instead of a string. */
+export const ENEMY_KIND_ORDER = Object.keys(ENEMIES) as EnemyKind[];
+
+/** Names are text of bounded length; control characters are stripped and the length trimmed by the host. */
+const nameSchema = z.string().min(1).max(NET.nameMaxLength * 4);
+
+// ---------------------------------------------------------------------------------------------
+// Client -> host
+// ---------------------------------------------------------------------------------------------
+
+/** First message of every connection: protocol version, display name and (optionally) the room code. */
+export const helloSchema = z.object({
+  t: z.literal('hello'),
+  v: z.number().int(),
+  name: nameSchema,
+  roomCode: z.string().max(16).optional(),
+});
+
+/** Host-only: start the match from the lobby. */
+export const startSchema = z.object({ t: z.literal('start') });
+
+/** One tick of player intent. Values are clamped by the host; a client never sends positions. */
+export const inputSchema = z.object({
+  t: z.literal('input'),
+  /** Client sequence number (for latency estimation and, later, prediction). */
+  seq: z.number().int().min(0).max(2 ** 31),
+  moveX: finite,
+  moveZ: finite,
+  aimX: finite,
+  aimZ: finite,
+  fire: z.boolean(),
+  weapon: weaponId.nullable(),
+});
+
+/** Latency probe; the host echoes `ts` back. */
+export const pingSchema = z.object({ t: z.literal('ping'), ts: finite });
+
+/** Leave the room politely. */
+export const leaveSchema = z.object({ t: z.literal('leave') });
+
+/** Every message a client may send. */
+export const clientMessageSchema = z.discriminatedUnion('t', [helloSchema, startSchema, inputSchema, pingSchema, leaveSchema]);
+export type ClientMessage = z.infer<typeof clientMessageSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Host -> client
+// ---------------------------------------------------------------------------------------------
+
+/** Reasons the host refuses or ends something; clients show a readable message for each. */
+export const ERROR_CODES = [
+  'version_mismatch',
+  'room_full',
+  'game_started',
+  'wrong_room',
+  'bad_message',
+  'not_host',
+  'not_joined',
+  'rate_limited',
+  'host_left',
+] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+/** Sent to a client right after it joins. */
+export const welcomeSchema = z.object({
+  t: z.literal('welcome'),
+  v: z.number().int(),
+  playerId: z.number().int().min(0),
+  isHost: z.boolean(),
+  roomCode: z.string(),
+});
+
+/** Who is in the room and what phase it is in. Sent on every change. */
+export const lobbySchema = z.object({
+  t: z.literal('lobby'),
+  phase: z.enum(['lobby', 'playing', 'over']),
+  roomCode: z.string(),
+  maxPlayers: z.number().int(),
+  /** URLs other players can open to join (LAN addresses of the host). */
+  joinUrls: z.array(z.string().max(200)).max(8),
+  players: z
+    .array(
+      z.object({
+        id: z.number().int().min(0),
+        name: z.string().max(NET.nameMaxLength * 4),
+        isHost: z.boolean(),
+        connected: z.boolean(),
+      }),
+    )
+    .max(NET.maxPlayers),
+});
+
+/** Latency probe reply. */
+export const pongSchema = z.object({ t: z.literal('pong'), ts: finite });
+
+/** A refusal or an ended session. */
+export const errorSchema = z.object({ t: z.literal('error'), code: z.enum(ERROR_CODES), message: z.string().max(200) });
+
+/** A player as seen by clients (only what rendering and the HUD need). */
+export const snapPlayerSchema = z.object({
+  id: z.number().int().min(0),
+  connected: z.boolean(),
+  hp: finite,
+  x: finite,
+  z: finite,
+  dirX: finite,
+  dirZ: finite,
+  weapon: weaponId,
+  ammo: z.object({ pistol: finite, shotgun: finite, smg: finite, minigun: finite }),
+  score: finite,
+  kills: z.number().int().min(0),
+  combo: z.object({ streak: z.number().int().min(0), timer: finite, multiplier: finite }),
+  unlocked: z.array(weaponId).max(WEAPON_ORDER.length),
+});
+
+/**
+ * Gameplay events since the last snapshot; clients build blood, explosions and popups from these
+ * instead of the host streaming particles. Mirrors `GameEvent` in `shared/state/types.ts`.
+ */
+export const eventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('shot'), player: z.number().int(), weapon: weaponId, fromX: finite, fromZ: finite, toX: finite, toZ: finite, first: z.boolean() }),
+  z.object({ type: z.literal('unlock'), player: z.number().int(), weapon: weaponId }),
+  z.object({ type: z.literal('hit'), x: finite, z: finite, dirX: finite, dirZ: finite }),
+  z.object({ type: z.literal('kill'), player: z.number().int(), x: finite, z: finite, dirX: finite, dirZ: finite, points: finite, multiplier: finite }),
+  z.object({ type: z.literal('blink'), fromX: finite, fromZ: finite, toX: finite, toZ: finite }),
+  z.object({ type: z.literal('explosion'), x: finite, z: finite, radius: finite }),
+  z.object({ type: z.literal('barrelHit'), x: finite, z: finite, dirX: finite, dirZ: finite }),
+  z.object({ type: z.literal('heal'), player: z.number().int(), x: finite, z: finite, amount: finite }),
+  z.object({ type: z.literal('playerHurt'), player: z.number().int(), amount: finite }),
+  z.object({ type: z.literal('gameOver') }),
+]);
+
+/**
+ * Full authoritative state of the world. Enemies and projectiles are positional tuples to keep the
+ * message small (a 250-enemy horde is about 9 KB):
+ * enemy = [id, kind index, x, z, hp, charge], projectile = [id, x, z, vx, vz, radius].
+ */
+export const snapshotSchema = z.object({
+  t: z.literal('snap'),
+  tick: z.number().int().min(0),
+  time: finite,
+  over: z.boolean(),
+  players: z.array(snapPlayerSchema).max(NET.maxPlayers),
+  zombies: z.array(z.tuple([z.number().int(), z.number().int().min(0), finite, finite, finite, finite])).max(400),
+  projectiles: z.array(z.tuple([z.number().int(), finite, finite, finite, finite, finite])).max(200),
+  barrels: z.array(z.object({ id: z.number().int(), x: finite, z: finite, hp: finite, fuse: finite })).max(64),
+  pickups: z.array(z.object({ id: z.number().int(), x: finite, z: finite, life: finite })).max(16),
+  events: z.array(eventSchema).max(500),
+});
+export type SnapshotMessage = z.infer<typeof snapshotSchema>;
+
+/** Every message the host may send. */
+export const serverMessageSchema = z.discriminatedUnion('t', [welcomeSchema, lobbySchema, pongSchema, errorSchema, snapshotSchema]);
+export type ServerMessage = z.infer<typeof serverMessageSchema>;
+export type LobbyMessage = z.infer<typeof lobbySchema>;
+
+/**
+ * Parses an untrusted client message from raw socket text.
+ * @param raw Text received from the socket.
+ * @returns The validated message, or null if it is not valid JSON or does not match any schema.
+ */
+export function parseClientMessage(raw: string): ClientMessage | null {
+  try {
+    const result = clientMessageSchema.safeParse(JSON.parse(raw));
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Parses a host message received by a client.
+ * @param raw Text received from the socket.
+ * @returns The validated message, or null if it is invalid.
+ */
+export function parseServerMessage(raw: string): ServerMessage | null {
+  try {
+    const result = serverMessageSchema.safeParse(JSON.parse(raw));
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}
