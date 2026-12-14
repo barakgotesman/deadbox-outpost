@@ -6,6 +6,24 @@ type FullscreenDocument = Document & {
 };
 /** Screen orientation lock is missing from some TypeScript DOM typings, so describe it here. */
 type LockableOrientation = ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> };
+/** Keyboard Lock API (Chromium only), missing from the DOM typings. */
+type LockableKeyboard = { lock?: (keys: string[]) => Promise<void>; unlock?: () => void };
+
+/**
+ * The browser's own Esc handling exits fullscreen before the page sees the key. Keyboard Lock (Chromium)
+ * hands Esc to the game instead, so it can open the pause menu; holding Esc still leaves fullscreen.
+ * Best effort: other browsers keep the default and the game pauses when fullscreen ends.
+ * @param lock True to capture Esc, false to release it.
+ */
+async function setEscapeCaptured(lock: boolean): Promise<void> {
+  const kb = (navigator as Navigator & { keyboard?: LockableKeyboard }).keyboard;
+  try {
+    if (lock) await kb?.lock?.(['Escape']);
+    else kb?.unlock?.();
+  } catch {
+    // Unsupported or denied: Esc keeps its default behaviour.
+  }
+}
 
 /**
  * True when the page can enter fullscreen. iPhone Safari has no Fullscreen API for ordinary pages
@@ -37,6 +55,7 @@ export async function enterFullscreen(): Promise<boolean> {
     console.warn('Fullscreen was denied', e);
     return false;
   }
+  void setEscapeCaptured(true);
   try {
     await (screen.orientation as LockableOrientation | undefined)?.lock?.('landscape');
   } catch {
@@ -60,6 +79,7 @@ export function needsHomeScreenInstall(): boolean {
 /** Leaves fullscreen (standard or webkit-prefixed). */
 export async function exitFullscreen(): Promise<void> {
   const doc = document as FullscreenDocument;
+  void setEscapeCaptured(false);
   try {
     if (document.exitFullscreen) await document.exitFullscreen();
     else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();

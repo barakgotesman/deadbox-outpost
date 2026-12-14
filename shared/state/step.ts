@@ -16,6 +16,7 @@ import {
   type WeaponDef,
   type WeaponId,
 } from '../config/game';
+import { muzzlePosition } from '../engine/aim';
 import { OBSTACLES } from '../engine/arena';
 import { findBarrelSpot } from '../engine/barrels';
 import { pickupInterval } from '../engine/pickups';
@@ -28,6 +29,8 @@ import { EMPTY_INPUT, type Barrel, type GameState, type InputSnapshot, type Play
 const grid = new SpatialGrid(SEPARATION_CELL_SIZE);
 /** Scratch position reused by collision resolution to avoid per-zombie allocation. */
 const scratch = { x: 0, z: 0 };
+/** Reused for the barrel-tip position so firing allocates nothing. */
+const muzzleScratch = { x: 0, z: 0 };
 
 /**
  * Clamps a number to [-1, 1], mapping NaN to 0 (inputs are untrusted once networked).
@@ -234,11 +237,7 @@ function aimAndFire(state: GameState, p: Player, input: InputSnapshot, dt: numbe
   if (def.startAmmo !== null) p.ammo[p.weapon]--;
 
   // Shots leave the barrel, not the player's centre: the gun is held to the right and sticks out forward.
-  // `right` is the character-local +X axis for a character facing (dirX, dirZ).
-  const rightX = p.dirZ;
-  const rightZ = -p.dirX;
-  const ox = p.x + p.dirX * def.muzzle.forward + rightX * def.muzzle.side;
-  const oz = p.z + p.dirZ * def.muzzle.forward + rightZ * def.muzzle.side;
+  const { x: ox, z: oz } = muzzlePosition(p.x, p.z, p.dirX, p.dirZ, def.muzzle, muzzleScratch);
 
   // Aim from the muzzle at the target point so the bullet converges on the cursor instead of running
   // parallel to the facing direction (which would miss by the gun's side offset at close range).

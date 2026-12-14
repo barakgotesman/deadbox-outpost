@@ -13,7 +13,11 @@ import {
 } from 'three';
 import { PLAYER, REVIVE, WEAPONS } from '../../../shared/config/game';
 import { CROWD_CAPACITY, EXPLOSION, PARTICLES, PLAYER_COLORS, SHADOW, SHAKE } from '../../../shared/config/render';
-import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/types';
+import { resolveAim } from '../../../shared/engine/aim';
+import { OBSTACLES } from '../../../shared/engine/arena';
+import type { Circle } from '../../../shared/engine/collision';
+import type { GameEvent, GameState, InputSnapshot, Player, Barrel } from '../../../shared/state/types';
+import { AimGuide } from './aimGuide';
 import { CameraRig } from './cameras';
 import { PlayerRig } from './characters';
 import { NameTags, type TagTarget } from './nameTags';
@@ -64,6 +68,11 @@ export class GameRenderer {
   private pickups: PickupView | null = null;
   private barrelView: BarrelView | null = null;
   private explosions: ExplosionFx | null = null;
+  private aimGuide: AimGuide | null = null;
+  /** Whether the ground aim guide and the clamped reticle are on (desktop play only). */
+  private aimEnabled = false;
+  /** Barrels that currently stop a shot; refilled each frame and reused so aiming allocates nothing. */
+  private readonly aimBarrels: Circle[] = [];
   /** Id of the player this client controls and follows; shake, hurt flash and score popups are theirs. */
   private localId = 0;
   /** Latest player position, used to scale explosion shake by distance. */
@@ -133,6 +142,7 @@ export class GameRenderer {
     this.projectiles = new ProjectileView(this.scene, this.disposables);
     this.pickups = new PickupView(this.scene, this.disposables);
     this.barrelView = new BarrelView(this.scene, this.disposables);
+    this.aimGuide = new AimGuide(this.scene, this.disposables);
     this.explosions = new ExplosionFx(this.scene, this.disposables);
 
     this.input = new InputController(renderer.domElement);
@@ -189,6 +199,15 @@ export class GameRenderer {
    */
   setZoomScale(scale: number): void {
     this.rig.setZoom(scale);
+  }
+
+  /**
+   * Turns the ground aim guide on or off (on for mouse play, off for touch and menus).
+   * @param enabled True to show them.
+   */
+  setAimGuide(enabled: boolean): void {
+    this.aimEnabled = enabled;
+    if (!enabled) this.aimGuide?.hide();
   }
 
   /**
@@ -313,6 +332,7 @@ export class GameRenderer {
     this.floats?.update(dt);
     this.hurt?.update(dt);
     this.positionLabel(px, pz);
+    this.updateAim(local, px, pz, state.barrels, paused);
 
     renderer.render(this.scene, this.rig.camera);
   }
@@ -421,6 +441,29 @@ export class GameRenderer {
   }
 
   /**
+   * Draws the ground aim guide: a line from the barrel to the end of the weapon's reach, cut short (and
+   * tinted) where a tree, rock or barrel would stop the shot. Hidden while a menu freezes the game.
+   * @param local The local player.
+   * @param px Their interpolated world x.
+   * @param pz Their interpolated world z.
+   * @param liveBarrels Barrels on the map (exploded ones are skipped).
+   * @param paused True while a menu freezes the game.
+   */
+  private updateAim(local: Player, px: number, pz: number, liveBarrels: readonly Barrel[], paused: boolean): void {
+    const guide = this.aimGuide;
+    if (!guide) return;
+    if (!this.aimEnabled || paused || local.hp <= 0) {
+      guide.hide();
+      return;
+    }
+    const def = WEAPONS[local.weapon];
+    const barrels = this.aimBarrels;
+    barrels.length = 0;
+    for (const b of liveBarrels) if (b.fuse !== -2) barrels.push(b);
+    guide.update(resolveAim(px, pz, this.aimX, this.aimZ, def, OBSTACLES, barrels), def);
+  }
+
+  /**
    * Moves the DOM weapon label above the player's head.
    * @param px Player world x.
    * @param pz Player world z.
@@ -471,5 +514,6 @@ export class GameRenderer {
     this.renderer = null;
     this.container = null;
     this.playerLabel = null;
+    this.aimGuide = null;
   }
 }

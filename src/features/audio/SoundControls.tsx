@@ -26,7 +26,7 @@ export function MuteButton({ className = '' }: MuteButtonProps) {
       aria-label={muted ? 'Unmute sound' : 'Mute sound'}
       aria-pressed={muted}
       onClick={() => audio.setSettings({ muted: !muted })}
-      className={`border-[3px] border-black bg-ink-900/85 px-3 py-0.5 font-display text-sm text-bone shadow-crate hover:border-hazard hover:text-hazard active:translate-y-0.5 ${className}`}
+      className={`cursor-pointer border-[3px] border-black bg-ink-900/85 px-3 py-0.5 font-display text-sm text-bone shadow-crate hover:border-hazard hover:text-hazard active:translate-y-0.5 ${className}`}
     >
       {muted ? 'SND OFF' : 'SND ON'}
     </button>

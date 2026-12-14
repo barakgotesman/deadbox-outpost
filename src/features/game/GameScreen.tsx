@@ -3,7 +3,7 @@ import { clearRun, saveRun } from '../../storage/runSave';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import { PauseMenu } from '../pause/PauseMenu';
-import { canFullscreen, toggleFullscreen } from '../../utils/fullscreen';
+import { canFullscreen, isFullscreen, toggleFullscreen } from '../../utils/fullscreen';
 import { GameRenderer } from '../../game/rendering/GameRenderer';
 import { LocalSession } from '../../game/session/LocalSession';
 import type { GameSession, HudSnapshot } from '../../game/session/types';
@@ -148,6 +148,20 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
     return () => audio.setDucked(false);
   }, [userPaused, paused]);
 
+  // Browsers without Keyboard Lock use Esc to leave fullscreen and never deliver the key, so a fullscreen
+  // exit that was not the player's own click on the fullscreen button opens the pause menu instead.
+  const ownFullscreenToggle = useRef(false);
+  useEffect(() => {
+    /** Opens the pause menu when fullscreen ended without the fullscreen button being used. */
+    const onFullscreenChange = (): void => {
+      const own = ownFullscreenToggle.current;
+      ownFullscreenToggle.current = false;
+      if (!isFullscreen() && !own && !snapRef.current?.gameOver) pauseNow();
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, [pauseNow]);
+
   // A finished local run is not resumable.
   const gameOver = snap?.gameOver ?? false;
   useEffect(() => {
@@ -158,12 +172,16 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
   useEffect(() => {
     sessionRef.current?.setTouchSource(isTouch ? touch : null);
     rendererRef.current?.setZoomScale(isTouch ? TOUCH_UI.zoomScale : 1);
+    rendererRef.current?.setAimGuide(!isTouch);
   }, [isTouch, touch]);
 
   // Open menus freeze a local game, but never a LAN match: the host keeps simulating regardless.
   useEffect(() => {
     sessionRef.current?.setPaused(paused || (userPaused && !online));
   }, [paused, userPaused, online]);
+
+  // Desktop only, and only while actually playing: menus, game over and being downed bring the normal cursor back.
+  const hideCursor = !isTouch && !userPaused && !paused && !gameOver && (snap?.localAlive ?? true);
 
   if (error) {
     return (
@@ -179,7 +197,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
   }
 
   return (
-    <div className="relative h-full w-full select-none overflow-hidden">
+    <div className={`relative h-full w-full select-none overflow-hidden ${hideCursor ? 'cursor-none' : ''}`}>
       <div ref={containerRef} className="absolute inset-0" />
       <div ref={fxRef} className="pointer-events-none absolute inset-0 overflow-hidden" />
       <PlayerLabel ref={labelRef} snap={snap} />
@@ -196,7 +214,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
           <button
             aria-label="Menu"
             onClick={pauseNow}
-            className="border-[3px] border-black bg-ink-900/85 px-3 py-0.5 font-display text-sm text-bone shadow-crate hover:border-hazard hover:text-hazard active:translate-y-0.5"
+            className="cursor-pointer border-[3px] border-black bg-ink-900/85 px-3 py-0.5 font-display text-sm text-bone shadow-crate hover:border-hazard hover:text-hazard active:translate-y-0.5"
           >
             II
           </button>
@@ -204,8 +222,11 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
           {canFullscreen() && (
             <button
               aria-label="Toggle fullscreen"
-              onClick={() => void toggleFullscreen()}
-              className="border-[3px] border-black bg-ink-900/85 px-3 py-0.5 font-display text-sm text-bone shadow-crate hover:border-hazard hover:text-hazard active:translate-y-0.5"
+              onClick={() => {
+                ownFullscreenToggle.current = true;
+                void toggleFullscreen();
+              }}
+              className="cursor-pointer border-[3px] border-black bg-ink-900/85 px-3 py-0.5 font-display text-sm text-bone shadow-crate hover:border-hazard hover:text-hazard active:translate-y-0.5"
             >
               [ ]
             </button>
