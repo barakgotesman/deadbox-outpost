@@ -1,5 +1,6 @@
 import { Button } from '../../components/Button';
 import { Panel } from '../../components/Panel';
+import { SoundControls } from '../audio/SoundControls';
 
 /** Props for {@link PauseMenu}. */
 interface PauseMenuProps {
@@ -20,6 +21,7 @@ export function PauseMenu({ online = false, onResume, onQuit }: PauseMenuProps) 
       <Panel striped title={online ? 'Menu' : 'Paused'} className="slam-in w-[min(92vw,24rem)]">
         <div className="flex flex-col items-center gap-5 px-6 py-6 short:gap-3 short:py-3">
           <p className="text-center font-stat text-lg text-bone">{online ? 'The match keeps running while this is open.' : 'Your run is saved.'}</p>
+          <SoundControls />
           <div className="flex flex-wrap justify-center gap-3">
             <Button autoFocus variant="primary" onClick={onResume}>
               Resume

@@ -4,6 +4,7 @@ import { HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
 import type { ServerMessage } from '../../../shared/protocol/messages';
 import type { GameEvent, InputSnapshot } from '../../../shared/state/types';
 import type { HostClient } from '../../net/hostClient';
+import { audio } from '../../services/audio/audioEngine';
 import { buildHudSnapshot } from './hudSnapshot';
 import { RemoteWorld } from './remoteWorld';
 import { applyTouchInput } from './touchInput';
@@ -171,6 +172,7 @@ export class RemoteSession implements GameSession {
     const events = this.pendingEvents;
     this.pendingEvents = [];
     this.view.draw(this.world.state, this.world.alpha(performance.now()), events, dt);
+    audio.handleEvents(events, this.world.state.players[this.localId] ?? null, this.localId);
 
     if (this.noticeTimer > 0) {
       this.noticeTimer -= dt;

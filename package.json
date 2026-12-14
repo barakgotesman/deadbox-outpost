@@ -14,9 +14,11 @@
     "host": "npm run build && npm run build:server && node dist-server/host.mjs",
     "host:lan": "npm run host",
     "host:local": "npm run build && npm run build:server && node dist-server/host.mjs --local",
-    "play": "npm run host"
+    "play": "npm run host",
+    "generate:sounds": "node scripts/generate-sounds.mjs"
   },
   "dependencies": {
+    "howler": "^2.2.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.187.0",
@@ -26,6 +28,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/howler": "^2.2.13",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

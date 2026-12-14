@@ -1,3 +1,6 @@
+import { useEffect } from 'react';
+import { MuteButton } from '../audio/SoundControls';
+import { audio } from '../../services/audio/audioEngine';
 import { Button } from '../../components/Button';
 import { Panel } from '../../components/Panel';
 import { PLAYER_COLORS } from '../../../shared/config/render';
@@ -47,9 +50,13 @@ function Slot({ index, player, isLocal }: { index: number; player: LobbyMessage[
  * @param props Lobby state and handlers.
  */
 export function Lobby({ lobby, localId, isHost, latencyMs, onStart, onLeave }: LobbyProps) {
+  useEffect(() => {
+    audio.playMusic('menu');
+  }, []);
   const seats = Array.from({ length: lobby.maxPlayers }, (_, i) => lobby.players.find((p) => p.id === i));
   return (
-    <main className="flex h-full flex-col items-center justify-center overflow-y-auto bg-ink-950 px-4 py-4 short:py-1">
+    <main className="relative flex h-full flex-col items-center justify-center overflow-y-auto bg-ink-950 px-4 py-4 short:py-1">
+      <MuteButton className="absolute right-3 top-3 z-20" />
       <Panel striped title="Lobby" className="slam-in w-full max-w-3xl">
         <div className="grid gap-5 p-5 short:gap-3 short:p-3 sm:grid-cols-2">
           <section aria-label="Room" className="flex flex-col items-center justify-center gap-2 text-center">

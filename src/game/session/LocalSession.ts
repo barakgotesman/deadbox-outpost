@@ -8,6 +8,7 @@ import {
   type WeaponId,
 } from '../../../shared/config/game';
 import { CROWD_CAPACITY, DEBUG_STRESS_COUNT, HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
+import { audio } from '../../services/audio/audioEngine';
 import { buildHudSnapshot } from './hudSnapshot';
 import { applyTouchInput } from './touchInput';
 import type { GameSession, GameView, HudSnapshot, SessionDebug, TouchSource } from './types';
@@ -202,6 +203,7 @@ export class LocalSession implements GameSession {
     }
 
     this.view.draw(this.state, this.accumulator / TICK_DT, this.pendingEvents, dt);
+    audio.handleEvents(this.pendingEvents, this.state.players[0] ?? null, 0);
 
     this.hudTimer += dt;
     const over = this.pendingEvents.some((e) => e.type === 'gameOver');

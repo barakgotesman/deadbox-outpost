@@ -1,5 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
+import { MuteButton } from '../audio/SoundControls';
+import { audio } from '../../services/audio/audioEngine';
 import { Panel } from '../../components/Panel';
 import { Notice } from '../../components/Notice';
 import { useDeviceMode } from '../../hooks/useDeviceMode';
@@ -53,6 +55,9 @@ function MenuDialog({ label, onClose, children }: { label: string; onClose: () =
 export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom }: StartScreenProps) {
   const { isTouch } = useDeviceMode();
   const [overlay, setOverlay] = useState<Overlay>(null);
+  useEffect(() => {
+    audio.playMusic('menu');
+  }, []);
   const close = (): void => setOverlay(null);
   const lines = isTouch
     ? ['Left thumb: move', 'Auto-aim and auto-fire at the nearest enemy', 'Right thumb: drag to aim yourself', 'Swipe or tap the weapon chip to switch guns (new guns unlock as your combo grows)']
@@ -94,6 +99,8 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom }
           </Button>
         </nav>
       </div>
+
+      <MuteButton className="absolute right-3 top-3 z-20" />
 
       {needsHomeScreenInstall() && (
         <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center px-3 short:hidden">

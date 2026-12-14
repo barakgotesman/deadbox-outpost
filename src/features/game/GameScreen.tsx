@@ -16,6 +16,8 @@ import { TouchInput } from '../../game/touch/TouchInput';
 import { useDeviceMode } from '../../hooks/useDeviceMode';
 import { TouchControls } from '../touch/TouchControls';
 import { TOUCH_UI } from '../../../shared/config/render';
+import { audio } from '../../services/audio/audioEngine';
+import { MuteButton } from '../audio/SoundControls';
 
 /** How often a local run is autosaved while playing (ms). */
 const AUTOSAVE_MS = 5000;
@@ -133,6 +135,19 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
     };
   }, [saveNow, pauseNow, online]);
 
+  // Battle music while a match is on; it fades out at game over (the sting plays) and returns for a new match.
+  const matchOver = snap?.gameOver ?? false;
+  useEffect(() => {
+    if (matchOver) audio.stopMusic();
+    else audio.playMusic('battle');
+  }, [matchOver]);
+
+  // Menus open over the game quiet the music so the player can hear the sliders and the pause feels paused.
+  useEffect(() => {
+    audio.setDucked(userPaused || paused);
+    return () => audio.setDucked(false);
+  }, [userPaused, paused]);
+
   // A finished local run is not resumable.
   const gameOver = snap?.gameOver ?? false;
   useEffect(() => {
@@ -185,6 +200,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
           >
             II
           </button>
+          <MuteButton />
           {canFullscreen() && (
             <button
               aria-label="Toggle fullscreen"
