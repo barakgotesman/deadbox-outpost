@@ -41,8 +41,29 @@ export const MAP = {
   pebbles: 90,
   dirtPatches: 10,
   gravelPatches: 6,
-  /** Decorative forest ring outside the walls (no collision). */
-  outerTrees: 130,
+  /** Decorative forest outside the rock border (no collision). */
+  outerTrees: 560,
+  /** Width of the rock border beyond the arena edge (m); no forest tree grows inside it. */
+  rockBand: 12,
+  /** How far beyond the arena edge the forest reaches (m); the camera never sees past it. */
+  forestDepth: 40,
+  /**
+   * Rocky outcrops that jut into the arena from its edge, so the border is a natural rock face and not a ruler line.
+   * They are collision circles like every other obstacle (see `ARENA.outcrops`); their centres lie outside the edge.
+   */
+  outcrops: {
+    radiusMin: 2.3,
+    radiusMax: 4.4,
+    /** How far an outcrop's edge reaches into the arena (m). */
+    reachMin: 0.4,
+    reachMax: 4.6,
+    /** Open gap between one outcrop and the next along an edge (m). */
+    gapMin: 3,
+    gapMax: 9,
+    /** The four corners are filled by one big outcrop each, so the arena has no sharp corners. */
+    cornerRadius: 7,
+    cornerReach: 5.5,
+  },
 } as const;
 
 /** Co-op limits and scaling. */
@@ -376,6 +397,8 @@ export const SPAWN = {
   maxPerTick: 2,
   /** Spawns never appear closer than this to the player. */
   minPlayerDistance: 22,
+  /** Spawns keep this far (m) from trees, rocks and the rock border, so nobody appears inside one. */
+  obstacleClearance: 1,
   /** Distance of spawn ring from the arena edge (inside it). */
   edgeInset: 1,
   /** Runners start appearing after this many seconds. */

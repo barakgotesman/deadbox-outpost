@@ -36,6 +36,15 @@ Single-player is the same simulation with one player. Saving and Continue apply 
 
 The shared simulation supports multiple players (`GameState.players`, per-player inputs, scoring and difficulty scaling). The protocol (`shared/protocol`, documented in `docs/protocol.md`) and the Node host server (`server/`: room, lobby, authoritative loop, snapshots) are built and tested. The browser side is built too: the connection (`src/net`), a remote session that renders host snapshots (about one snapshot behind, interpolated), the Open room and Join room screens, the lobby, the scoreboard, the spectator view and per-player results. Not done yet: client-side prediction (not needed on a LAN so far), reconnecting after a drop, and a test on two physical devices over Wi-Fi.
 
+## The map border (built at Barak's request)
+
+The playable area is still the same square (`ARENA_HALF_SIZE`, 40 m from the centre), but its edge is now a natural rock face instead of four straight walls.
+
+- **Rock outcrops** (`MAP.outcrops`, `ARENA.outcrops`): a row of rock masses along each edge, each with its own size and a different reach into the arena (0.4 to 4.6 m), plus a large one in each corner (reach 5.5 m) so the corners are rounded. They are **collision circles**, part of `OBSTACLES`: they block players, enemies, shots and enemy projectiles, structures cannot be placed on them, and barrels and health boxes never appear on them. They are generated from a separate seeded stream, so the scattered trees and rocks keep their layout apart from avoiding the outcrops.
+- **Spawns** skip any point within `SPAWN.obstacleClearance` (1 m) of an obstacle, so nobody appears inside the rock.
+- Behind the outcrops is a visual-only ridge (three rows of boulders with a rising and falling skyline), then a forest that stretches `MAP.forestDepth` (40 m) beyond the edge. None of that has collision; the clamp at the edge keeps everyone inside the square.
+- Terrain visuals (all in `src/game/rendering/world*.ts`): colour patches on the grass, pebbly dirt and gravel, soft shade under trees and rocks, drifting cloud shadows, mossy rocks, pine, broadleaf and autumn trees, tufts of grass, plants that sway in the wind, and a few pollen and leaf motes in the air.
+
 ## Defence mode (confirmed by Barak, single-player built)
 
 A second mode: hold a fortified survival outpost (the base) in the middle of the map against numbered waves. All numbers are in `shared/config/defence.ts`.

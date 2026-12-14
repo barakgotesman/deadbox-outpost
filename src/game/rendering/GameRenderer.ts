@@ -37,7 +37,7 @@ import { Disposables } from './disposables';
 import { BlobShadows, BloodDecals, Particles, Tracers } from './effects';
 import { FloatingTexts, HurtFlash } from './overlayFx';
 import { InputController, type InputAction } from './input';
-import { buildWorld } from './world';
+import { buildWorld, type World } from './world';
 
 /** Counters shown by the dev performance overlay. */
 export interface RenderStats {
@@ -64,6 +64,8 @@ export class GameRenderer {
   private input: InputController | null = null;
   private container: HTMLElement | null = null;
   private sun: DirectionalLight | null = null;
+  /** The static terrain and its ambient animation (cloud shadows, wind, floating motes). */
+  private world: World | null = null;
   private decals: BloodDecals | null = null;
   private shadows: BlobShadows | null = null;
   private tracers: Tracers | null = null;
@@ -136,9 +138,11 @@ export class GameRenderer {
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
 
-    this.scene.background = new Color(0x2c5a22);
-    const hemi = new HemisphereLight(0xdff3ff, 0x4d6b3a, 0.9);
-    const sun = new DirectionalLight(0xfff0d0, 1.6);
+    // Deep forest green: it is what shows past the far forest, so the world never ends in a flat edge.
+    this.scene.background = new Color(0x1d3a18);
+    // Cool sky light, warm sun: the contrast between them is what makes the flat-shaded rocks and crowns read.
+    const hemi = new HemisphereLight(0xd6eeff, 0x4a6a35, 0.85);
+    const sun = new DirectionalLight(0xfff0cf, 1.75);
     sun.position.set(SHADOW.offsetX, SHADOW.offsetY, SHADOW.offsetZ);
     // The shadow camera is a box around the player, moved each frame in `draw`.
     sun.castShadow = true;
@@ -154,7 +158,8 @@ export class GameRenderer {
     sun.shadow.normalBias = 0.03;
     this.sun = sun;
     this.scene.add(hemi, sun, sun.target);
-    this.scene.add(buildWorld(this.disposables));
+    this.world = buildWorld(this.disposables);
+    this.scene.add(this.world.group);
 
     this.shadows = new BlobShadows(this.scene, this.disposables, CROWD_CAPACITY + 1);
     this.decals = new BloodDecals(this.scene, this.disposables);
@@ -425,6 +430,7 @@ export class GameRenderer {
     const f = this.rig.getFocus();
     sun.position.set(f.x + SHADOW.offsetX, SHADOW.offsetY, f.z + SHADOW.offsetZ);
     sun.target.position.set(f.x, 0, f.z);
+    this.world?.update(this.time, f.x, f.z);
 
     shadows.begin();
     const tags: TagTarget[] = [];
@@ -737,6 +743,7 @@ export class GameRenderer {
     this.floats = null;
     this.hurt = null;
     this.particles = null;
+    this.world = null;
     this.disposables.disposeAll();
     const r = this.renderer;
     if (r) {

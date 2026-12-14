@@ -464,6 +464,17 @@ function createZombie(state: GameState, kind: EnemyKind, x: number, z: number): 
 }
 
 /**
+ * Whether a spawn point lies in rock or among trees. The rock outcrops reach into the arena edge where zombies spawn,
+ * and a zombie must never appear inside one.
+ * @param x World x.
+ * @param z World z.
+ * @returns True if the point is too close to an obstacle to spawn there.
+ */
+function insideObstacle(x: number, z: number): boolean {
+  return OBSTACLES.some((o) => Math.hypot(x - o.x, z - o.z) < o.radius + SPAWN.obstacleClearance);
+}
+
+/**
  * Spawns zombies on the arena edge until the time-based population target is met.
  * @param state Game state.
  */
@@ -486,7 +497,7 @@ function spawnZombies(state: GameState): void {
       const lim = ARENA_HALF_SIZE - SPAWN.edgeInset;
       const x = edge === 0 ? -lim : edge === 1 ? lim : along;
       const z = edge === 2 ? -lim : edge === 3 ? lim : along;
-      if (living.some((p) => Math.hypot(x - p.x, z - p.z) < SPAWN.minPlayerDistance)) continue;
+      if (living.some((p) => Math.hypot(x - p.x, z - p.z) < SPAWN.minPlayerDistance) || insideObstacle(x, z)) continue;
       state.zombies.push(createZombie(state, pickKind(state), x, z));
       break;
     }
@@ -1164,7 +1175,7 @@ function spawnWaveZombie(state: GameState, wave: number): boolean {
     const along = nextRange(state.rng, -1, 1) * lim;
     const x = edge === 0 ? -lim : edge === 1 ? lim : along;
     const z = edge === 2 ? -lim : edge === 3 ? lim : along;
-    if (living.some((p) => Math.hypot(x - p.x, z - p.z) < SPAWN.minPlayerDistance)) continue;
+    if (living.some((p) => Math.hypot(x - p.x, z - p.z) < SPAWN.minPlayerDistance) || insideObstacle(x, z)) continue;
     state.zombies.push(createZombie(state, waveKind(wave, nextFloat(state.rng), state.difficulty), x, z));
     return true;
   }

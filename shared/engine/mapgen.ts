@@ -26,22 +26,79 @@ export interface OuterTreeDef {
   readonly variant: number;
 }
 
-/** Everything the arena consists of. Collision uses `obstacles` only. */
+/** Everything the arena consists of. Collision uses `obstacles` and `outcrops`. */
 export interface MapData {
   readonly obstacles: readonly ObstacleDef[];
+  /** Rock masses along the arena edge; collision circles whose centres lie on or outside the edge. */
+  readonly outcrops: readonly ObstacleDef[];
   readonly decor: readonly DecorDef[];
   readonly patches: readonly PatchDef[];
   readonly outerTrees: readonly OuterTreeDef[];
 }
 
+/** Mixed into the map seed so the outcrops have a random stream of their own and never shift the rest of the layout. */
+const OUTCROP_SALT = 0x5bd1e995;
+
+/**
+ * Generates the rocky border: a row of outcrops along each edge (random size, spacing and how far each reaches in) and a
+ * big one in every corner. Deterministic per seed. The inner edge of the border is therefore irregular, with bays between
+ * the outcrops, while the clamp at `ARENA_HALF_SIZE` still keeps everything inside the same square.
+ * @param seed Map seed.
+ * @returns The outcrop collision circles.
+ */
+function buildOutcrops(seed: number): ObstacleDef[] {
+  const rng = createRng((seed ^ OUTCROP_SALT) >>> 0);
+  const half = ARENA_HALF_SIZE;
+  const c = MAP.outcrops;
+  const out: ObstacleDef[] = [];
+  // Each edge: outward normal (nx, nz) and the direction along it (tx, tz).
+  const edges = [
+    { nx: 1, nz: 0, tx: 0, tz: 1 },
+    { nx: -1, nz: 0, tx: 0, tz: -1 },
+    { nx: 0, nz: 1, tx: -1, tz: 0 },
+    { nx: 0, nz: -1, tx: 1, tz: 0 },
+  ];
+  for (const e of edges) {
+    // Start a little in from the corner: the corner outcrop covers the last stretch.
+    let s = -half + c.cornerRadius + nextRange(rng, 0, 3);
+    const end = half - c.cornerRadius;
+    while (s < end) {
+      const radius = nextRange(rng, c.radiusMin, c.radiusMax);
+      const reach = nextRange(rng, c.reachMin, c.reachMax);
+      // The circle's edge reaches `reach` metres past the arena edge line, into the arena.
+      const d = half + radius - reach;
+      out.push({ x: e.nx * d + e.tx * s, z: e.nz * d + e.tz * s, radius, kind: 'rock', variant: nextFloat(rng) });
+      s += radius * 2 + nextRange(rng, c.gapMin, c.gapMax);
+    }
+  }
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const d = half + c.cornerRadius - c.cornerReach;
+      out.push({ x: sx * d, z: sz * d, radius: c.cornerRadius, kind: 'rock', variant: nextFloat(rng) });
+    }
+  }
+  return out;
+}
+
 /**
  * Generates the arena deterministically from `MAP.seed`: the same seed always gives the same layout,
  * so server and clients agree on collision shapes without sending them.
+ * @param seed Map seed (also seeds the outcrops).
  * @param rng Seeded RNG (mutated).
  */
-function build(rng: Rng): MapData {
+function build(seed: number, rng: Rng): MapData {
   const half = ARENA_HALF_SIZE;
   const obstacles: ObstacleDef[] = [];
+  const outcrops = buildOutcrops(seed);
+
+  /**
+   * True when a point keeps `margin` meters away from every outcrop edge.
+   * @param x World x.
+   * @param z World z.
+   * @param margin Required clearance.
+   */
+  const clearOfOutcrops = (x: number, z: number, margin: number): boolean =>
+    !outcrops.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + margin);
 
   /**
    * Tries to place a circle that keeps clear of the spawn area and of other obstacles.
@@ -56,6 +113,7 @@ function build(rng: Rng): MapData {
       const z = nextRange(rng, -lim, lim);
       if (Math.hypot(x, z) < MAP.safeRadius + r) continue;
       if (obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + r + MAP.spacing)) continue;
+      if (!clearOfOutcrops(x, z, r + MAP.spacing)) continue;
       obstacles.push({ x, z, radius: r, kind, variant: nextFloat(rng) });
       return true;
     }
@@ -67,13 +125,13 @@ function build(rng: Rng): MapData {
   for (let i = 0; i < MAP.trees; i++) place('tree', MAP.treeRadius);
 
   /**
-   * True when a point keeps `margin` meters away from every obstacle edge.
+   * True when a point keeps `margin` meters away from every obstacle and outcrop edge.
    * @param x World x.
    * @param z World z.
    * @param margin Required clearance.
    */
   const clearOfObstacles = (x: number, z: number, margin: number): boolean =>
-    !obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + margin);
+    !obstacles.some((o) => Math.hypot(o.x - x, o.z - z) < o.radius + margin) && clearOfOutcrops(x, z, margin);
 
   const decor: DecorDef[] = [];
   /**
@@ -116,16 +174,17 @@ function build(rng: Rng): MapData {
     });
   }
 
-  // Forest band beyond the cliff walls: pure backdrop that gives the map depth.
+  // Forest beyond the rock border: pure backdrop that gives the map depth. It starts where the rock band ends.
   const outerTrees: OuterTreeDef[] = [];
+  const reach = half + MAP.forestDepth;
   while (outerTrees.length < MAP.outerTrees) {
-    const x = nextRange(rng, -half - 22, half + 22);
-    const z = nextRange(rng, -half - 22, half + 22);
-    if (Math.abs(x) < half + 4 && Math.abs(z) < half + 4) continue;
+    const x = nextRange(rng, -reach, reach);
+    const z = nextRange(rng, -reach, reach);
+    if (Math.abs(x) < half + MAP.rockBand && Math.abs(z) < half + MAP.rockBand) continue;
     outerTrees.push({ x, z, variant: nextFloat(rng) });
   }
 
-  return { obstacles, decor, patches, outerTrees };
+  return { obstacles, outcrops, decor, patches, outerTrees };
 }
 
 /**
@@ -134,5 +193,5 @@ function build(rng: Rng): MapData {
  * @returns Deterministic map data.
  */
 export function generateMap(seed: number): MapData {
-  return build(createRng(seed));
+  return build(seed, createRng(seed));
 }
