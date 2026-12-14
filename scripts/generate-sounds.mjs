@@ -318,6 +318,95 @@ const sfx = {
   heal: () => normalize(arpeggio([72, 76, 79], 0.07, 0.07), 0.7),
   revive: () => normalize(arpeggio([60, 64, 67, 72], 0.1, 0.12), 0.75),
   unlock: () => normalize(arpeggio([69, 73, 76, 81, 85], 0.085, 0.1), 0.8),
+  // Hammer on wood: two solid knocks and a ratchet click.
+  build: () => {
+    const b = buf(0.34);
+    mix(b, thud(0.14, 260, 120, 0.3, 0.035), 0, 1);
+    mix(b, thud(0.16, 220, 100, 0.3, 0.04), 0.13, 0.9);
+    const click = buf(0.04);
+    for (let i = 0; i < click.length; i++) click[i] = noise() * env(i / SR, 0.006);
+    mix(b, highpass(click, 2500), 0.27, 0.6);
+    return normalize(b, 0.85);
+  },
+  // Two light metal taps.
+  repair: () => {
+    const b = buf(0.3);
+    for (const at of [0, 0.12]) {
+      const tap = buf(0.14);
+      for (let i = 0; i < tap.length; i++) {
+        const t = i / SR;
+        tap[i] = (Math.sin(2 * Math.PI * 1400 * t) + Math.sin(2 * Math.PI * 2300 * t) * 0.5) * env(t, 0.03) + noise() * env(t, 0.004) * 0.4;
+      }
+      mix(b, tap, at, 0.8);
+    }
+    return normalize(b, 0.7);
+  },
+  // Crunch of masonry taking a hit.
+  structure_hit: () => {
+    const b = thud(0.16, 170, 80, 0.5, 0.04);
+    const n = buf(0.16);
+    for (let i = 0; i < n.length; i++) n[i] = noise() * env(i / SR, 0.03);
+    mix(b, lowpass(n, 2200), 0, 0.9);
+    return normalize(b, 0.8);
+  },
+  // A building coming down: boom, then crumbling debris.
+  structure_destroyed: () => {
+    const b = buf(1.1);
+    let phase = 0;
+    for (let i = 0; i < b.length; i++) {
+      const t = i / SR;
+      phase += (2 * Math.PI * (45 + 80 * env(t, 0.1))) / SR;
+      b[i] = Math.sin(phase) * env(t, 0.3) * 1.2 + noise() * env(t, 0.18);
+    }
+    // Debris: random short clatters over the first second.
+    for (let k = 0; k < 14; k++) {
+      const c = buf(0.06);
+      for (let i = 0; i < c.length; i++) c[i] = noise() * env(i / SR, 0.012);
+      mix(b, highpass(c, 900), 0.1 + rand() * 0.8, 0.5 * (1 - k / 18));
+    }
+    return normalize(saturate(lowpass(b, 3200), 1.4), 0.95);
+  },
+  // Rocket launch: a thump and a rushing whoosh.
+  rocket: () => {
+    const b = buf(0.6);
+    let phase = 0;
+    for (let i = 0; i < b.length; i++) {
+      const t = i / SR;
+      phase += (2 * Math.PI * (70 + 60 * env(t, 0.08))) / SR;
+      // The whoosh rises in brightness then falls away.
+      b[i] = Math.sin(phase) * env(t, 0.1) * 0.9 + noise() * Math.sin(Math.PI * Math.min(1, t / 0.5)) * 0.45;
+    }
+    return normalize(lowpass(b, 2800), 0.85);
+  },
+  // A low two-note horn: the wave begins.
+  wave_start: () => {
+    const b = buf(1.5);
+    for (const [note, at, len] of [
+      [43, 0, 1.0],
+      [50, 0.45, 1.05],
+    ]) {
+      const f = hz(note);
+      const horn = buf(len);
+      for (let i = 0; i < horn.length; i++) {
+        const t = i / SR;
+        const saw = 2 * ((t * f) % 1) - 1;
+        horn[i] = (saw * 0.7 + Math.sin(2 * Math.PI * f * t) * 0.6) * ad(t, 0.12, 0.5) * Math.min(1, (len - t) / 0.15);
+      }
+      mix(b, lowpass(horn, 900), at, 0.7);
+    }
+    return normalize(saturate(b, 1.3), 0.85);
+  },
+  // A long hiss of steam as an overheated weapon locks up.
+  overheat: () => {
+    const b = buf(0.7);
+    for (let i = 0; i < b.length; i++) {
+      const t = i / SR;
+      b[i] = noise() * ad(t, 0.02, 0.28) * (0.8 + 0.2 * Math.sin(t * 60));
+    }
+    return normalize(highpass(lowpass(b, 7000), 1800), 0.6);
+  },
+  // Bright rising jingle: the wave is beaten.
+  wave_clear: () => normalize(arpeggio([60, 64, 67, 72, 76], 0.1, 0.14), 0.8),
   gameover: () => {
     const b = sweep(1.4, 330, 55, 0.6);
     mix(b, normalize(thud(0.8, 110, 40, 0.15, 0.3), 0.9), 0.05, 0.9);

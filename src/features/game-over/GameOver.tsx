@@ -54,6 +54,7 @@ export function GameOver({ snap, online = false, onRestart, onExit }: GameOverPr
             <div className="flex gap-8">
               <Stat label="Score" value={snap.score} tone="text-hazard" />
               <Stat label="Kills" value={snap.kills} />
+              {snap.defence && <Stat label="Wave" value={snap.defence.wave} />}
               <Stat label="Survived" value={`${Math.floor(snap.seconds)}s`} />
             </div>
           )}

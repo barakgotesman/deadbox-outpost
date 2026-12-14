@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DEFENCE, STRUCTURES } from '../../../shared/config/defence';
 import { AUTO_AIM, BARRELS, COMBO, PICKUPS, PLAYER, REVIVE, UNLOCKS, WEAPONS } from '../../../shared/config/game';
 import { useDeviceMode } from '../../hooks/useDeviceMode';
 import { DeviceToggle, Key, Section, type GuideDevice } from './GuideBits';
@@ -54,6 +55,55 @@ function Controls({ device }: DeviceProps) {
       </li>
       <li>
         <Key>Esc</Key>: pause. Your run is saved automatically, so you can quit and Continue later.
+      </li>
+    </ul>
+  );
+}
+
+/**
+ * How to build in Defence mode, written for the chosen device: hotkeys and mouse, or the touch build tray.
+ * @param props Device to describe.
+ */
+function Building({ device }: DeviceProps) {
+  if (device === 'touch') {
+    return (
+      <ul className="list-disc space-y-1.5 pl-5">
+        <li>
+          Tap the <b>Build</b> button (bottom right). A tray of buildings opens along the bottom and a green preview appears just in front of you.
+        </li>
+        <li>
+          Pick a building. <b>Drag on the right half of the screen</b> to move the preview; it floats above your finger so you can see it. It turns red where it cannot go.
+        </li>
+        <li>
+          Tap <b>Place</b> to build it. Your left thumb can still walk, so you can go to the spot you want first. <b>Cancel</b> closes the tray.
+        </li>
+        <li>
+          <b>Repair</b> and <b>Sell</b> work the same way: choose the tool, drag the ring onto a building, tap the button.
+        </li>
+        <li>
+          During the build break a <b>Start now</b> button at the top skips the wait.
+        </li>
+      </ul>
+    );
+  }
+  return (
+    <ul className="space-y-1.5">
+      <li>
+        <Key>B</Key>: open the build bar (or click <b>Build</b>). Press <Key>B</Key>, <Key>Esc</Key> or the right mouse button to leave it.
+      </li>
+      <li>
+        <Key>1</Key>
+        <Key>2</Key>
+        <Key>3</Key>: choose a barricade, machine-gun turret or rocket turret. A green preview follows the mouse; it turns red where it cannot go.
+      </li>
+      <li>
+        <Key>Left button</Key>: place it. Hold and drag to lay a whole row of barricades.
+      </li>
+      <li>
+        <Key>R</Key>: repair tool. <Key>X</Key>: sell tool. Click the building you point at.
+      </li>
+      <li>
+        <Key>G</Key>: start the next wave now, during a build break.
       </li>
     </ul>
   );
@@ -145,6 +195,24 @@ export function HowToPlayPage() {
           <li>
             <b>Trees and rocks</b> block both movement and shots. Use them to funnel enemies, and avoid getting cornered against them.
           </li>
+        </ul>
+      </Section>
+
+      <Section title="Defence mode">
+        <p>
+          In Defence you hold an outpost against numbered waves. Kills pay money, and you spend it on buildings. If the base is destroyed the game is over; if you die
+          you come back at the base after {DEFENCE.respawnSeconds} seconds. Money is yours alone, and you start with ${DEFENCE.startMoney}.
+        </p>
+        <Building device={device} />
+        <ul className="list-disc space-y-1.5 pl-5 text-bone-dim">
+          <li>
+            Barricades are low, so turrets standing behind them (and you) shoot right over the top. Enemies have to chew through them.
+          </li>
+          <li>
+            Turrets overheat. A machine gun fires about {Math.ceil(1 / STRUCTURES.mgTurret.heatPerShot)} shots, then goes quiet and steams while it cools; a rocket turret
+            fires {Math.ceil(1 / STRUCTURES.rocketTurret.heatPerShot)} rockets and then has to reload. Several turrets cover for each other.
+          </li>
+          <li>Buildings show damage as cracks, soot and smoke instead of health bars. You can repair them for money, but the base cannot be repaired.</li>
         </ul>
       </Section>
 

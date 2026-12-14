@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { STRUCTURE_ORDER, type StructureKind } from '../../shared/config/defence';
 import { COOP, ENEMIES, REVIVE, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../../shared/config/game';
 import type { GameState } from '../../shared/state/types';
 
@@ -13,12 +14,26 @@ const MAX_SAVED_PROJECTILES = 200;
 const num = z.number().finite();
 const weaponId = z.enum(WEAPON_ORDER as [WeaponId, ...WeaponId[]]);
 const enemyKind = z.enum(Object.keys(ENEMIES) as [EnemyKind, ...EnemyKind[]]);
+const structureKind = z.enum(STRUCTURE_ORDER as [StructureKind, ...StructureKind[]]);
+/** Upper bound on saved structures; rejects absurd or tampered payloads. */
+const MAX_SAVED_STRUCTURES = 200;
 
 /** Zod schema of a saved run; mirrors `GameState` minus transient events. */
 const runSchema = z.object({
   version: z.literal(SAVE_VERSION),
   savedAt: num,
   state: z.object({
+    // Defence fields were added later; older saves are Classic runs.
+    mode: z.enum(['classic', 'defence']).default('classic'),
+    base: z.object({ x: num, z: num, radius: num, hp: num, maxHp: num }).nullable().default(null),
+    structures: z
+      .array(z.object({ id: num, kind: structureKind, x: num, z: num, radius: num, hp: num, owner: num, cooldown: num.default(0), angle: num.default(0), heat: num.default(0), overheated: z.boolean().default(false) }))
+      .max(MAX_SAVED_STRUCTURES)
+      .default([]),
+    wave: z
+      .object({ number: num, phase: z.enum(['build', 'combat']), timer: num, toSpawn: num, spawnTimer: num })
+      .nullable()
+      .default(null),
     tick: num,
     time: num,
     rng: z.object({ s: num }),
@@ -36,6 +51,8 @@ const runSchema = z.object({
           bleed: num.default(0),
           reviveProgress: num.default(0),
           revivesLeft: num.default(REVIVE.perPlayer),
+          money: num.default(0),
+          respawnTimer: num.default(0),
         }),
       )
       .min(1)

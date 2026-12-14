@@ -14,6 +14,10 @@ const SNAP_DISTANCE = 4;
 export class RemoteWorld {
   /** The state to render. Replaced entity lists, same object: safe to hold. */
   readonly state: GameState = {
+    mode: 'classic',
+    base: null,
+    structures: [],
+    wave: null,
     tick: 0,
     time: 0,
     rng: { s: 0 },
@@ -96,6 +100,8 @@ export class RemoteWorld {
         kickZ: 0,
         weapon: sp.weapon,
         ammo: { ...sp.ammo },
+        money: 0,
+        respawnTimer: 0,
         downed: sp.downed,
         bleed: sp.bleed,
         reviveProgress: sp.revive,

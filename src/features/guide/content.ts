@@ -1,3 +1,4 @@
+import type { StructureKind } from '../../../shared/config/defence';
 import type { EnemyKind, WeaponId } from '../../../shared/config/game';
 
 /** Written guidance for one weapon. Numbers (damage, range, unlocks...) come from the game config, not from here. */
@@ -57,5 +58,25 @@ export const ENEMY_GUIDE: Readonly<Record<EnemyKind, EnemyGuide>> = {
   lobber: {
     tagline: 'Stays back and throws acid.',
     tips: 'Keeps its distance and winds up before each throw. The projectile is slow, so sidestep it, then rush the lobber or flank it. It is weak up close.',
+  },
+};
+
+/** Guide text per buildable structure, plus the base. Numbers come from the game config. */
+export const STRUCTURE_GUIDE: Readonly<Record<StructureKind | 'base', EnemyGuide>> = {
+  barricade: {
+    tagline: 'Cheap cover that slows the horde.',
+    tips: 'A low sandbag barricade. Enemies cannot walk through it, so they stop to chew on it while your turrets shoot them. It is low on purpose: you and your turrets fire right over the top. Lay a row to make a line.',
+  },
+  mgTurret: {
+    tagline: 'A steady stream of bullets.',
+    tips: 'Picks the nearest enemy in range and fires fast, but it overheats: after a burst it goes quiet and steams while it cools. Build a few so one always covers for another. Kills pay you money.',
+  },
+  rocketTurret: {
+    tagline: 'Slow, heavy and good against crowds.',
+    tips: 'Launches rockets that explode on a group, great against packed hordes and big enemies. It only has a few rockets before it must reload, so back it up with machine guns.',
+  },
+  base: {
+    tagline: 'Your outpost.',
+    tips: 'Zombies march on it from every side and attack anything in their way. Keep them off it with barricades and turrets. It cannot be repaired, so every hit counts; it only recovers a little between waves.',
   },
 };

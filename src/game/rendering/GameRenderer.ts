@@ -16,8 +16,15 @@ import { CROWD_CAPACITY, EXPLOSION, PARTICLES, PLAYER_COLORS, SHADOW, SHAKE } fr
 import { resolveAim } from '../../../shared/engine/aim';
 import { OBSTACLES } from '../../../shared/engine/arena';
 import type { Circle } from '../../../shared/engine/collision';
-import type { GameEvent, GameState, InputSnapshot, Player, Barrel } from '../../../shared/state/types';
+import { canPlace, snapToGrid } from '../../../shared/engine/structures';
+import type { BuildCommand, GameEvent, GameState, InputSnapshot, Player, Barrel } from '../../../shared/state/types';
 import { AimGuide } from './aimGuide';
+import { BaseView } from './baseView';
+import { BuildGhost, RocketTrails, type GhostFocus } from './buildGhost';
+import { SmokeFx } from './smokeFx';
+import { StructureShadows } from './structureShadows';
+import { StructureView } from './structureView';
+import type { BuildTool, GhostInfo } from '../session/types';
 import { CameraRig } from './cameras';
 import { PlayerRig } from './characters';
 import { NameTags, type TagTarget } from './nameTags';
@@ -69,6 +76,24 @@ export class GameRenderer {
   private barrelView: BarrelView | null = null;
   private explosions: ExplosionFx | null = null;
   private aimGuide: AimGuide | null = null;
+  private smoke: SmokeFx | null = null;
+  private structureView: StructureView | null = null;
+  private structureShadows: StructureShadows | null = null;
+  private baseView: BaseView | null = null;
+  private buildGhost: BuildGhost | null = null;
+  private rocketTrails: RocketTrails | null = null;
+  /** Defence: the active build tool (null = shooting as normal). */
+  private buildTool: BuildTool = null;
+  /** Touch placement pins the ghost to a world point; null follows the mouse. */
+  private ghostPin: { x: number; z: number } | null = null;
+  private ghostInfo: GhostInfo | null = null;
+  /** Id of the structure under the pointer for the repair and sell tools. */
+  private focusId: number | null = null;
+  private focusShape: GhostFocus | null = null;
+  /** Render time of the last repair command (repairing while held is rate limited). */
+  private lastRepairAt = -1;
+  /** Latest state drawn; read when turning clicks into commands. */
+  private lastState: GameState | null = null;
   /** Whether the ground aim guide and the clamped reticle are on (desktop play only). */
   private aimEnabled = false;
   /** Barrels that currently stop a shot; refilled each frame and reused so aiming allocates nothing. */
@@ -90,6 +115,8 @@ export class GameRenderer {
   playerLabel: HTMLElement | null = null;
   /** Overlay layer for floating numbers and the hurt flash; set by the React screen before `mount`. */
   fxLayer: HTMLElement | null = null;
+  /** Called when the player cancels building with a right click; the React layer drops its tool. */
+  onBuildCancel: (() => void) | null = null;
 
   /**
    * Creates the canvas, scene and listeners.
@@ -144,6 +171,12 @@ export class GameRenderer {
     this.barrelView = new BarrelView(this.scene, this.disposables);
     this.aimGuide = new AimGuide(this.scene, this.disposables);
     this.explosions = new ExplosionFx(this.scene, this.disposables);
+    this.smoke = new SmokeFx(this.scene, this.disposables);
+    this.structureShadows = new StructureShadows(this.scene, this.disposables);
+    this.structureView = new StructureView(this.scene, this.disposables, this.smoke);
+    this.baseView = new BaseView(this.scene, this.disposables, this.smoke);
+    this.buildGhost = new BuildGhost(this.scene, this.disposables);
+    this.rocketTrails = new RocketTrails(this.scene, this.disposables);
 
     this.input = new InputController(renderer.domElement);
     this.input.onAction = (a) => this.handleAction(a);
@@ -211,6 +244,73 @@ export class GameRenderer {
   }
 
   /**
+   * Chooses what the pointer does: place a structure, repair, sell, or (null) shoot as normal. While a tool is
+   * active, shooting and the aim line are off, and weapon hotkeys are ignored (1-3 pick structures instead).
+   * @param tool The build tool.
+   */
+  setBuildTool(tool: BuildTool): void {
+    this.buildTool = tool;
+    this.ghostInfo = null;
+    this.focusId = null;
+    this.focusShape = null;
+    if (this.input) this.input.blockWeaponKeys = tool !== null;
+    if (!tool) {
+      this.ghostPin = null;
+      this.buildGhost?.hide();
+    }
+  }
+
+  /**
+   * Pins the placement ghost to a world point (touch placement); null makes it follow the mouse again.
+   * @param point World point, or null.
+   */
+  setGhostAt(point: { x: number; z: number } | null): void {
+    this.ghostPin = point;
+  }
+
+  /**
+   * Where the placement ghost is and whether a structure could go there, as of the last frame.
+   * @returns The ghost, or null when no placing tool is active.
+   */
+  getGhost(): GhostInfo | null {
+    return this.ghostInfo;
+  }
+
+  /**
+   * The structure the repair or sell tool points at, as of the last frame.
+   * @returns Its id, or null.
+   */
+  getFocus(): number | null {
+    return this.focusId;
+  }
+
+  /**
+   * Converts a screen position to a point on the ground, for placing by touch.
+   * @param clientX Screen x in CSS pixels.
+   * @param clientY Screen y in CSS pixels.
+   * @returns The world point, or null if the position does not hit the ground.
+   */
+  screenToGround(clientX: number, clientY: number): { x: number; z: number } | null {
+    const el = this.renderer?.domElement;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    this.ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.rig.camera);
+    return this.raycaster.ray.intersectPlane(this.ground, this.hit) ? { x: this.hit.x, z: this.hit.z } : null;
+  }
+
+  /**
+   * A sensible first spot for a touch placement: a few meters in front of the local player.
+   * @returns The world point, or null when no state has been drawn yet.
+   */
+  suggestGhostSpot(): { x: number; z: number } | null {
+    const st = this.lastState;
+    const me = st?.players.find((p) => p.id === this.localId) ?? st?.players[0];
+    if (!me) return null;
+    return { x: me.x + me.dirX * 3.6, z: me.z + me.dirZ * 3.6 };
+  }
+
+  /**
    * Turns camera shake on or off (the menu backdrop keeps the camera still).
    * @param enabled False to ignore every shake impulse.
    */
@@ -223,6 +323,9 @@ export class GameRenderer {
     this.decals?.clear();
     this.particles?.clear();
     this.explosions?.clear();
+    this.smoke?.clear();
+    this.structureView?.clear();
+    this.baseView?.clear();
   }
 
   /** Returns true once per dev stress-key press (the session spawns the extra zombies). */
@@ -257,14 +360,41 @@ export class GameRenderer {
       this.aimX = this.hit.x;
       this.aimZ = this.hit.z;
     }
+    if (this.buildTool && input.consumeRightClick()) this.onBuildCancel?.();
+    const building = this.buildTool !== null;
+    // A click shorter than one frame still counts as a press, so building never misses a fast click.
+    const pressed = input.consumePress();
+    const build = building ? this.buildCommand(input.isFiring || pressed, pressed) : null;
     return {
       moveX: input.moveX,
       moveZ: input.moveZ,
       aimX: this.aimX,
       aimZ: this.aimZ,
-      fire: input.isFiring,
+      // While building, the mouse button places things instead of shooting.
+      fire: building ? false : input.isFiring,
       selectWeapon: input.takeSelectedWeapon(),
+      build,
     };
+  }
+
+  /**
+   * The build command the mouse produces this frame: placing paints while held, repairing repeats while held,
+   * selling reacts to one click. Uses last frame's ghost, so it is exactly what the player saw.
+   * @param firing Whether the fire button is down (or was pressed this frame).
+   * @param pressed Whether the button went down since the last frame (a fresh click).
+   * @returns A command, or null.
+   */
+  private buildCommand(firing: boolean, pressed: boolean): BuildCommand | null {
+    const tool = this.buildTool;
+    if (!tool || !firing) return null;
+    if (tool === 'repair') {
+      if (this.focusId === null || this.time - this.lastRepairAt < 0.25) return null;
+      this.lastRepairAt = this.time;
+      return { kind: 'repair', id: this.focusId };
+    }
+    if (tool === 'sell') return pressed && this.focusId !== null ? { kind: 'sell', id: this.focusId } : null;
+    const g = this.ghostInfo;
+    return g && g.valid ? { kind: 'place', structure: tool, x: g.x, z: g.z } : null;
   }
 
   /**
@@ -279,6 +409,7 @@ export class GameRenderer {
     const { renderer, crowd, shadows, decals, tracers, sun } = this;
     if (!renderer || !crowd || !shadows || !decals || !tracers || !sun) return;
     if (!paused) this.time += dt;
+    this.lastState = state;
 
     // The camera follows the local player; once they are down it follows the first player still up.
     const local = state.players.find((pl) => pl.id === this.localId) ?? state.players[0];
@@ -325,14 +456,25 @@ export class GameRenderer {
     this.barrelView?.update(state.barrels, shadows, this.time);
     this.projectiles?.update(state.projectiles, alpha, this.time);
     this.pickups?.update(state.pickups, this.time);
+    // Buildings use soft ground shadows of their own (see `StructureShadows`).
+    const soft = this.structureShadows;
+    if (soft && this.structureView && this.baseView) {
+      soft.begin();
+      this.structureView.update(state.structures, soft, this.time, dt);
+      this.baseView.update(state.base, soft, dt);
+      soft.end();
+    }
     shadows.end();
     tracers.update(dt);
     this.explosions?.update(dt);
     this.particles?.update(dt);
+    this.smoke?.update(dt, this.rig.camera.quaternion);
+    this.rocketTrails?.update(dt);
     this.floats?.update(dt);
     this.hurt?.update(dt);
     this.positionLabel(px, pz);
     this.updateAim(local, px, pz, state.barrels, paused);
+    this.updateBuild(state, local, paused);
 
     renderer.render(this.scene, this.rig.camera);
   }
@@ -374,7 +516,7 @@ export class GameRenderer {
         }
         this.particles?.burst(e.x, e.z, e.dirX, e.dirZ, PARTICLES.perKill, 6);
         this.rig.kick(SHAKE.kill);
-        if (e.player === this.localId) this.spawnKillText(e.x, e.z, e.points, e.multiplier);
+        if (e.player === this.localId) this.spawnKillText(e.x, e.z, e.points, e.multiplier, e.money);
         break;
       }
       case 'barrelHit':
@@ -389,6 +531,44 @@ export class GameRenderer {
         this.rig.kick(SHAKE.explosion * Math.max(0, 1 - dist / SHAKE.explosionRange));
         break;
       }
+      case 'built':
+        this.puffDust(e.x, e.z, 4);
+        break;
+      case 'sold':
+        this.puffDust(e.x, e.z, 5);
+        break;
+      case 'repaired':
+        this.particles?.burst(e.x, e.z, 0, 0, 5, 3, true);
+        if (this.floats && e.player === this.localId) {
+          const { sx, sy } = this.toScreen(e.x, 2.2, e.z);
+          this.floats.spawn(sx, sy, 'REPAIRED', '#a3e635', 18);
+        }
+        break;
+      case 'structureHit':
+        // Chips and sparks where it was struck, and a faint shudder for the big base.
+        this.particles?.burst(e.x, e.z, 0, 0, e.base ? 4 : 3, 3.5, true);
+        this.smoke?.emit(e.x, 0.9, e.z, 'dust');
+        this.rig.kick(e.base ? 0.03 : 0.008);
+        break;
+      case 'structureDestroyed': {
+        const big = e.structure === 'base';
+        this.explosions?.spawn(e.x, e.z, big ? 7 : 2.8);
+        this.particles?.burst(e.x, e.z, 0, 0, big ? EXPLOSION.embers * 2 : 12, big ? 10 : 6, true);
+        this.puffDust(e.x, e.z, big ? 14 : 6);
+        const dist = Math.hypot(e.x - this.lastPx, e.z - this.lastPz);
+        this.rig.kick((big ? 1 : 0.3) * Math.max(0, 1 - dist / SHAKE.explosionRange));
+        break;
+      }
+      case 'turretShot':
+        tracers.spawn(e.fromX, e.fromZ, e.toX, e.toZ, 1.6);
+        this.particles?.burst(e.fromX, e.fromZ, Math.sin(e.angle), Math.cos(e.angle), 2, 3, true);
+        break;
+      case 'rocket':
+        if (this.rocketTrails && this.smoke) this.rocketTrails.spawn(e.fromX, e.fromZ, e.toX, e.toZ, this.smoke);
+        break;
+      case 'respawn':
+        this.puffDust(e.x, e.z, 4);
+        break;
       case 'revive':
         // Green "REVIVED" label where the player stands back up (the blood burst would read as damage).
         if (this.floats) {
@@ -412,16 +592,29 @@ export class GameRenderer {
    * @param z World z.
    * @param points Points awarded.
    * @param multiplier Combo multiplier applied.
+   * @param money Defence bounty to show next to the points, if any.
    */
-  private spawnKillText(x: number, z: number, points: number, multiplier: number): void {
+  private spawnKillText(x: number, z: number, points: number, multiplier: number, money?: number): void {
     const el = this.renderer?.domElement;
     if (!this.floats || !el) return;
     this.hit.set(x, 1.8, z).project(this.rig.camera);
     const sx = (this.hit.x * 0.5 + 0.5) * el.clientWidth;
     const sy = (-this.hit.y * 0.5 + 0.5) * el.clientHeight;
-    const text = multiplier > 1 ? `+${points}  x${multiplier}` : `+${points}`;
+    const base = multiplier > 1 ? `+${points}  x${multiplier}` : `+${points}`;
+    // A turret kill earns no points, so it shows only the money.
+    const text = points === 0 ? `$${money ?? 0}` : money ? `${base}  $${money}` : base;
     const color = multiplier >= 4 ? '#ff6a3d' : multiplier >= 2 ? '#ffd23d' : '#ffffff';
     this.floats.spawn(sx, sy, text, color, 16 + Math.min(multiplier, 6) * 2);
+  }
+
+  /**
+   * A small cloud of dust, for building, selling, respawning and rubble.
+   * @param x World x.
+   * @param z World z.
+   * @param count Puffs.
+   */
+  private puffDust(x: number, z: number, count: number): void {
+    for (let i = 0; i < count; i++) this.smoke?.emit(x + (Math.random() - 0.5) * 1.2, 0.3 + Math.random() * 0.5, z + (Math.random() - 0.5) * 1.2, 'dust');
   }
 
   /**
@@ -441,6 +634,47 @@ export class GameRenderer {
   }
 
   /**
+   * Updates the build preview: the ghost block for placing tools (with its validity from the shared rules), or the
+   * structure under the pointer for repair and sell.
+   * @param state Game state.
+   * @param local The local player.
+   * @param paused True while a menu freezes the game.
+   */
+  private updateBuild(state: GameState, local: Player, paused: boolean): void {
+    const ghost = this.buildGhost;
+    if (!ghost) return;
+    const tool = this.buildTool;
+    if (!tool || paused || state.mode !== 'defence' || !state.base || local.hp <= 0) {
+      ghost.hide();
+      this.ghostInfo = null;
+      this.focusId = null;
+      return;
+    }
+    const at = this.ghostPin ?? { x: this.aimX, z: this.aimZ };
+    this.focusId = null;
+    this.focusShape = null;
+    if (tool === 'repair' || tool === 'sell') {
+      this.ghostInfo = null;
+      let best = 1.2;
+      for (const st of state.structures) {
+        if (tool === 'sell' && st.owner !== local.id) continue;
+        const d = Math.hypot(st.x - at.x, st.z - at.z) - st.radius;
+        if (d < best) {
+          best = d;
+          this.focusId = st.id;
+          this.focusShape = st;
+        }
+      }
+    } else {
+      const r = canPlace(state, local, tool, at.x, at.z);
+      this.ghostInfo = r.ok
+        ? { x: r.x, z: r.z, valid: true, reason: null }
+        : { x: snapToGrid(at.x), z: snapToGrid(at.z), valid: false, reason: r.reason };
+    }
+    ghost.update(tool, this.ghostInfo, state.base.x, state.base.z, this.focusShape);
+  }
+
+  /**
    * Draws the ground aim guide: a line from the barrel to the end of the weapon's reach, cut short (and
    * tinted) where a tree, rock or barrel would stop the shot. Hidden while a menu freezes the game.
    * @param local The local player.
@@ -452,7 +686,7 @@ export class GameRenderer {
   private updateAim(local: Player, px: number, pz: number, liveBarrels: readonly Barrel[], paused: boolean): void {
     const guide = this.aimGuide;
     if (!guide) return;
-    if (!this.aimEnabled || paused || local.hp <= 0) {
+    if (!this.aimEnabled || paused || local.hp <= 0 || this.buildTool !== null) {
       guide.hide();
       return;
     }

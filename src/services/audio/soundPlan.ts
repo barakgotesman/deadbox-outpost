@@ -83,6 +83,28 @@ export function planSound(e: GameEvent, listener: Listener | null, localId: numb
       return { id: 'revive', gain: 1, pan: 0 };
     case 'gameOver':
       return { id: 'gameover', gain: 1, pan: 0 };
+    case 'built':
+    case 'sold':
+      return positional('build', e.x, e.z, listener);
+    case 'repaired':
+      return positional('repair', e.x, e.z, listener);
+    case 'structureHit':
+      return positional('structure_hit', e.x, e.z, listener);
+    case 'structureDestroyed':
+      return positional('structure_destroyed', e.x, e.z, listener);
+    case 'turretShot':
+      // Turrets use the light machine-gun sound, quieter than a player's own gun.
+      return positional('shot_smg', e.fromX, e.fromZ, listener, AUDIO.remoteShotScale);
+    case 'turretOverheat':
+      return positional('overheat', e.x, e.z, listener);
+    case 'rocket':
+      return positional('rocket', e.fromX, e.fromZ, listener);
+    case 'waveStart':
+      return { id: 'wave_start', gain: 1, pan: 0 };
+    case 'waveClear':
+      return { id: 'wave_clear', gain: 1, pan: 0 };
+    case 'respawn':
+      return e.player === localId ? { id: 'revive', gain: 1, pan: 0 } : null;
     default:
       return null;
   }

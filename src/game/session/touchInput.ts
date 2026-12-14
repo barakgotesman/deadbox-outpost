@@ -29,5 +29,5 @@ export function applyTouchInput(t: TouchReading, base: InputSnapshot, me: Player
       fire = true;
     }
   }
-  return { moveX: t.moveX, moveZ: t.moveZ, aimX, aimZ, fire, selectWeapon: base.selectWeapon };
+  return { moveX: t.moveX, moveZ: t.moveZ, aimX, aimZ, fire, selectWeapon: base.selectWeapon, build: base.build };
 }

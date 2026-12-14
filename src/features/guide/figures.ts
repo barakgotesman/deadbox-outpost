@@ -1,10 +1,14 @@
 import { ENEMY_RIGS, type PartSpec, type Pose } from '../../game/rendering/enemyRigs';
+import { HOUSE_PARTS, STRUCTURE_PARTS } from '../../game/rendering/structureParts';
 import { WEAPON_PARTS } from '../../game/rendering/weaponParts';
+import type { StructureKind } from '../../../shared/config/defence';
 import type { EnemyKind, WeaponId } from '../../../shared/config/game';
 import { add, rotX, rotZ, type FigureView, type PosedBox, type Vec3 } from './figure3d';
 
 /** Camera for enemies: from the front and a little to the side, looking slightly down. */
 export const ENEMY_VIEW: FigureView = { yaw: 0.6, pitch: 0.3 };
+/** Camera for buildings: from the front-left and above, so the roof and the door both show. */
+export const STRUCTURE_CAM: FigureView = { yaw: 0.65, pitch: 0.5 };
 /** Camera for guns: from the shooter's left with the barrel pointing right, looking down a little. */
 export const GUN_VIEW: FigureView = { yaw: -1.2, pitch: 0.45 };
 
@@ -93,4 +97,21 @@ export function enemyBoxes(kind: EnemyKind): PosedBox[] {
  */
 export function gunBoxes(weapon: WeaponId): PosedBox[] {
   return WEAPON_PARTS[weapon].map((p) => ({ center: p.pos, axes: UNIT_AXES, size: p.size, color: p.color }));
+}
+
+/**
+ * Builds the boxes of a buildable structure from the same part list the 3D game models use.
+ * @param kind Structure kind.
+ * @returns Boxes in structure space (front along +Z, feet at y = 0).
+ */
+export function structureBoxes(kind: StructureKind): PosedBox[] {
+  return STRUCTURE_PARTS[kind].map((p) => ({ center: p.pos, axes: UNIT_AXES, size: p.size, color: p.color }));
+}
+
+/**
+ * Builds the boxes of the base house.
+ * @returns Boxes centred on the base, door toward +Z.
+ */
+export function houseBoxes(): PosedBox[] {
+  return HOUSE_PARTS.map((p) => ({ center: p.pos, axes: UNIT_AXES, size: p.size, color: p.color }));
 }

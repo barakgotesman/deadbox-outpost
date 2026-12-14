@@ -31,7 +31,7 @@ The game takes inspiration from the broad gameplay feel of *Boxhead: The Zombie 
 - **Classic:** open arena focused on movement, survival, and offensive combat.
 - **Defence:** protect a base using placeable structures and automated defences.
 - Each map is intended to offer four difficulty levels: Beginner, Intermediate, Expert, and Nightmare.
-- Whether both modes ship in the first playable release is an open product decision. Do not build the full Defence mode before the core combat loop is proven.
+- Whether both modes ship in the first playable release is an open product decision. Defence has been built single-player at Barak's request (rules in `docs/gameplay.md`); LAN co-op for Defence is the next step.
 
 ### Enemies
 
@@ -488,7 +488,7 @@ These items are intentionally unresolved. Do not silently decide them in code or
 | Decision | Current status / assumption | Suggested next step |
 |---|---|---|
 | Camera | Straight-down orthographic vs tilted view | Prototype both in a representative scene and compare readability / aiming / performance. |
-| First release modes | Classic and Defence are planned; first-release scope is undecided | Prove Classic combat first, then confirm whether Defence belongs in v1. |
+| First release modes | Classic and Defence both exist (Defence single-player only; LAN co-op for Defence not built yet); whether both ship in v1 is undecided | Play-test Defence balance, build its LAN co-op, then confirm v1 scope. |
 | Controls | WASD + mouse aim / fire is assumed | Use as the prototype default; confirm before finalizing settings and help UI. |
 | Project name | Deadbox Outpost is a working title | Confirm before public release or branding work. |
 | Folder conventions | Suggested structure above | Follow existing repository conventions unless there is a concrete reason to change them. |

@@ -70,6 +70,11 @@ export function Hud({ snap }: { snap: HudSnapshot }) {
         ))}
       </div>
       <div className="mt-1 font-stat text-lg font-extrabold uppercase tracking-widest text-bone-dim short:hidden">Kills {snap.kills}</div>
+      {snap.defence && (
+        <div className="mt-1 font-display text-[clamp(1.4rem,2.6vw,2rem)] leading-none text-lime short:text-xl" aria-label={`Money ${snap.money}`}>
+          ${snap.money}
+        </div>
+      )}
     </div>
   );
 }

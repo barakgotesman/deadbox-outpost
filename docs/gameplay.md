@@ -35,3 +35,24 @@ Single-player is the same simulation with one player. Saving and Continue apply 
 ## Status
 
 The shared simulation supports multiple players (`GameState.players`, per-player inputs, scoring and difficulty scaling). The protocol (`shared/protocol`, documented in `docs/protocol.md`) and the Node host server (`server/`: room, lobby, authoritative loop, snapshots) are built and tested. The browser side is built too: the connection (`src/net`), a remote session that renders host snapshots (about one snapshot behind, interpolated), the Open room and Join room screens, the lobby, the scoreboard, the spectator view and per-player results. Not done yet: client-side prediction (not needed on a LAN so far), reconnecting after a drop, and a test on two physical devices over Wi-Fi.
+
+## Defence mode (confirmed by Barak, single-player built)
+
+A second mode: hold a fortified survival outpost (the base) in the middle of the map against numbered waves. All numbers are in `shared/config/defence.ts`.
+
+| Rule | Decision |
+|---|---|
+| Losing | The base is destroyed. Players dying does **not** end the run. |
+| Waves | Numbered waves with a build break between them (30 s before wave 1, 25 s after), skippable with "Start now". Each wave is bigger, and tougher kinds phase in by wave number. Clearing a wave pays every player a bonus and heals structures a little (and the base 10%). |
+| Dying | A dead player respawns at the base after 8 s with full health and keeps their money. Co-op revive is not used. |
+| Money | **Per player**, from kills (bounty per enemy kind) and wave bonuses. Separate from score. |
+| Buildings | Barricade (low, blocks enemies, not shots), machine-gun turret, rocket turret. Placed on a grid within 16 m of the base and 12 m of the builder. Sell refunds 60% (owner only). Repair costs money per hit point (anyone, structures only). **The base cannot be repaired.** |
+| Shooting over barricades | Friendly structures never block bullets or the aim line: the player and turrets shoot over barricades. Enemies cannot pass them and chew through them. |
+| Turrets | Target the nearest enemy in range. They **overheat**: a machine gun fires about 25 shots, a rocket turret 3 rockets, then each locks up and steams until cooled. |
+| Turret kills | Pay the owner the bounty and count as a kill, but give **no score, combo, multiplier, unlock or ammo**: those stay rewards for the player's own shooting. |
+| Enemies | March on the base, or chase a player within 8 m; they attack whatever solid thing touches them (barricade, turret, base, player). |
+| Damage | Shown on the buildings (soot, cracks, smoke, flames), never as health bars. The base alone also has a gauge in the HUD. |
+
+### Co-op rules planned for Defence (not built yet)
+
+Structures are shared; money is per player; anyone can repair anyone's structure, only the owner can sell; the wave size scales per extra player (as in Classic); the host chooses the mode in the lobby. Protocol sketch in `docs/protocol.md`.

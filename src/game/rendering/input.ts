@@ -13,6 +13,11 @@ export class InputController {
   private pointerY = 0;
   private firing = false;
   private pendingSelect: WeaponId | null = null;
+  private rightClicked = false;
+  /** Set by a left press and cleared when read, so a click shorter than a frame is still seen. */
+  private pressed = false;
+  /** While true (building), number keys are left for the build menu instead of switching weapons. */
+  blockWeaponKeys = false;
   /** Called on hotkey presses. */
   onAction: ((action: InputAction) => void) | null = null;
 
@@ -28,7 +33,7 @@ export class InputController {
     if (e.code === 'KeyT') this.onAction?.('stress');
     // Digit1..n pick weapon slots in WEAPON_ORDER.
     const slot = /^Digit(\d)$/.exec(e.code);
-    if (slot) this.pendingSelect = WEAPON_ORDER[Number(slot[1]) - 1] ?? null;
+    if (slot && !this.blockWeaponKeys) this.pendingSelect = WEAPON_ORDER[Number(slot[1]) - 1] ?? null;
   };
   /** Releases a key. */
   private readonly onKeyUp = (e: KeyboardEvent): void => {
@@ -41,7 +46,10 @@ export class InputController {
   };
   /** Starts firing on left button and records the pointer position. */
   private readonly onPointerDown = (e: PointerEvent): void => {
-    if (e.button === 0) this.firing = true;
+    if (e.button === 0) {
+      this.firing = true;
+      this.pressed = true;
+    }
     this.pointerX = e.clientX;
     this.pointerY = e.clientY;
   };
@@ -55,7 +63,10 @@ export class InputController {
     this.firing = false;
   };
   /** Suppresses the browser context menu over the game. */
-  private readonly onContextMenu = (e: Event): void => e.preventDefault();
+  private readonly onContextMenu = (e: Event): void => {
+    e.preventDefault();
+    this.rightClicked = true;
+  };
 
   /** Registers all listeners. */
   attach(): void {
@@ -97,6 +108,20 @@ export class InputController {
     const w = this.pendingSelect;
     this.pendingSelect = null;
     return w;
+  }
+
+  /** Whether the left button was pressed since the last call (even if already released); clears the flag. */
+  consumePress(): boolean {
+    const r = this.pressed;
+    this.pressed = false;
+    return r;
+  }
+
+  /** Whether a right click happened since the last call (cancels building); clears the flag. */
+  consumeRightClick(): boolean {
+    const r = this.rightClicked;
+    this.rightClicked = false;
+    return r;
   }
 
   /** Whether the fire button is held. */

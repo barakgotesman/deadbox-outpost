@@ -1,10 +1,11 @@
+import { DEFENCE, STRUCTURES } from '../../../shared/config/defence';
 import { REVIVE } from '../../../shared/config/game';
 import { NET } from '../../../shared/config/net';
 import { Badge, Section } from './GuideBits';
 
 /**
- * "Game modes": what you can play today (Classic, LAN co-op) and what is planned (Defence, difficulty levels).
- * Planned things are labelled as such so the page never promises more than the game does.
+ * "Game modes": what you can play today (Classic, Defence, LAN co-op in Classic) and what is planned (Defence over LAN,
+ * difficulty levels). Planned things are labelled as such so the page never promises more than the game does.
  */
 export function ModesPage() {
   return (
@@ -20,9 +21,41 @@ export function ModesPage() {
         <p className="text-bone-dim">Your run is saved automatically. Quit from the pause menu and pick Continue on the main menu to carry on.</p>
       </Section>
 
-      <Section title="LAN co-op">
+      <Section title="Defence">
         <p>
           <Badge>Playable</Badge>
+        </p>
+        <p>
+          Hold a fortified outpost in the middle of the map. Zombies come in numbered waves and march on your base. If the base falls, the game is over, so you
+          fight, earn money and build defences between and during waves. Dying does not end the run: you come back at the base after {DEFENCE.respawnSeconds} seconds.
+        </p>
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>
+            <b>Waves:</b> each wave is bigger than the last and brings tougher enemies. Between waves there is a short build break ({DEFENCE.waves.firstBreakSeconds} s
+            before the first wave, {DEFENCE.waves.breakSeconds} s after) that you can skip when you are ready.
+          </li>
+          <li>
+            <b>Money:</b> every kill pays a bounty, and clearing a wave pays a bonus. Money is yours alone and is separate from score. Kills by your turrets pay you
+            too, but only your own shooting builds your combo and unlocks guns.
+          </li>
+          <li>
+            <b>Build:</b> barricade ${STRUCTURES.barricade.cost}, machine-gun turret ${STRUCTURES.mgTurret.cost}, rocket turret ${STRUCTURES.rocketTurret.cost}. Place them within{' '}
+            {DEFENCE.buildRadius} m of the base. You can repair or sell them. See the <b>Structures</b> page for details.
+          </li>
+          <li>
+            <b>Damage you can see:</b> buildings have no health bars. They crack, blacken and smoke as they take damage, and burn when nearly gone. The base is the one
+            thing with a gauge, because losing it ends the run.
+          </li>
+          <li>
+            <b>Start:</b> the outpost begins with a few barricades and turrets, and you start with ${DEFENCE.startMoney}.
+          </li>
+        </ul>
+        <p className="text-bone-dim">Defence is single-player for now. Playing it over a LAN is planned.</p>
+      </Section>
+
+      <Section title="LAN co-op">
+        <p>
+          <Badge>Playable</Badge> <span className="text-bone-dim">Classic mode</span>
         </p>
         <p>
           Up to {NET.maxPlayers} players on the same Wi-Fi or local network face the same horde. One player opens a room from the main menu (Co-op, then Open room) and
@@ -47,16 +80,6 @@ export function ModesPage() {
           </li>
         </ul>
         <p className="text-bone-dim">Internet play is not supported: everyone must be on the same local network.</p>
-      </Section>
-
-      <Section title="Defence">
-        <p>
-          <Badge tone="soon">Planned</Badge>
-        </p>
-        <p>
-          An idea for a later mode: protect a base using barricades and automatic machine-gun and mortar turrets instead of roaming the arena. It is not in the
-          game yet, and what exactly it will include is still undecided.
-        </p>
       </Section>
 
       <Section title="Difficulty levels">

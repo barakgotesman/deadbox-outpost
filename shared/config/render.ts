@@ -118,3 +118,27 @@ export const TOUCH_UI = {
  * the game's camera distance. Length is untouched, so the barrel tip stays on the muzzle point.
  */
 export const GUN_THICKNESS = 1.7;
+
+/** Defence structure visuals: damage stages, smoke and the placement ghost. */
+export const STRUCTURE_VIEW = {
+  /** Damage (fraction of max HP lost) at which each crack overlay appears: light, heavy, ruinous. */
+  crackStages: [0.3, 0.6, 0.82] as readonly number[],
+  /** Smoke starts here; puffs per second at light, heavy and ruinous damage. */
+  smokeStartDamage: 0.4,
+  smokeRates: [0.8, 2.2, 4.5] as readonly number[],
+  /** Fire starts here (puffs per second). */
+  fireStartDamage: 0.82,
+  fireRate: 3,
+  /** Smoke and fire puffs alive at once (the oldest is recycled). */
+  smokeCapacity: 360,
+  /** Colour damaged parts darken toward, and how far (0..1 of the damage fraction). */
+  sootColor: 0x2a2623,
+  sootStrength: 0.7,
+  /** New structures pop in over this many seconds. */
+  popSeconds: 0.22,
+  /** Turret head turn speed (rad/s) so aiming looks mechanical rather than instant. */
+  turretTurnRate: 9,
+  /** Rocket trail lifetime (s) and pool size. */
+  rocketSeconds: 0.2,
+  rocketPool: 8,
+} as const;

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, WEAPON_ORDER } from '../../shared/config/game';
-import { ENEMY_GUIDE, WEAPON_GUIDE } from '../../src/features/guide/content';
+import { STRUCTURE_ORDER } from '../../shared/config/defence';
+import { ENEMY_GUIDE, STRUCTURE_GUIDE, WEAPON_GUIDE } from '../../src/features/guide/content';
 import { projectBoxes, type PosedBox } from '../../src/features/guide/figure3d';
-import { ENEMY_VIEW, GUN_VIEW, enemyBoxes, gunBoxes } from '../../src/features/guide/figures';
+import { ENEMY_VIEW, GUN_VIEW, STRUCTURE_CAM, enemyBoxes, gunBoxes, houseBoxes, structureBoxes } from '../../src/features/guide/figures';
 import { WEAPON_PARTS } from '../../src/game/rendering/weaponParts';
 
 const AXES: PosedBox['axes'] = [
@@ -74,5 +75,30 @@ describe('guide content', () => {
   it('has text for every weapon and every enemy', () => {
     for (const id of WEAPON_ORDER) expect(WEAPON_GUIDE[id].tips.length).toBeGreaterThan(20);
     for (const kind of Object.keys(ENEMIES) as (keyof typeof ENEMIES)[]) expect(ENEMY_GUIDE[kind].tips.length).toBeGreaterThan(20);
+  });
+});
+
+describe('Defence guide content', () => {
+  it('draws every buildable structure and the base from the shared part lists', () => {
+    for (const kind of STRUCTURE_ORDER) {
+      expect(structureBoxes(kind).length).toBeGreaterThan(2);
+      expect(projectBoxes(structureBoxes(kind), STRUCTURE_CAM).faces.length).toBeGreaterThan(0);
+    }
+    expect(projectBoxes(houseBoxes(), STRUCTURE_CAM).faces.length).toBeGreaterThan(20);
+  });
+
+  it('keeps barricades lower than the turrets that shoot over them', () => {
+    /**
+     * Height of a model: the top of its highest box.
+     * @param boxes Boxes of the model.
+     * @returns Height in meters.
+     */
+    const top = (boxes: ReturnType<typeof structureBoxes>): number => Math.max(...boxes.map((b) => b.center[1] + b.size[1] / 2));
+    expect(top(structureBoxes('barricade'))).toBeLessThan(top(structureBoxes('mgTurret')) - 0.5);
+    expect(top(structureBoxes('barricade'))).toBeLessThan(top(structureBoxes('rocketTurret')) - 0.5);
+  });
+
+  it('has text for every structure and the base', () => {
+    for (const kind of [...STRUCTURE_ORDER, 'base' as const]) expect(STRUCTURE_GUIDE[kind].tips.length).toBeGreaterThan(20);
   });
 });

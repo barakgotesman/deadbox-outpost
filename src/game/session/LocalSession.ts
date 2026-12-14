@@ -8,6 +8,8 @@ import {
   type WeaponId,
 } from '../../../shared/config/game';
 import { CROWD_CAPACITY, DEBUG_STRESS_COUNT, HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
+import { STRUCTURES } from '../../../shared/config/defence';
+import { DEV_FLAGS, DEV_MONEY } from '../../dev/flags';
 import { audio } from '../../services/audio/audioEngine';
 import { buildHudSnapshot } from './hudSnapshot';
 import { applyTouchInput } from './touchInput';
@@ -15,13 +17,15 @@ import type { GameSession, GameView, HudSnapshot, SessionDebug, TouchSource } fr
 import { debugSpawn, debugUnlockAll } from '../../../shared/state/debug';
 import { createState } from '../../../shared/state/createState';
 import { step } from '../../../shared/state/step';
-import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/types';
+import type { BuildCommand, GameEvent, GameMode, GameState, InputSnapshot } from '../../../shared/state/types';
 
 // Types used to live here; re-exported so existing imports keep working.
 export type { GameView, HudSnapshot, SessionDebug, TouchSource, WeaponSlot } from './types';
 
 /** Seconds an unlock banner stays up. */
 const NOTICE_SECONDS = 3;
+/** Seconds the "base under attack" warning lingers after the last hit on the base (game time). */
+const BASE_ALERT_SECONDS = 4;
 
 /**
  * Runs the shared simulation in the browser with a fixed timestep and renders with interpolation.
@@ -39,6 +43,11 @@ export class LocalSession implements GameSession {
   private readonly listeners = new Set<(s: HudSnapshot) => void>();
   private pendingEvents: GameEvent[] = [];
   private pendingSelect: WeaponId | null = null;
+  /** A build, sell, repair or start-wave command waiting for the next tick (one-shot, like a weapon select). */
+  private pendingBuild: BuildCommand | null = null;
+  /** Game time of the last enemy hit on the base, for the HUD warning. */
+  private lastBaseHit = -Infinity;
+  private readonly mode: GameMode;
   private notice: string | null = null;
   private touch: TouchSource | null = null;
   private paused = false;
@@ -48,12 +57,15 @@ export class LocalSession implements GameSession {
    * @param view Renderer-facing interface.
    * @param seed RNG seed for the run.
    * @param initial Saved state to continue from; null starts a fresh run.
+   * @param mode Mode of a fresh run; a continued run keeps the mode it was saved with.
    */
   constructor(
     private readonly view: GameView,
     private readonly seed: number = DEFAULT_SEED,
     initial: GameState | null = null,
+    mode: GameMode = 'classic',
   ) {
+    this.mode = initial?.mode ?? mode;
     this.state = initial ?? this.newState(seed);
   }
 
@@ -67,7 +79,12 @@ export class LocalSession implements GameSession {
    * @param seed RNG seed.
    */
   private newState(seed: number): GameState {
-    const s = createState(seed);
+    const s = createState(seed, 1, this.mode);
+    // Dev flag `?hurt`: start with everything badly damaged, to look at cracks, soot and smoke.
+    if (DEV_FLAGS.hurt && s.base) {
+      s.base.hp = s.base.maxHp * 0.3;
+      s.structures.forEach((st, i) => (st.hp = STRUCTURES[st.kind].hp * [0.65, 0.4, 0.15][i % 3]));
+    }
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('arsenal')) debugUnlockAll(s);
     return s;
   }
@@ -93,6 +110,8 @@ export class LocalSession implements GameSession {
     this.accumulator = 0;
     this.pendingEvents = [];
     this.pendingSelect = null;
+    this.pendingBuild = null;
+    this.lastBaseHit = -Infinity;
     this.notice = null;
     this.view.reset();
     this.emit();
@@ -124,6 +143,14 @@ export class LocalSession implements GameSession {
    */
   selectWeapon(id: WeaponId): void {
     this.pendingSelect = id;
+  }
+
+  /**
+   * Queues a Defence command (place, sell, repair or start wave) for the next tick. The simulation validates it.
+   * @param cmd The command.
+   */
+  build(cmd: BuildCommand): void {
+    this.pendingBuild = cmd;
   }
 
   /**
@@ -171,14 +198,20 @@ export class LocalSession implements GameSession {
     const fresh = this.applyTouch(this.view.readInput());
     // A weapon key press is a one-shot; hold it until a tick actually runs so it is never lost on a 0-tick frame.
     if (fresh.selectWeapon) this.pendingSelect = fresh.selectWeapon;
-    this.sendInput(fresh);
+    // A click-to-build from the renderer is a one-shot too: hold it until a tick runs, and never replay it.
+    if (fresh.build) this.pendingBuild = fresh.build;
+    this.sendInput({ ...fresh, build: null });
     if (this.view.consumeStressRequest()) debugSpawn(this.state, DEBUG_STRESS_COUNT, CROWD_CAPACITY);
+
+    // Dev flag `?money`: nothing ever costs anything, so the build menu can be tried freely.
+    if (DEV_FLAGS.infiniteMoney) for (const p of this.state.players) p.money = Math.max(p.money, DEV_MONEY);
 
     this.accumulator += dt;
     let steps = 0;
     while (this.accumulator >= TICK_DT && steps < MAX_CATCHUP_STEPS) {
-      step(this.state, { ...this.input, selectWeapon: this.pendingSelect }, TICK_DT);
+      step(this.state, { ...this.input, selectWeapon: this.pendingSelect, build: this.pendingBuild }, TICK_DT);
       this.pendingSelect = null;
+      this.pendingBuild = null;
       this.accumulator -= TICK_DT;
       steps++;
     }
@@ -195,6 +228,16 @@ export class LocalSession implements GameSession {
         this.notice = `${WEAPONS[e.weapon].label} UNLOCKED - equipped (slot ${WEAPON_ORDER.indexOf(e.weapon) + 1})`;
         this.noticeTimer = NOTICE_SECONDS;
         this.hudTimer = HUD_SNAPSHOT_INTERVAL;
+      } else if (e.type === 'waveStart') {
+        this.notice = `WAVE ${e.wave} - HOLD THE LINE`;
+        this.noticeTimer = NOTICE_SECONDS;
+        this.hudTimer = HUD_SNAPSHOT_INTERVAL;
+      } else if (e.type === 'waveClear') {
+        this.notice = `WAVE ${e.wave} CLEARED - +$${e.bonus}`;
+        this.noticeTimer = NOTICE_SECONDS;
+        this.hudTimer = HUD_SNAPSHOT_INTERVAL;
+      } else if (e.type === 'structureHit' && e.base) {
+        this.lastBaseHit = this.state.time;
       }
     }
     if (this.noticeTimer > 0) {
@@ -225,7 +268,8 @@ export class LocalSession implements GameSession {
   /** Pushes a HUD snapshot to subscribers. */
   private emit(): void {
     // The local player is always player 0 in a local session.
-    const snap = buildHudSnapshot(this.state, 0, () => 'You', this.notice);
+    const underAttack = this.state.time - this.lastBaseHit < BASE_ALERT_SECONDS;
+    const snap = buildHudSnapshot(this.state, 0, () => 'You', this.notice, 'ok', null, underAttack);
     for (const cb of this.listeners) cb(snap);
   }
 }

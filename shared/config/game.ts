@@ -257,6 +257,8 @@ export interface EnemyDef {
   /** Extra reach beyond touching radii at which the enemy can hit. */
   readonly attackReach: number;
   readonly killScore: number;
+  /** Money a kill pays in Defence mode (separate from score). */
+  readonly bounty: number;
   /** Multiplier on weapon knockback; below 1 the enemy is hard to shove (heavies). */
   readonly knockbackFactor: number;
   /** Teleport behaviour, or null for enemies that only walk. */
@@ -277,6 +279,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     attackCooldown: 0.8,
     attackReach: 0.15,
     killScore: 100,
+    bounty: 10,
     knockbackFactor: 1,
     blink: null,
     ranged: null,
@@ -291,6 +294,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     attackCooldown: 0.7,
     attackReach: 0.15,
     killScore: 200,
+    bounty: 15,
     knockbackFactor: 1,
     blink: null,
     ranged: null,
@@ -305,6 +309,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     attackCooldown: 1.2,
     attackReach: 0.2,
     killScore: 600,
+    bounty: 60,
     knockbackFactor: 0.15,
     blink: null,
     ranged: null,
@@ -319,6 +324,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     attackCooldown: 0.8,
     attackReach: 0.15,
     killScore: 300,
+    bounty: 20,
     knockbackFactor: 1,
     blink: { interval: 4, intervalVariance: 2, telegraph: 0.6, minRange: 8, landMin: 3.5, landMax: 6 },
     ranged: null,
@@ -334,6 +340,7 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     attackCooldown: 0.8,
     attackReach: 0.15,
     killScore: 400,
+    bounty: 25,
     knockbackFactor: 1,
     blink: null,
     ranged: {

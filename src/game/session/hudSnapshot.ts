@@ -1,6 +1,7 @@
+import { DEFENCE, STRUCTURES, STRUCTURE_ORDER } from '../../../shared/config/defence';
 import { COMBO, PLAYER, WEAPONS, WEAPON_ORDER, type WeaponId } from '../../../shared/config/game';
 import type { GameState, Player } from '../../../shared/state/types';
-import type { HudSnapshot, ScoreRow } from './types';
+import type { DefenceHud, HudSnapshot, ScoreRow } from './types';
 
 /**
  * Ammo label for a weapon.
@@ -23,6 +24,32 @@ function ammoFraction(p: Player, id: WeaponId): number | null {
 }
 
 /**
+ * Defence-only HUD data: wave progress, base condition and what the local player can afford to build.
+ * @param state Game state (Defence).
+ * @param me The local player.
+ * @param baseUnderAttack Whether enemies hit the base recently.
+ * @returns The Defence HUD block, or null in Classic.
+ */
+function defenceHud(state: GameState, me: Player, baseUnderAttack: boolean): DefenceHud | null {
+  if (state.mode !== 'defence' || !state.wave || !state.base) return null;
+  return {
+    wave: state.wave.number,
+    phase: state.wave.phase,
+    countdown: state.wave.phase === 'build' ? Math.max(0, Math.ceil(state.wave.timer)) : 0,
+    remaining: state.wave.phase === 'combat' ? state.wave.toSpawn + state.zombies.length : 0,
+    baseFraction: Math.max(0, Math.min(1, state.base.hp / state.base.maxHp)),
+    baseUnderAttack,
+    respawnSeconds: me.hp > 0 ? 0 : Math.max(1, Math.ceil(me.respawnTimer || DEFENCE.respawnSeconds)),
+    options: STRUCTURE_ORDER.map((kind) => ({
+      kind,
+      label: STRUCTURES[kind].label,
+      cost: STRUCTURES[kind].cost,
+      affordable: me.money >= STRUCTURES[kind].cost,
+    })),
+  };
+}
+
+/**
  * The player a downed player watches: the first one still up (the camera follows the same rule).
  * @param state Game state.
  * @param localId The downed player's id.
@@ -42,6 +69,7 @@ export function spectateTarget(state: GameState, localId: number): Player | null
  * @param notice Banner text to show, or null.
  * @param link Network state of this screen's own connection (always fine in a local game).
  * @param waitingFor Teammate who is away, or null.
+ * @param baseUnderAttack Defence: enemies hit the base recently (drives the warning).
  */
 export function buildHudSnapshot(
   state: GameState,
@@ -50,6 +78,7 @@ export function buildHudSnapshot(
   notice: string | null,
   link: HudSnapshot['link'] = 'ok',
   waitingFor: HudSnapshot['waitingFor'] = null,
+  baseUnderAttack = false,
 ): HudSnapshot {
   const me = state.players.find((p) => p.id === localId) ?? state.players[0];
   const localAlive = me.hp > 0;
@@ -69,6 +98,9 @@ export function buildHudSnapshot(
       isLocal: p.id === me.id,
     }));
   return {
+    mode: state.mode,
+    money: me.money,
+    defence: defenceHud(state, me, baseUnderAttack),
     score: me.score,
     kills: me.kills,
     multiplier: me.combo.multiplier,

@@ -44,3 +44,12 @@ Effects (blood, explosions, popups, muzzle flashes) are built by each client fro
 ## Running it
 
 `npm run host` serves the built client and the room, listening on every network interface so other devices on the Wi-Fi can join (it may trigger a firewall prompt; allow Node.js on private networks). `npm run host:local` (or `--local`) keeps it on this computer only. Use `--port=NNNN` or `PORT` to change the port (default 3000), and `--open` to open this computer's browser on the Open room screen. `npm run dev` hosts the same room through a Vite plugin (`server/vitePlugin.ts`). `GET /api/room` returns the room status and the join addresses, with real network adapters listed before virtual ones.
+
+## Planned: Defence over LAN (not built)
+
+The Defence simulation already lives in `shared/` and is per-player (money) and command-based, so the host only has to feed it. Planned changes for protocol version 4:
+
+- **Lobby / start:** a `mode` (`classic` | `defence`) chosen by the host in the lobby; carried in the lobby message and in `GET /api/room`; `{t:'start'}` unchanged.
+- **Client to host:** `place {structure, x, z}`, `sell {id}`, `repair {id}`, `startWave`. Validated with Zod and queued per member, applied on the next tick (not part of the held `input`, which repeats between messages). They share the 5/s non-input rate bucket; painting a row of barricades may need its own bucket.
+- **Snapshot:** `base {x, z, hp, maxHp}`, `structures` as tuples `[id, kindIndex, x, z, hp, owner, angle, heat]`, `wave {number, phase, timer, toSpawn}`, and `money` / `respawnTimer` per player. The Defence events (`built`, `sold`, `repaired`, `structureHit`, `structureDestroyed`, `turretShot`, `turretOverheat`, `rocket`, `waveStart`, `waveClear`, `respawn`) are already in the event schema, so clients can draw them from events as they do today.
+- **Client world:** `RemoteWorld` mirrors the new state; `RemoteSession.build` sends the messages.

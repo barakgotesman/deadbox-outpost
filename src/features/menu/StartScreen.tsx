@@ -1,10 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { MuteButton } from '../audio/SoundControls';
 import { audio } from '../../services/audio/audioEngine';
 import { Panel } from '../../components/Panel';
 import { Notice } from '../../components/Notice';
+import type { GameMode } from '../../../shared/state/types';
 import type { SavedRun } from '../../storage/runSave';
+import { Figure } from '../guide/Figure';
+import { ENEMY_VIEW, STRUCTURE_CAM, enemyBoxes, houseBoxes } from '../guide/figures';
 import { needsHomeScreenInstall } from '../../utils/fullscreen';
 import { MenuBackdrop } from './MenuBackdrop';
 
@@ -12,7 +15,8 @@ import { MenuBackdrop } from './MenuBackdrop';
 interface StartScreenProps {
   /** Saved run to offer for continuing, or null. */
   save: SavedRun | null;
-  onPlay: () => void;
+  /** Start a new run in the chosen mode (replaces any saved run). */
+  onPlay: (mode: GameMode) => void;
   onContinue: () => void;
   /** Open a LAN room and become its host. */
   onOpenRoom: () => void;
@@ -22,14 +26,14 @@ interface StartScreenProps {
   onGuide: () => void;
 }
 
-/** Which menu overlay is open: the co-op choice, or none. */
-type Overlay = 'coop' | null;
+/** Which menu overlay is open: the mode choice, the co-op choice, or none. */
+type Overlay = 'mode' | 'coop' | null;
 
 /**
  * A centred dialog over the menu. Escape closes it.
  * @param props Accessible label, close handler and content.
  */
-function MenuDialog({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+function MenuDialog({ label, onClose, children, wide = false }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
     <div
       role="dialog"
@@ -39,10 +43,44 @@ function MenuDialog({ label, onClose, children }: { label: string; onClose: () =
         if (e.key === 'Escape') onClose();
       }}
     >
-      <Panel title={label} className="slam-in w-[min(94vw,28rem)]">
+      <Panel title={label} className={`slam-in ${wide ? 'w-[min(94vw,38rem)]' : 'w-[min(94vw,28rem)]'}`}>
         {children}
       </Panel>
     </div>
+  );
+}
+
+/** The two modes as shown on the mode cards. */
+const MODE_CARDS: readonly { mode: GameMode; title: string; text: string }[] = [
+  { mode: 'classic', title: 'Classic', text: 'Open arena. Shoot, dodge and chain kills into a combo. One life.' },
+  { mode: 'defence', title: 'Defence', text: 'Hold your outpost against waves. Earn money, build barricades and turrets.' },
+];
+
+/** Props for {@link ModeCard}. */
+interface ModeCardProps {
+  mode: GameMode;
+  title: string;
+  text: string;
+  autoFocus: boolean;
+  onPick: (mode: GameMode) => void;
+}
+
+/**
+ * One mode choice: a picture of the mode, its name and a line about it.
+ * @param props Mode info and the pick handler.
+ */
+function ModeCard({ mode, title, text, autoFocus, onPick }: ModeCardProps) {
+  const boxes = useMemo(() => (mode === 'defence' ? houseBoxes() : enemyBoxes('walker')), [mode]);
+  return (
+    <button
+      autoFocus={autoFocus}
+      onClick={() => onPick(mode)}
+      className="flex flex-1 cursor-pointer flex-col items-center gap-2 border-[3px] border-black bg-ink-800 p-3 text-center shadow-crate transition-[transform,box-shadow] hover:border-hazard active:translate-y-[3px] active:shadow-crate-in short:gap-1 short:p-2"
+    >
+      <Figure boxes={boxes} view={mode === 'defence' ? STRUCTURE_CAM : ENEMY_VIEW} label="" className="h-24 w-full short:h-14" groundShadow />
+      <span className="font-display text-xl uppercase tracking-wide text-hazard short:text-base">{title}</span>
+      <span className="font-stat text-base leading-snug text-bone short:text-sm">{text}</span>
+    </button>
   );
 }
 
@@ -59,6 +97,14 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
     audio.playMusic('menu');
   }, []);
   const close = (): void => setOverlay(null);
+  /**
+   * Starts a new run in the picked mode.
+   * @param mode Chosen mode.
+   */
+  const pick = (mode: GameMode): void => {
+    setOverlay(null);
+    onPlay(mode);
+  };
   return (
     <main className="relative h-full overflow-y-auto bg-ink-950">
       <MenuBackdrop />
@@ -78,13 +124,15 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
               <Button autoFocus variant="primary" onClick={onContinue} className="flex-col gap-0">
                 Continue
                 <span className="font-stat text-sm font-semibold normal-case tracking-normal">
-                  {save.state.players[0].score} pts / {Math.floor(save.state.time)}s
+                  {save.state.mode === 'defence' ? `Defence - wave ${save.state.wave?.number ?? 1}` : `${save.state.players[0].score} pts / ${Math.floor(save.state.time)}s`}
                 </span>
               </Button>
-              <Button onClick={onPlay}>New game</Button>
+              <Button onClick={() => setOverlay('mode')} aria-haspopup="dialog">
+                New game
+              </Button>
             </>
           ) : (
-            <Button autoFocus variant="primary" onClick={onPlay}>
+            <Button autoFocus variant="primary" onClick={() => setOverlay('mode')} aria-haspopup="dialog">
               Play
             </Button>
           )}
@@ -103,6 +151,22 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
         <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center px-3 short:hidden">
           <Notice title="Fullscreen on iPhone">Tap Share, then &quot;Add to Home Screen&quot;, and open the game from the new icon.</Notice>
         </div>
+      )}
+
+      {overlay === 'mode' && (
+        <MenuDialog label="Choose a mode" onClose={close} wide>
+          <div className="flex flex-col gap-3 p-4 short:gap-2 short:p-3">
+            <div className="flex gap-3 short:gap-2">
+              {MODE_CARDS.map((c, i) => (
+                <ModeCard key={c.mode} {...c} autoFocus={i === 0} onPick={pick} />
+              ))}
+            </div>
+            {save && <p className="text-center font-stat text-base text-bone-dim short:hidden">Starting a new game replaces your saved run.</p>}
+            <Button variant="quiet" onClick={close} className="self-center">
+              Back
+            </Button>
+          </div>
+        </MenuDialog>
       )}
 
       {overlay === 'coop' && (

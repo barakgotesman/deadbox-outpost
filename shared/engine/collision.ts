@@ -12,6 +12,24 @@ export interface Circle {
 }
 
 /**
+ * Pushes a circle out of one solid circle (no arena clamp). Mutates `p`.
+ * @param p Position to resolve (mutated).
+ * @param radius Circle radius of the mover.
+ * @param c The solid circle.
+ */
+export function pushOutOfCircle(p: Vec2, radius: number, c: Circle): void {
+  const dx = p.x - c.x;
+  const dz = p.z - c.z;
+  const min = radius + c.radius;
+  const d2 = dx * dx + dz * dz;
+  if (d2 >= min * min) return;
+  const d = Math.sqrt(d2);
+  // When exactly centred, pick an arbitrary axis so we never divide by zero.
+  p.x = c.x + (d > 1e-6 ? dx / d : 1) * min;
+  p.z = c.z + (d > 1e-6 ? dz / d : 0) * min;
+}
+
+/**
  * Pushes a circle out of every obstacle it overlaps and clamps it inside the arena.
  * Mutates `p`. Obstacles are resolved sequentially, which is enough for sparse static circles.
  * @param p Position to resolve (mutated).

@@ -1,6 +1,21 @@
+import type { StructureKind } from '../../../shared/config/defence';
 import type { WeaponId } from '../../../shared/config/game';
-import type { GameEvent, GameState, InputSnapshot } from '../../../shared/state/types';
+import type { PlaceFailure } from '../../../shared/engine/structures';
+import type { BuildCommand, GameEvent, GameMode, GameState, InputSnapshot } from '../../../shared/state/types';
 import type { TouchReading } from '../touch/touchReading';
+
+/** What the player is doing with the build controls: placing a structure, repairing, selling, or nothing (null). */
+export type BuildTool = StructureKind | 'repair' | 'sell' | null;
+
+/** Where the placement ghost currently is, and whether a structure could really go there. */
+export interface GhostInfo {
+  x: number;
+  z: number;
+  /** True when the placement would be accepted right now. */
+  valid: boolean;
+  /** Why it would be refused, when it would. */
+  reason: PlaceFailure | null;
+}
 
 /** What a session needs from a renderer; keeps sessions free of Three.js types. */
 export interface GameView {
@@ -19,6 +34,18 @@ export interface GameView {
   setLocalPlayer?(id: number): void;
   /** Gives the view the display names to show above other players (online play). */
   setPlayerNames?(names: ReadonlyMap<number, string>): void;
+  /** Defence: chooses the build tool; the view shows a placement ghost and turns clicks into build commands. */
+  setBuildTool?(tool: BuildTool): void;
+  /** Defence: pins the ghost to a world point (touch placement) instead of following the mouse; null follows the mouse. */
+  setGhostAt?(point: { x: number; z: number } | null): void;
+  /** Defence: the ghost's current position and validity, or null when no tool is active. */
+  getGhost?(): GhostInfo | null;
+  /** Defence: id of the structure the repair or sell tool is pointing at, or null. */
+  getFocus?(): number | null;
+  /** Defence: a world point a few meters in front of the local player, a good first spot for a touch placement. */
+  suggestGhostSpot?(): { x: number; z: number } | null;
+  /** Defence: converts a screen position to a ground point (touch placement drags). */
+  screenToGround?(clientX: number, clientY: number): { x: number; z: number } | null;
 }
 
 /** One weapon slot as shown in the HUD bar. */
@@ -55,8 +82,39 @@ export interface ScoreRow {
   isLocal: boolean;
 }
 
+/** One entry of the build menu: a structure, its price, and whether this player can afford it. */
+export interface BuildOption {
+  kind: StructureKind;
+  label: string;
+  cost: number;
+  affordable: boolean;
+}
+
+/** Defence extras for the HUD: money, wave progress, base condition and the build menu. */
+export interface DefenceHud {
+  /** The wave being fought, or the next one during a break. */
+  wave: number;
+  phase: 'build' | 'combat';
+  /** Whole seconds left in the build break (0 during combat). */
+  countdown: number;
+  /** Enemies of the current wave still to come plus those alive. */
+  remaining: number;
+  /** Base condition 0..1. */
+  baseFraction: number;
+  /** True for a few seconds after enemies hit the base. */
+  baseUnderAttack: boolean;
+  /** Whole seconds until a dead local player reappears (0 while alive). */
+  respawnSeconds: number;
+  options: BuildOption[];
+}
+
 /** Small, throttled snapshot of state for the React HUD (never per-entity data). */
 export interface HudSnapshot {
+  mode: GameMode;
+  /** This player's money (always 0 in Classic). */
+  money: number;
+  /** Defence HUD data, or null in Classic. */
+  defence: DefenceHud | null;
   score: number;
   kills: number;
   multiplier: number;
@@ -113,6 +171,8 @@ export interface GameSession {
   setPaused(paused: boolean): void;
   /** Requests a weapon, as the on-screen weapon buttons do. */
   selectWeapon(id: WeaponId): void;
+  /** Defence: queues a build, sell, repair or start-wave command for the next tick (ignored in Classic and online). */
+  build(cmd: BuildCommand): void;
   /** Starts a new run: locally immediately, online by asking the host (host only). */
   restart(): void;
   /** Loop diagnostics for the dev overlay. */

@@ -13,7 +13,15 @@ export type SfxId =
   | 'heal'
   | 'revive'
   | 'unlock'
-  | 'gameover';
+  | 'gameover'
+  | 'build'
+  | 'repair'
+  | 'structure_hit'
+  | 'structure_destroyed'
+  | 'rocket'
+  | 'wave_start'
+  | 'wave_clear'
+  | 'overheat';
 
 /** Music tracks; each maps to `public/audio/music_<id>.wav`. */
 export type MusicId = 'menu' | 'battle';
@@ -46,6 +54,14 @@ export const SFX: Readonly<Record<SfxId, SfxDef>> = {
   revive: { volume: 0.7, cooldownMs: 500, pitchJitter: 0, positional: false },
   unlock: { volume: 0.8, cooldownMs: 500, pitchJitter: 0, positional: false },
   gameover: { volume: 0.9, cooldownMs: 1000, pitchJitter: 0, positional: false },
+  build: { volume: 0.7, cooldownMs: 70, pitchJitter: 0.06, positional: true },
+  repair: { volume: 0.5, cooldownMs: 120, pitchJitter: 0.05, positional: true },
+  structure_hit: { volume: 0.4, cooldownMs: 80, pitchJitter: 0.15, positional: true },
+  structure_destroyed: { volume: 0.85, cooldownMs: 120, pitchJitter: 0.08, positional: true },
+  rocket: { volume: 0.7, cooldownMs: 150, pitchJitter: 0.06, positional: true },
+  wave_start: { volume: 0.85, cooldownMs: 1500, pitchJitter: 0, positional: false },
+  wave_clear: { volume: 0.8, cooldownMs: 1500, pitchJitter: 0, positional: false },
+  overheat: { volume: 0.55, cooldownMs: 200, pitchJitter: 0.08, positional: true },
 };
 
 /** Global audio tuning. */

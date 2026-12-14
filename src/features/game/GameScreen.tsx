@@ -6,11 +6,14 @@ import { PauseMenu } from '../pause/PauseMenu';
 import { canFullscreen, isFullscreen, toggleFullscreen } from '../../utils/fullscreen';
 import { GameRenderer } from '../../game/rendering/GameRenderer';
 import { LocalSession } from '../../game/session/LocalSession';
-import type { GameSession, HudSnapshot } from '../../game/session/types';
+import type { BuildTool, GameSession, HudSnapshot } from '../../game/session/types';
 import { GameOver } from '../game-over/GameOver';
 import { ConnectionNotice, DangerVignette, Hud, PlayerLabel, UnlockNotice } from '../hud/Hud';
 import { Scoreboard, SpectatorBanner } from '../hud/Scoreboard';
 import { WeaponBar } from '../hud/WeaponBar';
+import { BUILD_HOTKEYS, BuildBar } from '../hud/BuildBar';
+import { DefenceHud } from '../hud/DefenceHud';
+import { BuildTray } from '../touch/BuildTray';
 import { PerfOverlay } from '../../dev/PerfOverlay';
 import { TouchInput } from '../../game/touch/TouchInput';
 import { useDeviceMode } from '../../hooks/useDeviceMode';
@@ -55,6 +58,9 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
   const [snap, setSnap] = useState<HudSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [userPaused, setUserPaused] = useState(false);
+  // Defence: what the pointer builds with (null = shooting as normal). The ref lets key handlers read the latest value.
+  const [tool, setTool] = useState<BuildTool>(null);
+  const toolRef = useRef<BuildTool>(null);
 
   /** Writes the current local run to browser storage (does nothing online or once the run is over). */
   const saveNow = useCallback((): void => {
@@ -84,6 +90,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
       return;
     }
     renderer.playerLabel = labelRef.current;
+    renderer.onBuildCancel = () => setTool(null);
     const session = createRef.current(renderer);
     const off = session.onState((s) => {
       snapRef.current = s;
@@ -119,6 +126,11 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return;
       if (snapRef.current?.gameOver) return;
+      // While building, Esc backs out of build mode instead of opening the pause menu.
+      if (toolRef.current) {
+        setTool(null);
+        return;
+      }
       setUserPaused((p) => {
         if (!p) saveNow();
         return !p;
@@ -180,8 +192,45 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
     sessionRef.current?.setPaused(paused || (userPaused && !online));
   }, [paused, userPaused, online]);
 
+  // Menus, game over and being dead switch building off without forgetting the chosen tool.
+  const dead = snap ? !snap.localAlive : false;
+  const activeTool: BuildTool = userPaused || paused || gameOver || dead ? null : tool;
+  useEffect(() => {
+    toolRef.current = activeTool;
+    rendererRef.current?.setBuildTool(activeTool);
+  }, [activeTool]);
+
+  // Defence hotkeys: B toggles build mode; in build mode 1-3 pick a structure, R repairs, X sells; G starts the next wave.
+  useEffect(() => {
+    /**
+     * Handles the Defence keys.
+     * @param e Keyboard event.
+     */
+    const onBuildKey = (e: KeyboardEvent): void => {
+      const cur = snapRef.current;
+      if (!cur?.defence || cur.gameOver || userPaused || e.repeat) return;
+      if (e.code === 'KeyB') {
+        setTool((t) => (t ? null : 'barricade'));
+        return;
+      }
+      if (e.code === 'KeyG' && cur.defence.phase === 'build') {
+        sessionRef.current?.build({ kind: 'startWave' });
+        return;
+      }
+      if (!toolRef.current) return;
+      const slot = /^Digit(\d)$/.exec(e.code);
+      if (slot) {
+        const kind = BUILD_HOTKEYS[Number(slot[1]) - 1];
+        if (kind) setTool(kind);
+      } else if (e.code === 'KeyR') setTool('repair');
+      else if (e.code === 'KeyX') setTool('sell');
+    };
+    window.addEventListener('keydown', onBuildKey);
+    return () => window.removeEventListener('keydown', onBuildKey);
+  }, [userPaused]);
+
   // Desktop only, and only while actually playing: menus, game over and being downed bring the normal cursor back.
-  const hideCursor = !isTouch && !userPaused && !paused && !gameOver && (snap?.localAlive ?? true);
+  const hideCursor = !isTouch && !userPaused && !paused && !gameOver && (snap?.localAlive ?? true) && activeTool === null;
 
   if (error) {
     return (
@@ -204,7 +253,26 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
       {snap && <DangerVignette snap={snap} />}
       {snap && <Hud snap={snap} />}
       {snap && <Scoreboard snap={snap} />}
-      {snap && <WeaponBar snap={snap} onSelect={isTouch ? (id) => sessionRef.current?.selectWeapon(id) : undefined} />}
+      {snap?.defence && (
+        <DefenceHud snap={snap} showKeys={!isTouch} onStartWave={() => sessionRef.current?.build({ kind: 'startWave' })} />
+      )}
+      {snap && snap.defence && !isTouch && activeTool !== null ? (
+        <BuildBar options={snap.defence.options} tool={activeTool} onTool={setTool} />
+      ) : (
+        // On a phone the build tray takes the bottom of the screen while it is open.
+        snap && !(isTouch && activeTool !== null) && <WeaponBar snap={snap} onSelect={isTouch ? (id) => sessionRef.current?.selectWeapon(id) : undefined} />
+      )}
+      {snap?.defence && isTouch && !userPaused && !paused && (
+        <BuildTray snap={snap} tool={activeTool} onTool={setTool} viewRef={rendererRef} onBuild={(cmd) => sessionRef.current?.build(cmd)} />
+      )}
+      {snap?.defence && !isTouch && activeTool === null && !snap.gameOver && snap.localAlive && (
+        <button
+          onClick={() => setTool('barricade')}
+          className="absolute bottom-4 left-4 z-20 cursor-pointer border-[3px] border-black bg-ink-900/90 px-3 py-2 font-display text-sm uppercase tracking-wide text-bone shadow-crate hover:border-hazard hover:text-hazard active:translate-y-0.5"
+        >
+          <span className="mr-2 border-2 border-black bg-ink-700 px-1 text-xs text-hazard">B</span>Build
+        </button>
+      )}
       {isTouch && <TouchControls input={touch} />}
       {snap?.notice && <UnlockNotice text={snap.notice} />}
       {snap && !snap.localAlive && !snap.gameOver && snap.spectating && <SpectatorBanner name={snap.spectating} bleedSeconds={snap.bleedSeconds} reviveProgress={snap.reviveProgress} />}

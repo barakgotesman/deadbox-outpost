@@ -3,6 +3,7 @@ import { EnemiesPage } from '../features/guide/EnemiesPage';
 import { GuideLayout } from '../features/guide/GuideLayout';
 import { HowToPlayPage } from '../features/guide/HowToPlayPage';
 import { ModesPage } from '../features/guide/ModesPage';
+import { StructuresPage } from '../features/guide/StructuresPage';
 import { WeaponsPage } from '../features/guide/WeaponsPage';
 import { useDeviceMode } from '../hooks/useDeviceMode';
 import { MenuRoute } from './MenuRoute';
@@ -14,7 +15,7 @@ import { PlayRoute } from './PlayRoute';
  * on screen (a rotate prompt covers it and pauses the game); menus, the lobby and the guide work in portrait.
  *
  * Routes: `/` main menu, `/play` a local run, `/room/host` and `/room/join` the LAN flow, and
- * `/guide/...` the field guide (how to play, game modes, weapons, enemies).
+ * `/guide/...` the field guide (how to play, game modes, weapons, structures, enemies).
  */
 export function App() {
   const { isTouch, isPortrait } = useDeviceMode();
@@ -30,6 +31,7 @@ export function App() {
         <Route path="how-to-play" element={<HowToPlayPage />} />
         <Route path="modes" element={<ModesPage />} />
         <Route path="weapons" element={<WeaponsPage />} />
+        <Route path="structures" element={<StructuresPage />} />
         <Route path="enemies" element={<EnemiesPage />} />
       </Route>
       {/* Unknown addresses fall back to the menu instead of a blank page. */}

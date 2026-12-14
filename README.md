@@ -2,7 +2,7 @@
 
 Original browser top-down zombie-survival shooter. Read `CLAUDE.md` for the full brief.
 
-**POC scope:** Classic mode, single player, pistol, one zombie type, endless horde, combo score, game over. No server, no Defence mode, no extra weapons yet.
+**Scope:** Classic mode (open arena, combo score, unlockable guns, five enemy types, LAN co-op) and Defence mode (single player for now: hold a survival outpost against waves, earn money, build barricades and turrets). See the field guide in the game (`/guide`) and `docs/gameplay.md`.
 
 ## Commands
 
@@ -40,6 +40,14 @@ The run autosaves to `localStorage` every 5 s, on pause, when the tab is hidden 
 iPhone Safari cannot enter fullscreen from a web page. Use Share, then "Add to Home Screen", and open the game from the new icon (the start screen shows this tip on iPhone).
 
 Touch devices are forced into landscape (a rotate prompt pauses the game in portrait). Left thumb moves with a floating stick. The game **auto-aims and auto-fires at the nearest enemy** in range; dragging the right-hand stick overrides it with manual aim (and fires while held). Weapon buttons at the bottom are tappable. For desktop testing in dev, open the page with `?touch=1`.
+
+## Defence mode
+
+Pick **Defence** from the mode dialog when starting a new game. Waves of zombies march on the outpost in the middle of the map; if it falls, the run is over. Kills pay money (yours alone), and you spend it on barricades, machine-gun turrets and rocket turrets (desktop: `B` opens the build bar; phone: the Build button and a drag-to-place tray). Turrets overheat and need to cool, buildings show damage as cracks and smoke (no health bars), and the base cannot be repaired. All numbers live in `shared/config/defence.ts`. Defence is single-player for now; LAN co-op for it is the next step (design in `docs/protocol.md`).
+
+## Developer URL flags
+
+Only in `npm run dev`: add `?money` to the address (for example `http://localhost:5173/?money`) and every player always has plenty of money, so Defence building can be tested freely. `?hurt` starts a new Defence run with the base and structures damaged, to check the cracks and smoke. `?arsenal` unlocks every weapon (open `/play?arsenal` directly) and `?touch` forces the phone controls on a desktop.
 
 ## Pages and routes
 

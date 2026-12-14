@@ -6,6 +6,7 @@ const TABS = [
   { to: '/guide/how-to-play', label: 'How to play' },
   { to: '/guide/modes', label: 'Game modes' },
   { to: '/guide/weapons', label: 'Weapons' },
+  { to: '/guide/structures', label: 'Structures' },
   { to: '/guide/enemies', label: 'Enemies' },
 ] as const;
 

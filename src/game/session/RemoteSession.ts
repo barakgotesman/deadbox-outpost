@@ -110,6 +110,11 @@ export class RemoteSession implements GameSession {
     this.pendingSelect = id;
   }
 
+  /** Defence is not available over the LAN yet (a later pass adds the protocol messages), so build commands are ignored. */
+  build(): void {
+    // Intentionally empty: LAN matches are Classic only for now.
+  }
+
   /**
    * Subscribes to throttled HUD snapshots.
    * @param cb Listener.

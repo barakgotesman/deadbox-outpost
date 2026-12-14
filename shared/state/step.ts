@@ -1,3 +1,4 @@
+import { DEFENCE, STRUCTURES } from '../config/defence';
 import {
   ARENA_HALF_SIZE,
   PLAYER,
@@ -20,10 +21,12 @@ import { muzzlePosition } from '../engine/aim';
 import { OBSTACLES } from '../engine/arena';
 import { findBarrelSpot } from '../engine/barrels';
 import { pickupInterval } from '../engine/pickups';
-import { rayCircle, resolveStatic } from '../engine/collision';
+import { pushOutOfCircle, rayCircle, resolveStatic, type Vec2 } from '../engine/collision';
 import { registerKill, tickCombo } from '../engine/combo';
 import { nextFloat, nextRange } from '../engine/rng';
 import { SpatialGrid } from '../engine/spatialGrid';
+import { applyBuild } from '../engine/structures';
+import { clearBonus, waveKind, waveSize } from '../engine/waves';
 import { EMPTY_INPUT, type Barrel, type GameState, type InputSnapshot, type Player, type Zombie } from './types';
 
 const grid = new SpatialGrid(SEPARATION_CELL_SIZE);
@@ -31,6 +34,19 @@ const grid = new SpatialGrid(SEPARATION_CELL_SIZE);
 const scratch = { x: 0, z: 0 };
 /** Reused for the barrel-tip position so firing allocates nothing. */
 const muzzleScratch = { x: 0, z: 0 };
+
+/**
+ * Pushes `scratch` out of everything solid: trees and rocks, barrels, and (in Defence) structures and the base,
+ * then keeps it inside the arena.
+ * @param state Game state.
+ * @param radius Radius of the thing being moved.
+ */
+function resolveWorld(state: GameState, radius: number): void {
+  resolveStatic(scratch, radius, OBSTACLES, ARENA_HALF_SIZE);
+  resolveStatic(scratch, radius, state.barrels, ARENA_HALF_SIZE);
+  if (state.structures.length > 0) resolveStatic(scratch, radius, state.structures, ARENA_HALF_SIZE);
+  if (state.base) pushOutOfCircle(scratch, radius, state.base);
+}
 
 /**
  * Clamps a number to [-1, 1], mapping NaN to 0 (inputs are untrusted once networked).
@@ -92,20 +108,29 @@ export function step(state: GameState, input: InputSnapshot | readonly InputSnap
     const inp = inputs[i] ?? EMPTY_INPUT;
     movePlayer(state, state.players[i], inp, dt);
     aimAndFire(state, state.players[i], inp, dt);
+    if (inp.build) applyBuild(state, state.players[i], inp.build);
   }
-  spawnZombies(state);
+  const defence = state.mode === 'defence';
+  // Classic keeps a time-based horde target; Defence sends numbered waves with build breaks between them.
+  if (defence) updateWave(state, dt);
+  else spawnZombies(state);
   updateBarrels(state, dt);
   updateZombies(state, dt);
+  if (defence) updateTurrets(state, dt);
   updateProjectiles(state, dt);
+  if (defence) removeDestroyed(state);
   updatePickups(state, dt);
   for (const p of state.players) tickCombo(p.combo, dt);
-  updateRevives(state, dt);
+  // Defence players respawn at the base; Classic players can be revived once by a teammate.
+  if (defence) updateRespawns(state, dt);
+  else updateRevives(state, dt);
 
   state.tick++;
   state.time += dt;
 
-  // The match ends when every player is down (a spectating player does not keep it alive).
-  if (state.players.every((p) => p.hp <= 0)) {
+  // Classic ends when every player is down (a spectating player does not keep it alive); Defence when the base falls.
+  const lost = defence ? (state.base?.hp ?? 0) <= 0 : state.players.every((p) => p.hp <= 0);
+  if (lost) {
     state.gameOver = true;
     state.events.push({ type: 'gameOver' });
   }
@@ -185,8 +210,7 @@ function movePlayer(state: GameState, p: Player, input: InputSnapshot, dt: numbe
   const speed = PLAYER.speed * weightFactor(p.weapon);
   scratch.x = p.x + (mx * speed + p.kickX) * dt;
   scratch.z = p.z + (mz * speed + p.kickZ) * dt;
-  resolveStatic(scratch, PLAYER.radius, OBSTACLES, ARENA_HALF_SIZE);
-  resolveStatic(scratch, PLAYER.radius, state.barrels, ARENA_HALF_SIZE);
+  resolveWorld(state, PLAYER.radius);
   p.x = scratch.x;
   p.z = scratch.z;
   // Recoil push fades out exponentially so a shot is a short shove, not a drift.
@@ -264,20 +288,28 @@ function aimAndFire(state: GameState, p: Player, input: InputSnapshot, dt: numbe
   }
 }
 
+/** What a traced ray ran into first. Reused between calls so firing allocates nothing. */
+interface RayHit {
+  /** Distance travelled (m): to the nearest solid thing, or the full range. */
+  dist: number;
+  barrel: Barrel | null;
+  zombie: Zombie | null;
+}
+
+const rayHit: RayHit = { dist: 0, barrel: null, zombie: null };
+
 /**
- * Casts one hitscan ray: it ends at the nearest of an obstacle, a zombie or max range.
+ * Traces a hitscan ray: it ends at the nearest of a tree or rock, a barrel, a zombie or max range. Friendly
+ * structures never block it, so players and turrets shoot over their own barricades. Returns a shared scratch object.
  * @param state Game state.
- * @param p The shooter (credited with hits; bullets never hurt other players).
- * @param def Weapon stats.
- * @param ox Ray origin x (the muzzle).
- * @param oz Ray origin z (the muzzle).
- * @param angle Ray angle (0 = +Z, matching the character yaw convention).
- * @param first True for the first ray of a trigger pull (drives one-per-shot effects like recoil).
+ * @param ox Ray origin x.
+ * @param oz Ray origin z.
+ * @param dx Unit direction x.
+ * @param dz Unit direction z.
+ * @param range Maximum distance (m).
  */
-function fireRay(state: GameState, p: Player, def: WeaponDef, ox: number, oz: number, angle: number, first: boolean): void {
-  const dx = Math.sin(angle);
-  const dz = Math.cos(angle);
-  let best: number = def.range;
+function traceRay(state: GameState, ox: number, oz: number, dx: number, dz: number, range: number): RayHit {
+  let best: number = range;
   for (const o of OBSTACLES) {
     const d = rayCircle(ox, oz, dx, dz, o.x, o.z, o.radius);
     if (d >= 0 && d < best) best = d;
@@ -302,25 +334,75 @@ function fireRay(state: GameState, p: Player, def: WeaponDef, ox: number, oz: nu
       targetBarrel = null;
     }
   }
-  const toX = ox + dx * best;
-  const toZ = oz + dz * best;
-  state.events.push({ type: 'shot', player: p.id, weapon: p.weapon, fromX: ox, fromZ: oz, toX, toZ, first });
-  if (targetBarrel) {
-    targetBarrel.hp -= def.damage;
-    targetBarrel.owner = p.id;
+  rayHit.dist = best;
+  rayHit.barrel = targetBarrel;
+  rayHit.zombie = target;
+  return rayHit;
+}
+
+/**
+ * Applies the damage of a traced ray to whatever it hit, crediting `ownerId` (bullets never hurt players).
+ * @param state Game state (mutated).
+ * @param ownerId Player credited with the hit (a turret's owner for turret shots).
+ * @param damage Damage per hit.
+ * @param knockback Shove along the shot (m) before the enemy's own resistance.
+ * @param dx Unit direction x.
+ * @param dz Unit direction z.
+ * @param toX Where the ray ended, x.
+ * @param toZ Where the ray ended, z.
+ * @param hit What the ray hit.
+ * @param byTurret True for a turret's shot: any kill it causes pays money but does not build combo.
+ */
+function applyRayHit(
+  state: GameState,
+  ownerId: number,
+  damage: number,
+  knockback: number,
+  dx: number,
+  dz: number,
+  toX: number,
+  toZ: number,
+  hit: RayHit,
+  byTurret: boolean,
+): void {
+  const { barrel, zombie } = hit;
+  if (barrel) {
+    barrel.hp -= damage;
+    barrel.owner = ownerId;
     // A barrel shot to pieces goes off this tick; one lit by a blast waits out its chain delay.
-    if (targetBarrel.hp <= 0 && targetBarrel.fuse === -1) targetBarrel.fuse = 0;
+    if (barrel.hp <= 0 && barrel.fuse === -1) barrel.fuse = 0;
     state.events.push({ type: 'barrelHit', x: toX, z: toZ, dirX: dx, dirZ: dz });
   }
-  if (target) {
-    target.hp -= def.damage;
-    target.lastHitBy = p.id;
+  if (zombie) {
+    zombie.hp -= damage;
+    zombie.lastHitBy = ownerId;
+    zombie.lastHitTurret = byTurret;
     // Shove the zombie along the shot; the movement pass resolves any collision this causes.
-    const shove = def.knockback * ENEMIES[target.kind].knockbackFactor;
-    target.x += dx * shove;
-    target.z += dz * shove;
+    const shove = knockback * ENEMIES[zombie.kind].knockbackFactor;
+    zombie.x += dx * shove;
+    zombie.z += dz * shove;
     state.events.push({ type: 'hit', x: toX, z: toZ, dirX: dx, dirZ: dz });
   }
+}
+
+/**
+ * Casts one hitscan ray from a player's gun and applies it.
+ * @param state Game state.
+ * @param p The shooter (credited with hits; bullets never hurt other players).
+ * @param def Weapon stats.
+ * @param ox Ray origin x (the muzzle).
+ * @param oz Ray origin z (the muzzle).
+ * @param angle Ray angle (0 = +Z, matching the character yaw convention).
+ * @param first True for the first ray of a trigger pull (drives one-per-shot effects like recoil).
+ */
+function fireRay(state: GameState, p: Player, def: WeaponDef, ox: number, oz: number, angle: number, first: boolean): void {
+  const dx = Math.sin(angle);
+  const dz = Math.cos(angle);
+  const hit = traceRay(state, ox, oz, dx, dz, def.range);
+  const toX = ox + dx * hit.dist;
+  const toZ = oz + dz * hit.dist;
+  state.events.push({ type: 'shot', player: p.id, weapon: p.weapon, fromX: ox, fromZ: oz, toX, toZ, first });
+  applyRayHit(state, p.id, def.damage, def.knockback, dx, dz, toX, toZ, hit, false);
 }
 
 /**
@@ -352,6 +434,32 @@ function pickKind(state: GameState): EnemyKind {
 }
 
 /**
+ * Builds a zombie of a kind at a point. Speed and timers are jittered from the state RNG so a horde does not move in lockstep.
+ * @param state Game state (RNG advances, next id is taken).
+ * @param kind Enemy kind.
+ * @param x Spawn x.
+ * @param z Spawn z.
+ */
+function createZombie(state: GameState, kind: EnemyKind, x: number, z: number): Zombie {
+  const def = ENEMIES[kind];
+  return {
+    id: state.nextId++,
+    kind,
+    x,
+    z,
+    prevX: x,
+    prevZ: z,
+    hp: def.hp,
+    speed: def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance),
+    attackCooldown: 0,
+    lastHitBy: 0,
+    blinkTimer: def.blink ? def.blink.interval + nextRange(state.rng, 0, def.blink.intervalVariance) : 0,
+    telegraph: 0,
+    shootTimer: def.ranged ? def.ranged.interval + nextRange(state.rng, 0, def.ranged.intervalVariance) : 0,
+  };
+}
+
+/**
  * Spawns zombies on the arena edge until the time-based population target is met.
  * @param state Game state.
  */
@@ -374,23 +482,7 @@ function spawnZombies(state: GameState): void {
       const x = edge === 0 ? -lim : edge === 1 ? lim : along;
       const z = edge === 2 ? -lim : edge === 3 ? lim : along;
       if (living.some((p) => Math.hypot(x - p.x, z - p.z) < SPAWN.minPlayerDistance)) continue;
-      const kind = pickKind(state);
-      const def = ENEMIES[kind];
-      state.zombies.push({
-        id: state.nextId++,
-        kind,
-        x,
-        z,
-        prevX: x,
-        prevZ: z,
-        hp: def.hp,
-        speed: def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance),
-        attackCooldown: 0,
-        lastHitBy: 0,
-        blinkTimer: def.blink ? def.blink.interval + nextRange(state.rng, 0, def.blink.intervalVariance) : 0,
-        telegraph: 0,
-        shootTimer: def.ranged ? def.ranged.interval + nextRange(state.rng, 0, def.ranged.intervalVariance) : 0,
-      });
+      state.zombies.push(createZombie(state, pickKind(state), x, z));
       break;
     }
   }
@@ -404,7 +496,7 @@ function spawnZombies(state: GameState): void {
  * @param blink Its blink tuning.
  * @param def Its stats (collision radius).
  * @param dist Current distance to the target player.
- * @param target The player it is hunting (it lands in a ring around them).
+ * @param target What it is hunting: a player or the base (it lands in a ring around it).
  * @param dt Tick length.
  * @returns True while the enemy is charging and must not move or attack this tick.
  */
@@ -414,7 +506,7 @@ function updateBlink(
   blink: BlinkDef,
   def: EnemyDef,
   dist: number,
-  target: Player,
+  target: Vec2,
   dt: number,
 ): boolean {
   if (z.telegraph > 0) {
@@ -425,8 +517,7 @@ function updateBlink(
     scratch.x = target.x + Math.sin(angle) * r;
     scratch.z = target.z + Math.cos(angle) * r;
     // Push the landing point out of obstacles and back inside the arena.
-    resolveStatic(scratch, def.radius, OBSTACLES, ARENA_HALF_SIZE);
-    resolveStatic(scratch, def.radius, state.barrels, ARENA_HALF_SIZE);
+    resolveWorld(state, def.radius);
     const fromX = z.x;
     const fromZ = z.z;
     z.x = scratch.x;
@@ -481,6 +572,49 @@ function updateBarrels(state: GameState, dt: number): void {
 }
 
 /**
+ * Damages and shoves every enemy inside a blast. Damage and shove fall off linearly from the centre; the kill
+ * credit goes to `ownerId`. Shared by barrels and rocket turrets.
+ * @param state Game state (mutated).
+ * @param x Blast centre x.
+ * @param z Blast centre z.
+ * @param radius Blast radius (m).
+ * @param damage Damage at the centre.
+ * @param minFraction Fraction of `damage` still dealt at the very edge.
+ * @param knockback Shove at the centre (m), before the enemy's own resistance.
+ * @param ownerId Player credited with any kills.
+ * @param byTurret True for a rocket turret's blast: kills pay money but do not build combo.
+ */
+function blastZombies(
+  state: GameState,
+  x: number,
+  z: number,
+  radius: number,
+  damage: number,
+  minFraction: number,
+  knockback: number,
+  ownerId: number,
+  byTurret: boolean,
+): void {
+  for (const e of state.zombies) {
+    if (e.hp <= 0) continue;
+    const dx = e.x - x;
+    const dz = e.z - z;
+    const d = Math.hypot(dx, dz);
+    if (d >= radius) continue;
+    const f = 1 - d / radius;
+    e.hp -= damage * (minFraction + (1 - minFraction) * f);
+    e.lastHitBy = ownerId;
+    e.lastHitTurret = byTurret;
+    // Throw it away from the centre; the movement pass then resolves any collision this causes.
+    const nx = d > 1e-4 ? dx / d : 1;
+    const nz = d > 1e-4 ? dz / d : 0;
+    const shove = knockback * f * ENEMIES[e.kind].knockbackFactor;
+    e.x += nx * shove;
+    e.z += nz * shove;
+  }
+}
+
+/**
  * Detonates a barrel: damages and shoves enemies, hurts and shoves the player who shot it (never their
  * teammates: friendly fire is off), and lights other
  * barrels in range so they chain (further ones go off a little later, which reads as a wave).
@@ -491,23 +625,7 @@ function updateBarrels(state: GameState, dt: number): void {
 function explode(state: GameState, b: Barrel): void {
   const R = BARRELS.blastRadius;
   state.events.push({ type: 'explosion', x: b.x, z: b.z, radius: R });
-
-  for (const z of state.zombies) {
-    if (z.hp <= 0) continue;
-    const dx = z.x - b.x;
-    const dz = z.z - b.z;
-    const d = Math.hypot(dx, dz);
-    if (d >= R) continue;
-    const f = 1 - d / R;
-    z.hp -= BARRELS.zombieDamage * (BARRELS.zombieMinFraction + (1 - BARRELS.zombieMinFraction) * f);
-    z.lastHitBy = b.owner;
-    // Throw it away from the centre; the movement pass then resolves any collision this causes.
-    const nx = d > 1e-4 ? dx / d : 1;
-    const nz = d > 1e-4 ? dz / d : 0;
-    const shove = BARRELS.zombieKnockback * f * ENEMIES[z.kind].knockbackFactor;
-    z.x += nx * shove;
-    z.z += nz * shove;
-  }
+  blastZombies(state, b.x, b.z, R, BARRELS.zombieDamage, BARRELS.zombieMinFraction, BARRELS.zombieKnockback, b.owner, false);
 
   // Only the shooter is at risk, so a barrel is a danger to use rather than to be near.
   const p = state.players.find((pl) => pl.id === b.owner);
@@ -687,6 +805,7 @@ function updateProjectiles(state: GameState, dt: number): void {
         }
       }
     }
+    if (alive && state.mode === 'defence') alive = !projectileHitsStructure(state, pr);
     if (alive) projectiles[write++] = pr;
   }
   projectiles.length = write;
@@ -699,6 +818,7 @@ function updateProjectiles(state: GameState, dt: number): void {
  */
 function updateZombies(state: GameState, dt: number): void {
   const { zombies } = state;
+  const base = state.mode === 'defence' ? state.base : null;
 
   // Rebuild the neighbour grid so separation checks only touch nearby zombies.
   grid.clear();
@@ -708,13 +828,16 @@ function updateZombies(state: GameState, dt: number): void {
     const z = zombies[i];
     if (z.hp <= 0) continue;
     const def = ENEMIES[z.kind];
-    const reach = def.radius + PLAYER.radius + def.attackReach;
-    // Each enemy hunts the nearest living player; with everyone down the horde just stands.
-    const player = nearestAlivePlayer(state, z.x, z.z);
-    if (!player) continue;
+    // Classic: hunt the nearest living player; with everyone down the horde just stands. Defence: chase a player
+    // who is close, otherwise march on the base (which is also what they chew on when barricades are in the way).
+    let player = nearestAlivePlayer(state, z.x, z.z);
+    if (base && !(player && Math.hypot(player.x - z.x, player.z - z.z) <= DEFENCE.aggroRadius)) player = null;
+    const focus: Vec2 | null = player ?? base;
+    if (!focus) continue;
+    const reach = def.radius + (player ? PLAYER.radius : (base?.radius ?? 0)) + def.attackReach;
 
-    let dx = player.x - z.x;
-    let dz = player.z - z.z;
+    let dx = focus.x - z.x;
+    let dz = focus.z - z.z;
     const dist = Math.hypot(dx, dz);
     if (dist > 1e-4) {
       dx /= dist;
@@ -722,7 +845,7 @@ function updateZombies(state: GameState, dt: number): void {
     }
 
     // Teleporters stand frozen while charging a blink: no movement and no attack.
-    if (def.blink && updateBlink(state, z, def.blink, def, dist, player, dt)) continue;
+    if (def.blink && updateBlink(state, z, def.blink, def, dist, focus, dt)) continue;
     // Ranged enemies stand still while winding up a throw.
     if (def.ranged && updateRanged(state, z, def.ranged, def, dist, dx, dz, dt)) continue;
 
@@ -757,17 +880,21 @@ function updateZombies(state: GameState, dt: number): void {
         : 0;
     scratch.x = z.x + (dx * advance * z.speed + sx * z.speed) * dt;
     scratch.z = z.z + (dz * advance * z.speed + sz * z.speed) * dt;
-    resolveStatic(scratch, def.radius, OBSTACLES, ARENA_HALF_SIZE);
-    resolveStatic(scratch, def.radius, state.barrels, ARENA_HALF_SIZE);
+    resolveWorld(state, def.radius);
     z.x = scratch.x;
     z.z = scratch.z;
 
     // Contact attack with a per-zombie cooldown.
     z.attackCooldown = Math.max(0, z.attackCooldown - dt);
-    if (dist <= reach && z.attackCooldown <= 0 && player.hp > 0) {
-      z.attackCooldown = def.attackCooldown;
-      player.hp = Math.max(0, player.hp - def.contactDamage);
-      state.events.push({ type: 'playerHurt', player: player.id, amount: def.contactDamage });
+    if (z.attackCooldown <= 0) {
+      if (player && dist <= reach && player.hp > 0) {
+        z.attackCooldown = def.attackCooldown;
+        player.hp = Math.max(0, player.hp - def.contactDamage);
+        state.events.push({ type: 'playerHurt', player: player.id, amount: def.contactDamage });
+      } else if (base) {
+        // Anything solid touching the zombie is fair game: a wall in its way, a turret, or the house itself.
+        attackSolid(state, z, def);
+      }
     }
   }
 
@@ -779,12 +906,24 @@ function updateZombies(state: GameState, dt: number): void {
       zombies[write++] = z;
       continue;
     }
-    // The kill, its points and its combo belong to whoever last damaged the enemy.
+    // The kill belongs to whoever last damaged the enemy (a turret's owner for turret kills).
     const killer = state.players.find((p) => p.id === z.lastHitBy) ?? state.players[0];
+    const defence = state.mode === 'defence';
+    const bounty = defence ? ENEMIES[z.kind].bounty : 0;
+    if (defence && z.lastHitTurret) {
+      // A turret kill pays the bounty and counts as a kill, but earns no score, combo, unlock or ammo:
+      // those stay rewards for the player's own shooting, so nobody can idle while turrets build their multiplier.
+      killer.kills++;
+      killer.money += bounty;
+      state.events.push({ type: 'kill', player: killer.id, x: z.x, z: z.z, dirX: killer.dirX, dirZ: killer.dirZ, points: 0, multiplier: 1, money: bounty });
+      continue;
+    }
     const mult = registerKill(killer.combo);
     const points = ENEMIES[z.kind].killScore * mult;
     killer.score += points;
     killer.kills++;
+    // Defence pays money for kills, separate from score.
+    killer.money += bounty;
     grantKillRewards(state, killer);
     state.events.push({
       type: 'kill',
@@ -795,6 +934,7 @@ function updateZombies(state: GameState, dt: number): void {
       dirZ: killer.dirZ,
       points,
       multiplier: mult,
+      ...(defence ? { money: bounty } : {}),
     });
   }
   zombies.length = write;
@@ -818,5 +958,240 @@ function grantKillRewards(state: GameState, p: Player): void {
     p.ammo[u.weapon] = WEAPONS[u.weapon].startAmmo ?? 0;
     p.weapon = u.weapon;
     state.events.push({ type: 'unlock', player: p.id, weapon: u.weapon });
+  }
+}
+
+/**
+ * Lets an enemy hit the nearest solid structure (or the base) it is touching, if any. Enemies keep walking into
+ * barricades that block them, so this is what makes a barricade actually get chewed through.
+ * @param state Game state (mutated).
+ * @param z The attacking enemy (its cooldown is reset on a hit).
+ * @param def Its stats.
+ */
+function attackSolid(state: GameState, z: Zombie, def: EnemyDef): void {
+  let best: { x: number; z: number; radius: number; hp: number } | null = null;
+  let bestGap = def.attackReach;
+  for (const st of state.structures) {
+    const gap = Math.hypot(z.x - st.x, z.z - st.z) - (def.radius + st.radius);
+    if (gap <= bestGap) {
+      bestGap = gap;
+      best = st;
+    }
+  }
+  const base = state.base;
+  if (base && Math.hypot(z.x - base.x, z.z - base.z) - (def.radius + base.radius) <= bestGap) best = base;
+  if (!best) return;
+  z.attackCooldown = def.attackCooldown;
+  best.hp -= def.contactDamage * DEFENCE.structureDamageFactor;
+  // The hit lands on the side facing the attacker.
+  const d = Math.hypot(z.x - best.x, z.z - best.z) || 1;
+  state.events.push({ type: 'structureHit', x: best.x + ((z.x - best.x) / d) * best.radius, z: best.z + ((z.z - best.z) / d) * best.radius, base: best === base });
+}
+
+/**
+ * Whether an enemy projectile has struck a structure or the base; if so it damages it (the caller removes the projectile).
+ * @param state Game state (mutated).
+ * @param pr The projectile.
+ * @returns True if it hit something.
+ */
+function projectileHitsStructure(state: GameState, pr: { x: number; z: number; radius: number; damage: number }): boolean {
+  for (const st of state.structures) {
+    if (Math.hypot(pr.x - st.x, pr.z - st.z) < st.radius + pr.radius) {
+      st.hp -= pr.damage * DEFENCE.structureDamageFactor;
+      state.events.push({ type: 'structureHit', x: pr.x, z: pr.z, base: false });
+      return true;
+    }
+  }
+  const base = state.base;
+  if (base && Math.hypot(pr.x - base.x, pr.z - base.z) < base.radius + pr.radius) {
+    base.hp -= pr.damage * DEFENCE.structureDamageFactor;
+    state.events.push({ type: 'structureHit', x: pr.x, z: pr.z, base: true });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Removes structures that ran out of HP (with an event each) and clamps the base at zero. Run after everything that can damage them.
+ * @param state Game state (mutated).
+ */
+function removeDestroyed(state: GameState): void {
+  const { structures } = state;
+  let write = 0;
+  for (let i = 0; i < structures.length; i++) {
+    const st = structures[i];
+    if (st.hp > 0) {
+      structures[write++] = st;
+      continue;
+    }
+    state.events.push({ type: 'structureDestroyed', structure: st.kind, x: st.x, z: st.z });
+  }
+  structures.length = write;
+  const base = state.base;
+  if (base && base.hp <= 0) {
+    // The match ends this tick, so the fall is announced exactly once.
+    base.hp = 0;
+    state.events.push({ type: 'structureDestroyed', structure: 'base', x: base.x, z: base.z });
+  }
+}
+
+/**
+ * Turrets pick the nearest enemy in range, turn toward it and shoot. Machine guns fire a hitscan bullet (the same
+ * ray as a player's gun, credited to the turret's owner); rocket turrets drop a blast on the target.
+ * @param state Game state (RNG advances for bullet spread).
+ * @param dt Tick length.
+ */
+function updateTurrets(state: GameState, dt: number): void {
+  for (const st of state.structures) {
+    if (st.kind === 'barricade') continue;
+    const def = STRUCTURES[st.kind];
+    st.cooldown = Math.max(0, st.cooldown - dt);
+    // An overheated turret is out of action: it only cools, and fires again once it is down to its resume level.
+    if (st.overheated) {
+      st.heat = Math.max(0, st.heat - def.coolPerSecond * dt);
+      if (st.heat <= def.resumeHeat) st.overheated = false;
+      continue;
+    }
+    let target: Zombie | null = null;
+    let bestD2 = def.range * def.range;
+    for (const z of state.zombies) {
+      if (z.hp <= 0) continue;
+      const d2 = (z.x - st.x) * (z.x - st.x) + (z.z - st.z) * (z.z - st.z);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        target = z;
+      }
+    }
+    if (!target) {
+      // Nothing to shoot at: the barrel gets to cool.
+      st.heat = Math.max(0, st.heat - def.coolPerSecond * dt);
+      continue;
+    }
+    st.angle = Math.atan2(target.x - st.x, target.z - st.z);
+    if (st.cooldown > 0) continue;
+    st.cooldown = def.fireInterval;
+    // Every shot heats the weapon; at full heat it locks up until it has cooled (the player sees steam).
+    st.heat += def.heatPerShot;
+    if (st.heat >= 1) {
+      st.heat = 1;
+      st.overheated = true;
+      state.events.push({ type: 'turretOverheat', structure: st.kind, x: st.x, z: st.z });
+    }
+    // The barrel tip sits just outside the turret body, toward the target.
+    const ox = st.x + Math.sin(st.angle) * (st.radius + 0.4);
+    const oz = st.z + Math.cos(st.angle) * (st.radius + 0.4);
+    if (st.kind === 'mgTurret') {
+      const aim = Math.atan2(target.x - ox, target.z - oz);
+      const angle = def.spread > 0 ? aim + nextRange(state.rng, -def.spread / 2, def.spread / 2) : aim;
+      const dx = Math.sin(angle);
+      const dz = Math.cos(angle);
+      const hit = traceRay(state, ox, oz, dx, dz, def.range);
+      const toX = ox + dx * hit.dist;
+      const toZ = oz + dz * hit.dist;
+      state.events.push({ type: 'turretShot', structure: st.kind, fromX: ox, fromZ: oz, toX, toZ, angle });
+      applyRayHit(state, st.owner, def.damage, def.knockback, dx, dz, toX, toZ, hit, true);
+    } else {
+      // A rocket lands on the target at once; the renderer draws its flight.
+      state.events.push({ type: 'rocket', fromX: ox, fromZ: oz, toX: target.x, toZ: target.z });
+      state.events.push({ type: 'explosion', x: target.x, z: target.z, radius: def.blastRadius });
+      blastZombies(state, target.x, target.z, def.blastRadius, def.damage, 0.35, def.knockback, st.owner, true);
+    }
+  }
+}
+
+/**
+ * Runs the Defence wave cycle: a build break counts down, then the wave streams in from the arena edge, and once
+ * it is fully spawned and beaten everyone is paid and the next break begins.
+ * @param state Game state (RNG advances on spawns).
+ * @param dt Tick length.
+ */
+function updateWave(state: GameState, dt: number): void {
+  const w = state.wave;
+  if (!w) return;
+  const connected = state.players.filter((p) => p.connected).length;
+  if (w.phase === 'build') {
+    w.timer -= dt;
+    if (w.timer > 0) return;
+    w.phase = 'combat';
+    w.toSpawn = waveSize(w.number, connected);
+    w.spawnTimer = 0;
+    state.events.push({ type: 'waveStart', wave: w.number });
+    return;
+  }
+  if (w.toSpawn > 0) {
+    w.spawnTimer -= dt;
+    if (w.spawnTimer <= 0) {
+      // Wait for room if the arena is crowded; a failed placement just tries again next tick.
+      if (state.zombies.length < DEFENCE.waves.maxAlive && spawnWaveZombie(state, w.number)) {
+        w.toSpawn--;
+        w.spawnTimer = DEFENCE.waves.spawnInterval;
+      } else {
+        w.spawnTimer = 0;
+      }
+    }
+    return;
+  }
+  if (state.zombies.length > 0) return;
+
+  // Wave cleared: pay everyone, patch things up a little, and start the next break.
+  const bonus = clearBonus(w.number);
+  for (const p of state.players) if (p.connected) p.money += bonus;
+  for (const st of state.structures) st.hp = Math.min(STRUCTURES[st.kind].hp, st.hp + STRUCTURES[st.kind].hp * DEFENCE.waves.healFraction);
+  if (state.base) state.base.hp = Math.min(state.base.maxHp, state.base.hp + state.base.maxHp * DEFENCE.waves.baseHealFraction);
+  state.events.push({ type: 'waveClear', wave: w.number, bonus });
+  w.number++;
+  w.phase = 'build';
+  w.timer = DEFENCE.waves.breakSeconds;
+}
+
+/**
+ * Spawns one zombie of the current wave on the arena edge, away from living players.
+ * @param state Game state (RNG advances).
+ * @param wave Wave number (decides the enemy mix).
+ * @returns True if a zombie was placed.
+ */
+function spawnWaveZombie(state: GameState, wave: number): boolean {
+  const living = alivePlayers(state);
+  const lim = ARENA_HALF_SIZE - SPAWN.edgeInset;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const edge = Math.floor(nextFloat(state.rng) * 4);
+    const along = nextRange(state.rng, -1, 1) * lim;
+    const x = edge === 0 ? -lim : edge === 1 ? lim : along;
+    const z = edge === 2 ? -lim : edge === 3 ? lim : along;
+    if (living.some((p) => Math.hypot(x - p.x, z - p.z) < SPAWN.minPlayerDistance)) continue;
+    state.zombies.push(createZombie(state, waveKind(wave, nextFloat(state.rng)), x, z));
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Brings dead Defence players back: after a short wait they reappear on a ring around the house with full health
+ * (their money is kept). Players who left the match do not respawn.
+ * @param state Game state (mutated).
+ * @param dt Tick length.
+ */
+function updateRespawns(state: GameState, dt: number): void {
+  const base = state.base;
+  if (!base) return;
+  for (const p of state.players) {
+    if (p.hp > 0 || !p.connected) {
+      p.respawnTimer = 0;
+      continue;
+    }
+    if (p.respawnTimer <= 0) p.respawnTimer = DEFENCE.respawnSeconds;
+    p.respawnTimer -= dt;
+    if (p.respawnTimer > 0) continue;
+    const angle = (p.id / Math.max(1, state.players.length)) * Math.PI * 2;
+    const r = base.radius + DEFENCE.respawnRing;
+    p.x = base.x + Math.sin(angle) * r;
+    p.z = base.z + Math.cos(angle) * r;
+    p.prevX = p.x;
+    p.prevZ = p.z;
+    p.kickX = 0;
+    p.kickZ = 0;
+    p.hp = PLAYER.maxHp;
+    p.respawnTimer = 0;
+    state.events.push({ type: 'respawn', player: p.id, x: p.x, z: p.z });
   }
 }
