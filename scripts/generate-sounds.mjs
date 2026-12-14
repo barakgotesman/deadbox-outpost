@@ -9,8 +9,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Sample rate of every file; low on purpose to keep downloads small (the sounds are gritty anyway). */
-const SR = 22050;
+/** Sample rate used by the helpers below. Effects render at 44.1 kHz so gunshots keep their crack; music at 22.05 kHz to stay small. */
+let SR = 44100;
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'audio');
 
 /** Seeded PRNG (mulberry32) so the generated files never change between runs. */
@@ -169,19 +169,42 @@ function writeWav(name, samples) {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Gunshot: a noise crack over a falling-pitch thump.
- * @param {object} o Shape: `len` seconds, `crack` decay, `thump` base Hz, `bright` low-pass Hz, `body` thump gain.
+ * Gunshot built from three layers so it reads as a shot rather than a puff of noise:
+ * a very short broadband click (the transient), a pitch-dropping body (the punch), and a filtered
+ * noise tail (the room). Each weapon is a different balance of the three.
+ * @param {object} o Shape: `len` seconds, `crack` decay of the noisy crack, `bright` crack low-pass Hz,
+ *   `body` body start Hz, `bodyDecay` body decay, `bodyGain` body level, `tail` tail decay, `tailGain` tail level.
  * @returns {Float32Array} Samples.
  */
-function gunshot({ len, crack, thump, bright, body }) {
-  const b = buf(len);
+function gunshot({ len, crack, bright, body, bodyDecay, bodyGain, tail, tailGain }) {
+  const n = Math.floor(len * SR);
+  const click = buf(len);
+  const crk = buf(len);
+  const low = buf(len);
+  const rev = buf(len);
   let phase = 0;
-  for (let i = 0; i < b.length; i++) {
+  for (let i = 0; i < n; i++) {
     const t = i / SR;
-    phase += (2 * Math.PI * (thump * (0.4 + 0.6 * env(t, 0.03)))) / SR;
-    b[i] = noise() * env(t, crack) + Math.sin(phase) * env(t, crack * 1.6) * body;
+    // Transient: ~1.5 ms of hard noise.
+    click[i] = noise() * env(t, 0.0005);
+    // Crack: bright noise with a fast exponential decay.
+    crk[i] = noise() * env(t, crack);
+    // Body: sine whose pitch falls from 2.5x to 0.6x of `body` within a few ms (the "thump").
+    phase += (2 * Math.PI * body * (0.6 + 1.9 * env(t, 0.012))) / SR;
+    low[i] = Math.sin(phase) * env(t, bodyDecay);
+    // Tail: dark noise, slow decay, fading in a touch after the shot like a reflection.
+    rev[i] = noise() * env(t, tail) * Math.min(1, t / 0.006);
   }
-  return normalize(saturate(lowpass(b, bright), 1.8));
+  const out = buf(len);
+  mix(out, highpass(click, 1500), 0, 1.3);
+  mix(out, lowpass(highpass(crk, 700), bright), 0, 1.0);
+  mix(out, low, 0, bodyGain);
+  mix(out, lowpass(rev, 1400), 0, tailGain);
+  // Gentle saturation glues the layers; a tiny fade-out stops the file ending on a click.
+  saturate(out, 1.4);
+  const fade = Math.floor(0.01 * SR);
+  for (let i = 0; i < fade && i < n; i++) out[n - 1 - i] *= i / fade;
+  return normalize(out, 0.92);
 }
 
 /**
@@ -248,10 +271,14 @@ function arpeggio(notes, step, decay) {
 
 /** Sound effect recipes by file name. */
 const sfx = {
-  shot_pistol: () => gunshot({ len: 0.22, crack: 0.035, thump: 190, bright: 5200, body: 0.9 }),
-  shot_shotgun: () => gunshot({ len: 0.5, crack: 0.11, thump: 120, bright: 3800, body: 1.4 }),
-  shot_smg: () => gunshot({ len: 0.14, crack: 0.02, thump: 230, bright: 6000, body: 0.6 }),
-  shot_minigun: () => gunshot({ len: 0.12, crack: 0.018, thump: 150, bright: 4200, body: 0.9 }),
+  // Pistol: snappy crack over a mid punch, short room tail.
+  shot_pistol: () => gunshot({ len: 0.32, crack: 0.02, bright: 9000, body: 170, bodyDecay: 0.05, bodyGain: 0.9, tail: 0.09, tailGain: 0.22 }),
+  // Shotgun: wide, deep boom with a long tail.
+  shot_shotgun: () => gunshot({ len: 0.75, crack: 0.04, bright: 7000, body: 85, bodyDecay: 0.16, bodyGain: 1.5, tail: 0.28, tailGain: 0.4 }),
+  // SMG: tight and light so it stays clean at ten shots a second.
+  shot_smg: () => gunshot({ len: 0.2, crack: 0.012, bright: 10000, body: 230, bodyDecay: 0.03, bodyGain: 0.55, tail: 0.05, tailGain: 0.14 }),
+  // Minigun: short, low and thuddy; it fires so fast that a long tail would smear into a drone.
+  shot_minigun: () => gunshot({ len: 0.15, crack: 0.01, bright: 8000, body: 125, bodyDecay: 0.035, bodyGain: 1.0, tail: 0.04, tailGain: 0.1 }),
   hit: () => normalize(thud(0.12, 220, 90, 0.35, 0.03), 0.8),
   kill: () => {
     // A wet splat: low thump plus a short band of filtered noise.
@@ -447,6 +474,8 @@ function menuMusic() {
 }
 
 mkdirSync(OUT, { recursive: true });
+SR = 44100;
 for (const [name, make] of Object.entries(sfx)) writeWav(name, make());
+SR = 22050;
 writeWav('music_battle', battleMusic());
 writeWav('music_menu', menuMusic());
