@@ -41,6 +41,12 @@ iPhone Safari cannot enter fullscreen from a web page. Use Share, then "Add to H
 
 Touch devices are forced into landscape (a rotate prompt pauses the game in portrait). Left thumb moves with a floating stick. The game **auto-aims and auto-fires at the nearest enemy** in range; dragging the right-hand stick overrides it with manual aim (and fires while held). Weapon buttons at the bottom are tappable. For desktop testing in dev, open the page with `?touch=1`.
 
+## Pages and routes
+
+The app uses React Router. `/` is the main menu, `/play` a local run (it resumes the autosave; the menu's Play button starts fresh), `/room/host` and `/room/join` the LAN flow, and `/guide/...` the field guide: `how-to-play` (written for keyboard and mouse or touch, with a switch), `modes`, `weapons` and `enemies`. The guide pictures are drawn as SVG from the same part lists as the 3D models, and the stat bars read the game config, so they stay accurate when tuning changes. The old `/?room=host` address still works and redirects to `/room/host`.
+
+The aim line (desktop only) shows how far the equipped weapon reaches and stops at trees, rocks and barrels. The system cursor is hidden while playing on desktop.
+
 ## Layout
 
 - `shared/` pure, deterministic simulation (config, engine, state). No DOM / Three.js.

@@ -4,7 +4,6 @@ import { MuteButton } from '../audio/SoundControls';
 import { audio } from '../../services/audio/audioEngine';
 import { Panel } from '../../components/Panel';
 import { Notice } from '../../components/Notice';
-import { useDeviceMode } from '../../hooks/useDeviceMode';
 import type { SavedRun } from '../../storage/runSave';
 import { needsHomeScreenInstall } from '../../utils/fullscreen';
 import { MenuBackdrop } from './MenuBackdrop';
@@ -19,10 +18,12 @@ interface StartScreenProps {
   onOpenRoom: () => void;
   /** Join a LAN room somebody else opened. */
   onJoinRoom: () => void;
+  /** Open the field guide (how to play, modes, weapons, enemies). */
+  onGuide: () => void;
 }
 
-/** Which menu overlay is open: the controls help, the co-op choice, or none. */
-type Overlay = 'help' | 'coop' | null;
+/** Which menu overlay is open: the co-op choice, or none. */
+type Overlay = 'coop' | null;
 
 /**
  * A centred dialog over the menu. Escape closes it.
@@ -52,16 +53,12 @@ function MenuDialog({ label, onClose, children }: { label: string; onClose: () =
  * sideways is short, so there the logo and the menu sit side by side and nothing scrolls.
  * @param props Saved run and start handlers.
  */
-export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom }: StartScreenProps) {
-  const { isTouch } = useDeviceMode();
+export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, onGuide }: StartScreenProps) {
   const [overlay, setOverlay] = useState<Overlay>(null);
   useEffect(() => {
     audio.playMusic('menu');
   }, []);
   const close = (): void => setOverlay(null);
-  const lines = isTouch
-    ? ['Left thumb: move', 'Auto-aim and auto-fire at the nearest enemy', 'Right thumb: drag to aim yourself', 'Swipe or tap the weapon chip to switch guns (new guns unlock as your combo grows)']
-    : ['WASD / arrows: move', 'Mouse: aim, hold left button to shoot', '1-4: switch weapon (new guns unlock as your combo grows)', 'Esc: pause (your run is saved automatically)'];
   return (
     <main className="relative h-full overflow-y-auto bg-ink-950">
       <MenuBackdrop />
@@ -94,7 +91,7 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom }
           <Button onClick={() => setOverlay('coop')} aria-haspopup="dialog">
             Co-op
           </Button>
-          <Button variant="quiet" onClick={() => setOverlay('help')} aria-haspopup="dialog" className="self-center">
+          <Button variant="quiet" onClick={onGuide} className="self-center">
             How to play
           </Button>
         </nav>
@@ -120,22 +117,6 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom }
             <p className="-mt-1 font-stat text-base text-bone-dim short:hidden">Enter the code from the host&apos;s screen.</p>
             <Button variant="quiet" onClick={close} className="self-center">
               Back
-            </Button>
-          </div>
-        </MenuDialog>
-      )}
-
-      {overlay === 'help' && (
-        <MenuDialog label="How to play" onClose={close}>
-          <ul className="space-y-1 px-4 py-3 font-stat text-lg text-bone short:text-base">
-            {lines.map((l) => (
-              <li key={l}>{l}</li>
-            ))}
-            {import.meta.env.DEV && <li className="text-bone-dim">T: spawn +50 zombies (dev)</li>}
-          </ul>
-          <div className="flex justify-center border-t-[3px] border-black px-4 py-3 short:py-2">
-            <Button autoFocus variant="primary" onClick={close}>
-              Got it
             </Button>
           </div>
         </MenuDialog>

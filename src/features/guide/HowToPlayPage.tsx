@@ -1,0 +1,159 @@
+import { useState } from 'react';
+import { AUTO_AIM, BARRELS, COMBO, PICKUPS, PLAYER, REVIVE, UNLOCKS, WEAPONS } from '../../../shared/config/game';
+import { useDeviceMode } from '../../hooks/useDeviceMode';
+import { DeviceToggle, Key, Section, type GuideDevice } from './GuideBits';
+
+/** Props for the per-device sections. */
+interface DeviceProps {
+  device: GuideDevice;
+}
+
+/**
+ * Movement, shooting, weapon switching and pausing, written for the chosen device.
+ * @param props Device to describe.
+ */
+function Controls({ device }: DeviceProps) {
+  if (device === 'touch') {
+    return (
+      <ul className="list-disc space-y-1.5 pl-5">
+        <li>
+          <b>Left thumb:</b> drag anywhere on the left side to move with a floating stick.
+        </li>
+        <li>
+          <b>Shooting is automatic.</b> The game aims at the nearest enemy and fires on its own.
+        </li>
+        <li>
+          <b>Right thumb:</b> drag on the right side to aim yourself instead; you fire where the stick points while it is held.
+        </li>
+        <li>
+          <b>Weapons:</b> tap a weapon chip or swipe it to switch once the gun is unlocked.
+        </li>
+        <li>
+          <b>Pause:</b> tap the <b>II</b> button in the top corner. Your run is saved automatically.
+        </li>
+        <li>Landscape only: turn your phone sideways, or the game pauses behind a rotate prompt.</li>
+      </ul>
+    );
+  }
+  return (
+    <ul className="space-y-1.5">
+      <li>
+        <Key>W</Key>
+        <Key>A</Key>
+        <Key>S</Key>
+        <Key>D</Key> or the arrow keys: move.
+      </li>
+      <li>
+        <b>Mouse:</b> aim. Hold the <Key>Left button</Key> to shoot.
+      </li>
+      <li>
+        <Key>1</Key>
+        <Key>2</Key>
+        <Key>3</Key>
+        <Key>4</Key>: switch weapon (once unlocked).
+      </li>
+      <li>
+        <Key>Esc</Key>: pause. Your run is saved automatically, so you can quit and Continue later.
+      </li>
+    </ul>
+  );
+}
+
+/**
+ * How aiming works with a mouse (a guide line) or on a touch screen (auto-aim and the aim stick).
+ * @param props Device to describe.
+ */
+function Aiming({ device }: DeviceProps) {
+  if (device === 'touch') {
+    return (
+      <>
+        <p>
+          You do not have to aim. Any enemy within {AUTO_AIM.range} m is targeted automatically: your character turns to the nearest one and shoots. When nothing is in
+          range you hold fire and keep facing the way you last aimed.
+        </p>
+        <p>
+          To choose the target yourself, drag the right stick. While it is held it overrides auto-aim and you fire in the direction it points, which is how you hit a
+          far-away enemy or a barrel on purpose. Shots are instant and stop at trees, rocks and barrels, so keep clear of cover when you want a clean shot.
+        </p>
+      </>
+    );
+  }
+  return (
+    <p>
+      Shots are instant, not slow bullets. A line from your gun shows exactly how far the shot reaches: it ends at your weapon&apos;s range, and where a tree, rock or
+      barrel is in the way it stops and turns orange. The pistol reaches {WEAPONS.pistol.range} m and the shotgun {WEAPONS.shotgun.range} m. Anything behind cover is
+      safe from you, so step around obstacles to get a clear line.
+    </p>
+  );
+}
+
+/**
+ * "How to play": the goal, the controls and aiming for the chosen device, combos and unlocks, and the map's helpers and
+ * hazards. Starts on the device being used and has a switch to read the other version. Numbers come from the game config.
+ */
+export function HowToPlayPage() {
+  const { isTouch } = useDeviceMode();
+  const [device, setDevice] = useState<GuideDevice>(isTouch ? 'touch' : 'desktop');
+  return (
+    <>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <p className="font-stat text-lg text-bone-dim">Showing the instructions for {device === 'touch' ? 'phones and tablets' : 'keyboard and mouse'}.</p>
+        <DeviceToggle value={device} onChange={setDevice} />
+      </div>
+
+      <Section title="The goal">
+        <p>
+          Survive. Zombies pour in from the edges of the arena and the horde grows the longer you last. You have one life and {PLAYER.maxHp} health: when it reaches
+          zero the run is over. Shoot to score, chain kills into a combo, and unlock heavier guns as you go.
+        </p>
+      </Section>
+
+      <Section title="Controls">
+        <Controls device={device} />
+      </Section>
+
+      <Section title="Aiming">
+        <Aiming device={device} />
+      </Section>
+
+      <Section title="Combos and unlocks">
+        <p>
+          Each kill within {COMBO.window} seconds of the last keeps your streak going. Every {COMBO.killsPerStep} kills in a streak raises your multiplier by one, up to
+          x{COMBO.maxMultiplier}, and every kill is worth more at a higher multiplier. Let the timer run out and the streak resets, so keep the pressure on.
+        </p>
+        <p>Points are only a score; you never spend them. Your combo multiplier is what earns new weapons, for the rest of the run:</p>
+        <ul className="space-y-1">
+          {UNLOCKS.map((u) => (
+            <li key={u.weapon}>
+              <b className="text-hazard">x{u.multiplier}</b> combo: <b>{WEAPONS[u.weapon].label}</b>
+            </li>
+          ))}
+        </ul>
+        <p className="text-bone-dim">The pistol is always yours. A gun with no ammo falls back to the pistol, and kills earn ammo back.</p>
+      </Section>
+
+      <Section title="On the map">
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <b>Health boxes</b> appear now and then. Walk over one for +{PICKUPS.healAmount} health. They vanish after {PICKUPS.lifetime} seconds and blink when they
+            are about to go.
+          </li>
+          <li>
+            <b>Explosive barrels</b> blow up after {BARRELS.hp} hits and clear a {BARRELS.blastRadius} m radius, chaining into nearby barrels. Lure a crowd (or a big
+            enemy) next to one and shoot it, but stay out of the blast yourself: it hurts you too.
+          </li>
+          <li>
+            <b>Trees and rocks</b> block both movement and shots. Use them to funnel enemies, and avoid getting cornered against them.
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="Playing with friends">
+        <p>
+          On the same Wi-Fi or network, up to four players can fight the same horde, on any mix of computers and phones. If a teammate goes down, a friend can stand
+          next to them for {REVIVE.durationSec} seconds to bring them back once per run. See <b>Game modes</b> for the rules.
+        </p>
+      </Section>
+    </>
+  );
+}
