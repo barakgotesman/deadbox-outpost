@@ -1,4 +1,5 @@
 import type { StructureKind } from '../config/defence';
+import type { Difficulty } from '../config/difficulty';
 import type { EnemyKind, WeaponId } from '../config/game';
 import type { ComboState } from '../engine/combo';
 import type { Rng } from '../engine/rng';
@@ -211,6 +212,8 @@ export type GameEvent =
 export interface GameState {
   /** Which mode this run is. Fixed for the life of the run. */
   mode: GameMode;
+  /** Difficulty level of this run. Fixed for the life of the run; the simulation reads its multipliers. */
+  difficulty: Difficulty;
   /** Defence: the base house; null in Classic. */
   base: BaseState | null;
   /** Defence: structures players built (and the starting ones). Empty in Classic. */

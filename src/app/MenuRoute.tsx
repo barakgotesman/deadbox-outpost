@@ -15,11 +15,11 @@ export function MenuRoute() {
   return (
     <StartScreen
       save={save}
-      onPlay={(mode) => {
+      onPlay={(mode, difficulty) => {
         // Starting over replaces the saved run.
         clearRun();
         setSave(null);
-        navigate('/play', { state: { fresh: true, mode } });
+        navigate('/play', { state: { fresh: true, mode, difficulty } });
       }}
       onContinue={() => navigate('/play')}
       onOpenRoom={() => navigate('/room/host')}

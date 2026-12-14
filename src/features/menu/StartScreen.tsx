@@ -4,6 +4,7 @@ import { MuteButton } from '../audio/SoundControls';
 import { audio } from '../../services/audio/audioEngine';
 import { Panel } from '../../components/Panel';
 import { Notice } from '../../components/Notice';
+import { DEFAULT_DIFFICULTY, DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from '../../../shared/config/difficulty';
 import type { GameMode } from '../../../shared/state/types';
 import type { SavedRun } from '../../storage/runSave';
 import { Figure } from '../guide/Figure';
@@ -15,8 +16,8 @@ import { MenuBackdrop } from './MenuBackdrop';
 interface StartScreenProps {
   /** Saved run to offer for continuing, or null. */
   save: SavedRun | null;
-  /** Start a new run in the chosen mode (replaces any saved run). */
-  onPlay: (mode: GameMode) => void;
+  /** Start a new run in the chosen mode and difficulty (replaces any saved run). */
+  onPlay: (mode: GameMode, difficulty: Difficulty) => void;
   onContinue: () => void;
   /** Open a LAN room and become its host. */
   onOpenRoom: () => void;
@@ -26,8 +27,8 @@ interface StartScreenProps {
   onGuide: () => void;
 }
 
-/** Which menu overlay is open: the mode choice, the co-op choice, or none. */
-type Overlay = 'mode' | 'coop' | null;
+/** Which menu overlay is open: the mode choice, the difficulty choice that follows it, the co-op choice, or none. */
+type Overlay = 'mode' | 'difficulty' | 'coop' | null;
 
 /**
  * A centred dialog over the menu. Escape closes it.
@@ -93,17 +94,27 @@ function ModeCard({ mode, title, text, autoFocus, onPick }: ModeCardProps) {
  */
 export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, onGuide }: StartScreenProps) {
   const [overlay, setOverlay] = useState<Overlay>(null);
+  /** The mode picked in the first dialog, waiting for a difficulty. */
+  const [pickedMode, setPickedMode] = useState<GameMode>('classic');
   useEffect(() => {
     audio.playMusic('menu');
   }, []);
   const close = (): void => setOverlay(null);
   /**
-   * Starts a new run in the picked mode.
+   * Remembers the picked mode and asks for a difficulty.
    * @param mode Chosen mode.
    */
   const pick = (mode: GameMode): void => {
+    setPickedMode(mode);
+    setOverlay('difficulty');
+  };
+  /**
+   * Starts a new run in the picked mode at the chosen difficulty.
+   * @param difficulty Chosen level.
+   */
+  const start = (difficulty: Difficulty): void => {
     setOverlay(null);
-    onPlay(mode);
+    onPlay(pickedMode, difficulty);
   };
   return (
     <main className="relative h-full overflow-y-auto bg-ink-950">
@@ -125,6 +136,7 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
                 Continue
                 <span className="font-stat text-sm font-semibold normal-case tracking-normal">
                   {save.state.mode === 'defence' ? `Defence - wave ${save.state.wave?.number ?? 1}` : `${save.state.players[0].score} pts / ${Math.floor(save.state.time)}s`}
+                  {` - ${DIFFICULTY[save.state.difficulty].label}`}
                 </span>
               </Button>
               <Button onClick={() => setOverlay('mode')} aria-haspopup="dialog">
@@ -163,6 +175,28 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
             </div>
             {save && <p className="text-center font-stat text-base text-bone-dim short:hidden">Starting a new game replaces your saved run.</p>}
             <Button variant="quiet" onClick={close} className="self-center">
+              Back
+            </Button>
+          </div>
+        </MenuDialog>
+      )}
+
+      {overlay === 'difficulty' && (
+        <MenuDialog label="Choose a difficulty" onClose={() => setOverlay('mode')}>
+          <div className="flex flex-col gap-3 p-4 short:gap-2 short:p-3">
+            {DIFFICULTY_ORDER.map((d) => (
+              <Button
+                key={d}
+                autoFocus={d === DEFAULT_DIFFICULTY}
+                variant={d === DEFAULT_DIFFICULTY ? 'primary' : 'secondary'}
+                onClick={() => start(d)}
+                className="flex-col gap-0 !whitespace-normal"
+              >
+                {DIFFICULTY[d].label}
+                <span className="text-center font-stat text-sm font-semibold normal-case tracking-normal short:hidden">{DIFFICULTY[d].blurb}</span>
+              </Button>
+            ))}
+            <Button variant="quiet" onClick={() => setOverlay('mode')} className="self-center">
               Back
             </Button>
           </div>

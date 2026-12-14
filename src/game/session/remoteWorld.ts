@@ -1,3 +1,4 @@
+import { DEFAULT_DIFFICULTY } from '../../../shared/config/difficulty';
 import { BARRELS } from '../../../shared/config/game';
 import { NET } from '../../../shared/config/net';
 import { ENEMY_KIND_ORDER, type SnapshotMessage } from '../../../shared/protocol/messages';
@@ -15,6 +16,8 @@ export class RemoteWorld {
   /** The state to render. Replaced entity lists, same object: safe to hold. */
   readonly state: GameState = {
     mode: 'classic',
+    // LAN co-op runs on the default level; the snapshot does not carry it.
+    difficulty: DEFAULT_DIFFICULTY,
     base: null,
     structures: [],
     wave: null,

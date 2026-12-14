@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { STRUCTURE_ORDER, type StructureKind } from '../../shared/config/defence';
+import { DEFAULT_DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from '../../shared/config/difficulty';
 import { COOP, ENEMIES, REVIVE, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../../shared/config/game';
 import type { GameState } from '../../shared/state/types';
 
@@ -25,6 +26,8 @@ const runSchema = z.object({
   state: z.object({
     // Defence fields were added later; older saves are Classic runs.
     mode: z.enum(['classic', 'defence']).default('classic'),
+    // Added with the difficulty levels; older saves were played on the base tuning.
+    difficulty: z.enum(DIFFICULTY_ORDER as [Difficulty, ...Difficulty[]]).default(DEFAULT_DIFFICULTY),
     base: z.object({ x: num, z: num, radius: num, hp: num, maxHp: num }).nullable().default(null),
     structures: z
       .array(z.object({ id: num, kind: structureKind, x: num, z: num, radius: num, hp: num, owner: num, cooldown: num.default(0), angle: num.default(0), heat: num.default(0), overheated: z.boolean().default(false) }))

@@ -1,4 +1,5 @@
 import { DEFENCE, STRUCTURES } from '../config/defence';
+import { DEFAULT_DIFFICULTY, DIFFICULTY, type Difficulty } from '../config/difficulty';
 import { BARRELS, COOP, PICKUPS, PLAYER, REVIVE } from '../config/game';
 import { findBarrelSpot } from '../engine/barrels';
 import { createCombo } from '../engine/combo';
@@ -44,12 +45,14 @@ export function createPlayer(id: number, x: number, z: number): Player {
  * Creates a fresh game state, with the starting barrels placed from the seed. In Classic one player starts at
  * the arena centre and several start spread evenly on a small ring around it. In Defence the house stands at
  * the centre with its starting structures, players start on a ring just outside it with starting money, and the
- * first wave waits behind a build break.
+ * first wave waits behind a build break. The difficulty scales the house, the starting money and the first break.
  * @param seed RNG seed; the same seed and inputs reproduce the same run.
  * @param playerCount Number of players (1 to `COOP.maxPlayers`).
  * @param mode Game mode (defaults to Classic).
+ * @param difficulty Difficulty level (defaults to Intermediate, the base tuning).
  */
-export function createState(seed: number, playerCount = 1, mode: GameMode = 'classic'): GameState {
+export function createState(seed: number, playerCount = 1, mode: GameMode = 'classic', difficulty: Difficulty = DEFAULT_DIFFICULTY): GameState {
+  const dc = DIFFICULTY[difficulty];
   const count = Math.max(1, Math.min(COOP.maxPlayers, Math.floor(playerCount)));
   const rng = createRng(seed);
   let nextId = 1;
@@ -65,7 +68,7 @@ export function createState(seed: number, playerCount = 1, mode: GameMode = 'cla
     // Defence players start just outside the house wall, never inside it.
     const r = defence ? DEFENCE.base.radius + DEFENCE.respawnRing : count === 1 ? 0 : COOP.startRingRadius;
     const p = createPlayer(i, Math.sin(angle) * r, Math.cos(angle) * r);
-    if (defence) p.money = DEFENCE.startMoney;
+    if (defence) p.money = Math.round(DEFENCE.startMoney * dc.money);
     players.push(p);
   }
   const structures: Structure[] = [];
@@ -75,11 +78,13 @@ export function createState(seed: number, playerCount = 1, mode: GameMode = 'cla
       structures.push({ id: nextId++, kind: s.kind, x: s.x, z: s.z, radius: def.radius, hp: def.hp, owner: 0, cooldown: 0, angle: 0, heat: 0, overheated: false });
     }
   }
+  const baseHp = Math.round(DEFENCE.base.hp * dc.baseHp);
   return {
     mode,
-    base: defence ? { x: DEFENCE.base.x, z: DEFENCE.base.z, radius: DEFENCE.base.radius, hp: DEFENCE.base.hp, maxHp: DEFENCE.base.hp } : null,
+    difficulty,
+    base: defence ? { x: DEFENCE.base.x, z: DEFENCE.base.z, radius: DEFENCE.base.radius, hp: baseHp, maxHp: baseHp } : null,
     structures,
-    wave: defence ? { number: 1, phase: 'build', timer: DEFENCE.waves.firstBreakSeconds, toSpawn: 0, spawnTimer: 0 } : null,
+    wave: defence ? { number: 1, phase: 'build', timer: DEFENCE.waves.firstBreakSeconds * dc.breakTime, toSpawn: 0, spawnTimer: 0 } : null,
     tick: 0,
     time: 0,
     rng,

@@ -4,8 +4,8 @@ import { NET } from '../../../shared/config/net';
 import { Badge, Section } from './GuideBits';
 
 /**
- * "Game modes": what you can play today (Classic, Defence, LAN co-op in Classic) and what is planned (Defence over LAN,
- * difficulty levels). Planned things are labelled as such so the page never promises more than the game does.
+ * "Game modes": what you can play today (Classic, Defence, difficulty levels, LAN co-op in Classic) and what is planned
+ * (Defence over LAN). Planned things are labelled as such so the page never promises more than the game does.
  */
 export function ModesPage() {
   return (
@@ -84,11 +84,27 @@ export function ModesPage() {
 
       <Section title="Difficulty levels">
         <p>
-          <Badge tone="soon">Planned</Badge>
+          <Badge>Playable</Badge> <span className="text-bone-dim">Classic and Defence, single-player</span>
         </p>
         <p>
-          Beginner, Intermediate, Expert and Nightmare are planned for each map. Today there is a single difficulty that ramps up as you survive.
+          After you pick a mode you pick a difficulty: Beginner, Intermediate, Expert or Nightmare. Intermediate is the game as it was designed. The others change how
+          the horde behaves, and in Defence how generous the outpost is.
         </p>
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>
+            <b>Both modes:</b> zombies get tougher, faster and hit harder as the level goes up, and the horde (or each wave) gets bigger. Beginner is the opposite.
+          </li>
+          <li>
+            <b>Classic:</b> on the harder levels the fast, heavy, teleporting and spitting zombies show up much sooner.
+          </li>
+          <li>
+            <b>Defence:</b> harder levels also mean a weaker house, less money from kills and wave bonuses, a shorter build break, and the special zombies arriving in
+            earlier waves.
+          </li>
+          <li>
+            <b>Saved runs</b> keep the level they started on. LAN co-op always plays on Intermediate for now.
+          </li>
+        </ul>
       </Section>
     </>
   );

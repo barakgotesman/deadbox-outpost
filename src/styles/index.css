@@ -57,6 +57,25 @@ body { font-family: var(--font-stat); font-weight: 600; color: var(--color-bone)
 :focus-visible { outline: 3px solid var(--color-hazard); outline-offset: 3px; }
 input { caret-color: var(--color-hazard); }
 
+/* Game cursor, with a mouse only (touch has no pointer). A bone arrow everywhere, the hazard-yellow one over anything
+   you can click. The hot spot is the arrow tip (4 px). Rules are unlayered on purpose: they must beat Tailwind's
+   `cursor-pointer` utilities and the button defaults. Play hides the cursor itself (`cursor-none` in GameScreen). */
+@media (hover: hover) and (pointer: fine) {
+  html { cursor: url('/cursors/arrow.svg') 4 4, default; }
+  button { cursor: url('/cursors/arrow.svg') 4 4, default; }
+  button:not(:disabled),
+  a[href],
+  summary,
+  select,
+  [role='button'],
+  input[type='range'],
+  input[type='checkbox'],
+  .cursor-pointer {
+    cursor: url('/cursors/hand.svg') 4 4, pointer;
+  }
+  button:disabled { cursor: not-allowed; }
+}
+
 /* Hard 2 px ink outline for text drawn over the 3D world: it never depends on the grass behind it. */
 .text-outline {
   text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;

@@ -7,6 +7,7 @@ import {
   WEAPON_ORDER,
   type WeaponId,
 } from '../../../shared/config/game';
+import { DEFAULT_DIFFICULTY, type Difficulty } from '../../../shared/config/difficulty';
 import { CROWD_CAPACITY, DEBUG_STRESS_COUNT, HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
 import { STRUCTURES } from '../../../shared/config/defence';
 import { DEV_FLAGS, DEV_MONEY } from '../../dev/flags';
@@ -48,6 +49,7 @@ export class LocalSession implements GameSession {
   /** Game time of the last enemy hit on the base, for the HUD warning. */
   private lastBaseHit = -Infinity;
   private readonly mode: GameMode;
+  private readonly difficulty: Difficulty;
   private notice: string | null = null;
   private touch: TouchSource | null = null;
   private paused = false;
@@ -58,14 +60,17 @@ export class LocalSession implements GameSession {
    * @param seed RNG seed for the run.
    * @param initial Saved state to continue from; null starts a fresh run.
    * @param mode Mode of a fresh run; a continued run keeps the mode it was saved with.
+   * @param difficulty Difficulty of a fresh run; a continued run keeps the level it was saved with.
    */
   constructor(
     private readonly view: GameView,
     private readonly seed: number = DEFAULT_SEED,
     initial: GameState | null = null,
     mode: GameMode = 'classic',
+    difficulty: Difficulty = DEFAULT_DIFFICULTY,
   ) {
     this.mode = initial?.mode ?? mode;
+    this.difficulty = initial?.difficulty ?? difficulty;
     this.state = initial ?? this.newState(seed);
   }
 
@@ -79,7 +84,7 @@ export class LocalSession implements GameSession {
    * @param seed RNG seed.
    */
   private newState(seed: number): GameState {
-    const s = createState(seed, 1, this.mode);
+    const s = createState(seed, 1, this.mode, this.difficulty);
     // Dev flag `?hurt`: start with everything badly damaged, to look at cracks, soot and smoke.
     if (DEV_FLAGS.hurt && s.base) {
       s.base.hp = s.base.maxHp * 0.3;

@@ -53,6 +53,27 @@ A second mode: hold a fortified survival outpost (the base) in the middle of the
 | Enemies | March on the base, or chase a player within 8 m; they attack whatever solid thing touches them (barricade, turret, base, player). |
 | Damage | Shown on the buildings (soot, cracks, smoke, flames), never as health bars. The base alone also has a gauge in the HUD. |
 
+## Difficulty levels (built at Barak's request, values are first guesses)
+
+Four levels, **Beginner, Intermediate, Expert, Nightmare**, chosen in the menu after the mode. They are a table of multipliers in `shared/config/difficulty.ts` applied on top of the base tuning; **Intermediate is exactly the base tuning**, so it is the default and plays as the game did before levels existed. The level is stored in `GameState.difficulty`, fixed for the run, and saved with it (older saves load as Intermediate).
+
+| Factor | Beginner | Intermediate | Expert | Nightmare | Applies to |
+|---|---|---|---|---|---|
+| Enemy hit points | x0.67 | x1 | x1.34 | x1.67 | both modes (rounded, at least 1) |
+| Enemy speed | x0.85 | x1 | x1.1 | x1.2 | both modes |
+| Enemy damage | x0.6 | x1 | x1.3 | x1.6 | both modes: players, structures, the base, projectiles |
+| Crowd size | x0.7 | x1 | x1.3 | x1.7 | Classic population target; Defence wave size |
+| Special kinds start | x1.6 | x1 | x0.7 | x0.4 | Classic: time before runners, heavies, flickers and lobbers appear |
+| Special kinds first wave | +2 | 0 | -1 | -2 | Defence: wave shift (never before wave 1) |
+| Money | x1.3 | x1 | x0.85 | x0.7 | Defence: starting money, kill bounties, wave bonuses |
+| Build break | x1.3 | x1 | x0.85 | x0.6 | Defence: break before each wave |
+| House hit points | x1.5 | x1 | x0.8 | x0.65 | Defence |
+
+- Score values, combo rules, weapon stats and unlock thresholds are **not** changed by the level, so scores from different levels are not directly comparable. Whether harder levels should pay a score bonus is an open question.
+- The population cap (250 in Classic, 90 alive in Defence) is not scaled, because it protects the renderer's crowd capacity. On Nightmare the cap is reached sooner.
+- **LAN co-op always plays on Intermediate for now.** The level is not in the network protocol; adding it means a host setting in the lobby and a protocol field.
+- Each map is meant to offer all four levels; there is one map today.
+
 ### Co-op rules planned for Defence (not built yet)
 
 Structures are shared; money is per player; anyone can repair anyone's structure, only the owner can sell; the wave size scales per extra player (as in Classic); the host chooses the mode in the lobby. Protocol sketch in `docs/protocol.md`.

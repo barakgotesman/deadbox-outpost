@@ -25,7 +25,7 @@ A small, polished, browser-native zombie shooter that runs with no install and n
 - Runs entirely in the browser; single-player needs no server.
 - LAN co-op: one player runs a Node host and others join via a browser link on the same network; the host is authoritative.
 - The HUD receives throttled snapshots; the game loop runs outside React.
-- Modes: Classic (planned first release). Defence mode and four difficulty levels are planned but undecided for v1.
+- Modes: Classic (planned first release). Defence mode and four difficulty levels are built for single-player; whether they ship in v1 is undecided.
 
 ## Capabilities and Constraints
 

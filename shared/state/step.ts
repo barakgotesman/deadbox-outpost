@@ -1,4 +1,5 @@
 import { DEFENCE, STRUCTURES } from '../config/defence';
+import { DIFFICULTY } from '../config/difficulty';
 import {
   ARENA_HALF_SIZE,
   PLAYER,
@@ -417,8 +418,9 @@ function pickKind(state: GameState): EnemyKind {
    * @param seconds Ramp duration.
    * @param max Value at the end of the ramp.
    */
+  const startFactor = DIFFICULTY[state.difficulty].specialStart;
   const ramp = (start: number, seconds: number, max: number): number =>
-    Math.max(0, Math.min(1, (state.time - start) / seconds)) * max;
+    Math.max(0, Math.min(1, (state.time - start * startFactor) / seconds)) * max;
   const runnerChance = ramp(SPAWN.runnerStartTime, SPAWN.runnerRampSeconds, SPAWN.runnerChanceMax);
   const heavyChance = ramp(SPAWN.heavyStartTime, SPAWN.heavyRampSeconds, SPAWN.heavyChanceMax);
   // Always draw so the RNG stream does not depend on which kinds are active yet. Runners take the
@@ -442,6 +444,7 @@ function pickKind(state: GameState): EnemyKind {
  */
 function createZombie(state: GameState, kind: EnemyKind, x: number, z: number): Zombie {
   const def = ENEMIES[kind];
+  const dc = DIFFICULTY[state.difficulty];
   return {
     id: state.nextId++,
     kind,
@@ -449,8 +452,9 @@ function createZombie(state: GameState, kind: EnemyKind, x: number, z: number): 
     z,
     prevX: x,
     prevZ: z,
-    hp: def.hp,
-    speed: def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance),
+    // Hit points stay whole numbers (a hit is 1 damage) and an enemy always takes at least one hit.
+    hp: Math.max(1, Math.round(def.hp * dc.enemyHp)),
+    speed: (def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance)) * dc.enemySpeed,
     attackCooldown: 0,
     lastHitBy: 0,
     blinkTimer: def.blink ? def.blink.interval + nextRange(state.rng, 0, def.blink.intervalVariance) : 0,
@@ -470,7 +474,8 @@ function spawnZombies(state: GameState): void {
   const extra = Math.max(0, state.players.filter((p) => p.connected).length - 1);
   const scale = 1 + SPAWN.perExtraPlayer * extra;
   const cap = SPAWN.maxAlive + SPAWN.maxAlivePerExtraPlayer * extra;
-  const target = Math.min(cap, Math.floor((SPAWN.initialTarget + state.time * SPAWN.growthPerSecond) * scale));
+  const crowd = DIFFICULTY[state.difficulty].crowd;
+  const target = Math.min(cap, Math.floor((SPAWN.initialTarget + state.time * SPAWN.growthPerSecond) * scale * crowd));
   let spawned = 0;
   while (state.zombies.length < target && spawned < SPAWN.maxPerTick) {
     spawned++;
@@ -758,7 +763,7 @@ function updateRanged(
       vz: dz * ranged.projectileSpeed,
       life: ranged.projectileLife,
       radius: ranged.projectileRadius,
-      damage: ranged.projectileDamage,
+      damage: ranged.projectileDamage * DIFFICULTY[state.difficulty].enemyDamage,
     });
     z.shootTimer = ranged.interval + nextRange(state.rng, 0, ranged.intervalVariance);
     return false;
@@ -889,8 +894,9 @@ function updateZombies(state: GameState, dt: number): void {
     if (z.attackCooldown <= 0) {
       if (player && dist <= reach && player.hp > 0) {
         z.attackCooldown = def.attackCooldown;
-        player.hp = Math.max(0, player.hp - def.contactDamage);
-        state.events.push({ type: 'playerHurt', player: player.id, amount: def.contactDamage });
+        const damage = def.contactDamage * DIFFICULTY[state.difficulty].enemyDamage;
+        player.hp = Math.max(0, player.hp - damage);
+        state.events.push({ type: 'playerHurt', player: player.id, amount: damage });
       } else if (base) {
         // Anything solid touching the zombie is fair game: a wall in its way, a turret, or the house itself.
         attackSolid(state, z, def);
@@ -909,7 +915,7 @@ function updateZombies(state: GameState, dt: number): void {
     // The kill belongs to whoever last damaged the enemy (a turret's owner for turret kills).
     const killer = state.players.find((p) => p.id === z.lastHitBy) ?? state.players[0];
     const defence = state.mode === 'defence';
-    const bounty = defence ? ENEMIES[z.kind].bounty : 0;
+    const bounty = defence ? Math.round(ENEMIES[z.kind].bounty * DIFFICULTY[state.difficulty].money) : 0;
     if (defence && z.lastHitTurret) {
       // A turret kill pays the bounty and counts as a kill, but earns no score, combo, unlock or ammo:
       // those stay rewards for the player's own shooting, so nobody can idle while turrets build their multiplier.
@@ -982,7 +988,7 @@ function attackSolid(state: GameState, z: Zombie, def: EnemyDef): void {
   if (base && Math.hypot(z.x - base.x, z.z - base.z) - (def.radius + base.radius) <= bestGap) best = base;
   if (!best) return;
   z.attackCooldown = def.attackCooldown;
-  best.hp -= def.contactDamage * DEFENCE.structureDamageFactor;
+  best.hp -= def.contactDamage * DIFFICULTY[state.difficulty].enemyDamage * DEFENCE.structureDamageFactor;
   // The hit lands on the side facing the attacker.
   const d = Math.hypot(z.x - best.x, z.z - best.z) || 1;
   state.events.push({ type: 'structureHit', x: best.x + ((z.x - best.x) / d) * best.radius, z: best.z + ((z.z - best.z) / d) * best.radius, base: best === base });
@@ -1113,7 +1119,7 @@ function updateWave(state: GameState, dt: number): void {
     w.timer -= dt;
     if (w.timer > 0) return;
     w.phase = 'combat';
-    w.toSpawn = waveSize(w.number, connected);
+    w.toSpawn = waveSize(w.number, connected, state.difficulty);
     w.spawnTimer = 0;
     state.events.push({ type: 'waveStart', wave: w.number });
     return;
@@ -1134,14 +1140,14 @@ function updateWave(state: GameState, dt: number): void {
   if (state.zombies.length > 0) return;
 
   // Wave cleared: pay everyone, patch things up a little, and start the next break.
-  const bonus = clearBonus(w.number);
+  const bonus = clearBonus(w.number, state.difficulty);
   for (const p of state.players) if (p.connected) p.money += bonus;
   for (const st of state.structures) st.hp = Math.min(STRUCTURES[st.kind].hp, st.hp + STRUCTURES[st.kind].hp * DEFENCE.waves.healFraction);
   if (state.base) state.base.hp = Math.min(state.base.maxHp, state.base.hp + state.base.maxHp * DEFENCE.waves.baseHealFraction);
   state.events.push({ type: 'waveClear', wave: w.number, bonus });
   w.number++;
   w.phase = 'build';
-  w.timer = DEFENCE.waves.breakSeconds;
+  w.timer = DEFENCE.waves.breakSeconds * DIFFICULTY[state.difficulty].breakTime;
 }
 
 /**
@@ -1159,7 +1165,7 @@ function spawnWaveZombie(state: GameState, wave: number): boolean {
     const x = edge === 0 ? -lim : edge === 1 ? lim : along;
     const z = edge === 2 ? -lim : edge === 3 ? lim : along;
     if (living.some((p) => Math.hypot(x - p.x, z - p.z) < SPAWN.minPlayerDistance)) continue;
-    state.zombies.push(createZombie(state, waveKind(wave, nextFloat(state.rng)), x, z));
+    state.zombies.push(createZombie(state, waveKind(wave, nextFloat(state.rng), state.difficulty), x, z));
     return true;
   }
   return false;
