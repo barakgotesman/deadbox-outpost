@@ -29,6 +29,8 @@ export interface GroundLayers {
   group: Group;
   /** Moves the cloud shadows. @param time Animation clock in seconds. */
   update(time: number): void;
+  /** Night has no clouds to cast shadows. @param night True while the run is at night. */
+  setNight(night: boolean): void;
 }
 
 /**
@@ -146,6 +148,9 @@ export function buildGround(d: Disposables): GroundLayers {
     group,
     update(time: number): void {
       cloudTex.offset.set(time * CLOUD_DRIFT.x, time * CLOUD_DRIFT.z);
+    },
+    setNight(night: boolean): void {
+      cloud.visible = !night;
     },
   };
 }

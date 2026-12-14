@@ -43,6 +43,34 @@ export const SHADOW = {
   offsetZ: 12,
 } as const;
 
+/** One lighting setup: the sky and ground light, the sun (or moon) and the background behind the far forest. */
+export interface LightingDef {
+  readonly background: number;
+  readonly skyColor: number;
+  readonly groundColor: number;
+  readonly hemiIntensity: number;
+  readonly sunColor: number;
+  readonly sunIntensity: number;
+}
+
+/** Daylight, and the night of the Nightmare level. Night is dim but never black: the horde must stay readable. */
+export const LIGHTING: Readonly<Record<'day' | 'night', LightingDef>> = {
+  day: { background: 0x1d3a18, skyColor: 0xd6eeff, groundColor: 0x4a6a35, hemiIntensity: 0.85, sunColor: 0xfff0cf, sunIntensity: 1.75 },
+  night: { background: 0x070d18, skyColor: 0x5a78c0, groundColor: 0x1a2a20, hemiIntensity: 0.55, sunColor: 0xa8c0ff, sunIntensity: 0.7 },
+} as const;
+
+/** The torch that lights the player's surroundings at night: a warm point light hovering above them. */
+export const TORCH = {
+  color: 0xffd9a0,
+  intensity: 9,
+  /** Height above the ground (m). */
+  height: 4.5,
+  /** Light reaches nothing beyond this distance (m). */
+  distance: 24,
+  /** Falloff exponent: lower spreads the light wider. */
+  decay: 1.2,
+} as const;
+
 /** Pooled blood/impact particles. */
 export const PARTICLES = {
   capacity: 400,

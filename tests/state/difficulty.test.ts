@@ -67,6 +67,10 @@ describe('difficulty table', () => {
     }
   });
 
+  it('plays only Nightmare at night', () => {
+    expect(DIFFICULTY_ORDER.filter((d) => DIFFICULTY[d].night)).toEqual(['nightmare']);
+  });
+
   it('turns unknown values into the default level', () => {
     expect(parseDifficulty('nightmare')).toBe('nightmare');
     expect(parseDifficulty('impossible')).toBe(DEFAULT_DIFFICULTY);

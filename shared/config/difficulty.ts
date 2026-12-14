@@ -35,6 +35,8 @@ export interface DifficultyDef {
   readonly breakTime: number;
   /** Defence: multiplier on the house's hit points. */
   readonly baseHp: number;
+  /** The run is played at night: the renderer swaps daylight for moonlight and a torch that follows the player. */
+  readonly night: boolean;
 }
 
 /** All levels. Intermediate is the base tuning, so every other row is read relative to it. First-guess values, to be play-tested. */
@@ -51,6 +53,7 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyDef>> = {
     money: 1.3,
     breakTime: 1.3,
     baseHp: 1.5,
+    night: false,
   },
   intermediate: {
     label: 'Intermediate',
@@ -64,6 +67,7 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyDef>> = {
     money: 1,
     breakTime: 1,
     baseHp: 1,
+    night: false,
   },
   expert: {
     label: 'Expert',
@@ -77,10 +81,11 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyDef>> = {
     money: 0.85,
     breakTime: 0.85,
     baseHp: 0.8,
+    night: false,
   },
   nightmare: {
     label: 'Nightmare',
-    blurb: 'A wall of fast, brutal zombies. Every mistake is punished.',
+    blurb: 'A wall of fast, brutal zombies, at night. Every mistake is punished.',
     enemyHp: 1.67,
     enemySpeed: 1.2,
     enemyDamage: 1.6,
@@ -90,6 +95,7 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyDef>> = {
     money: 0.7,
     breakTime: 0.6,
     baseHp: 0.65,
+    night: true,
   },
 };
 

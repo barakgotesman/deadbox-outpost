@@ -2,6 +2,7 @@ import {
   Color,
   DirectionalLight,
   HemisphereLight,
+  PointLight,
   PCFShadowMap,
   Plane,
   Raycaster,
@@ -12,7 +13,8 @@ import {
   WebGLRenderer,
 } from 'three';
 import { PLAYER, REVIVE, WEAPONS } from '../../../shared/config/game';
-import { CROWD_CAPACITY, EXPLOSION, PARTICLES, PLAYER_COLORS, SHADOW, SHAKE } from '../../../shared/config/render';
+import { DIFFICULTY } from '../../../shared/config/difficulty';
+import { CROWD_CAPACITY, EXPLOSION, LIGHTING, PARTICLES, PLAYER_COLORS, SHADOW, SHAKE, TORCH } from '../../../shared/config/render';
 import { resolveAim } from '../../../shared/engine/aim';
 import { OBSTACLES } from '../../../shared/engine/arena';
 import type { Circle } from '../../../shared/engine/collision';
@@ -64,6 +66,10 @@ export class GameRenderer {
   private input: InputController | null = null;
   private container: HTMLElement | null = null;
   private sun: DirectionalLight | null = null;
+  private hemi: HemisphereLight | null = null;
+  /** Warm light that follows the player at night; hidden by day. */
+  private torch: PointLight | null = null;
+  private night = false;
   /** The static terrain and its ambient animation (cloud shadows, wind, floating motes). */
   private world: World | null = null;
   private decals: BloodDecals | null = null;
@@ -138,11 +144,16 @@ export class GameRenderer {
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
 
-    // Deep forest green: it is what shows past the far forest, so the world never ends in a flat edge.
-    this.scene.background = new Color(0x1d3a18);
-    // Cool sky light, warm sun: the contrast between them is what makes the flat-shaded rocks and crowns read.
-    const hemi = new HemisphereLight(0xd6eeff, 0x4a6a35, 0.85);
-    const sun = new DirectionalLight(0xfff0cf, 1.75);
+    // Cool sky light, warm sun: the contrast between them is what makes the flat-shaded rocks and crowns read. The colours
+    // are the day setup; `applyLighting` swaps them for the night of the Nightmare level.
+    const day = LIGHTING.day;
+    this.scene.background = new Color(day.background);
+    const hemi = new HemisphereLight(day.skyColor, day.groundColor, day.hemiIntensity);
+    const sun = new DirectionalLight(day.sunColor, day.sunIntensity);
+    const torch = new PointLight(TORCH.color, TORCH.intensity, TORCH.distance, TORCH.decay);
+    torch.visible = false;
+    this.hemi = hemi;
+    this.torch = torch;
     sun.position.set(SHADOW.offsetX, SHADOW.offsetY, SHADOW.offsetZ);
     // The shadow camera is a box around the player, moved each frame in `draw`.
     sun.castShadow = true;
@@ -157,7 +168,7 @@ export class GameRenderer {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.03;
     this.sun = sun;
-    this.scene.add(hemi, sun, sun.target);
+    this.scene.add(hemi, sun, sun.target, torch);
     this.world = buildWorld(this.disposables);
     this.scene.add(this.world.group);
 
@@ -191,6 +202,26 @@ export class GameRenderer {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
+  }
+
+  /**
+   * Switches between daylight and the night of the Nightmare level: moonlight, a dark blue background, no cloud shadows,
+   * and the torch that follows the player.
+   * @param night True for night.
+   */
+  private applyLighting(night: boolean): void {
+    const { hemi, sun, torch } = this;
+    if (!hemi || !sun || !torch) return;
+    const l = LIGHTING[night ? 'night' : 'day'];
+    this.night = night;
+    this.scene.background = new Color(l.background);
+    hemi.color.set(l.skyColor);
+    hemi.groundColor.set(l.groundColor);
+    hemi.intensity = l.hemiIntensity;
+    sun.color.set(l.sunColor);
+    sun.intensity = l.sunIntensity;
+    torch.visible = night;
+    this.world?.setNight(night);
   }
 
   /**
@@ -425,6 +456,11 @@ export class GameRenderer {
     this.lastPx = px;
     this.lastPz = pz;
     for (const e of events) this.applyEvent(e);
+
+    // Nightmare is played at night; the switch happens once, when the run is first drawn.
+    const night = DIFFICULTY[state.difficulty].night;
+    if (night !== this.night) this.applyLighting(night);
+    this.torch?.position.set(px, TORCH.height, pz);
 
     this.rig.update(px, pz, p.dirX, p.dirZ, dt);
     const f = this.rig.getFocus();

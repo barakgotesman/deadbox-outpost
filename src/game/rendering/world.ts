@@ -16,6 +16,8 @@ export interface World {
    * @param focusZ Camera focus z.
    */
   update(time: number, focusX: number, focusZ: number): void;
+  /** Switches the terrain between day and night (the cloud shadows go away at night). @param night True for night. */
+  setNight(night: boolean): void;
 }
 
 /**
@@ -36,6 +38,9 @@ export function buildWorld(d: Disposables): World {
       WIND.time.value = time;
       ground.update(time);
       motes.update(time, focusX, focusZ);
+    },
+    setNight(night: boolean): void {
+      ground.setNight(night);
     },
   };
 }

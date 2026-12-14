@@ -102,6 +102,9 @@ export function ModesPage() {
             earlier waves.
           </li>
           <li>
+            <b>Nightmare</b> is played at night: dim moonlight and a torch that follows you.
+          </li>
+          <li>
             <b>Saved runs</b> keep the level they started on. LAN co-op always plays on Intermediate for now.
           </li>
         </ul>

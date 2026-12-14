@@ -81,6 +81,7 @@ Four levels, **Beginner, Intermediate, Expert, Nightmare**, chosen in the menu a
 - Score values, combo rules, weapon stats and unlock thresholds are **not** changed by the level, so scores from different levels are not directly comparable. Whether harder levels should pay a score bonus is an open question.
 - The population cap (250 in Classic, 90 alive in Defence) is not scaled, because it protects the renderer's crowd capacity. On Nightmare the cap is reached sooner.
 - **LAN co-op always plays on Intermediate for now.** The level is not in the network protocol; adding it means a host setting in the lobby and a protocol field.
+- **Nightmare is played at night** (`DifficultyDef.night`): moonlight instead of sun, a dark blue background, no cloud shadows, and a warm torch light that follows the player (`LIGHTING` and `TORCH` in `shared/config/render.ts`). It is only lighting; it changes no rules. Night is dim but not black, so the horde stays readable.
 - Each map is meant to offer all four levels; there is one map today.
 
 ### Co-op rules planned for Defence (not built yet)
