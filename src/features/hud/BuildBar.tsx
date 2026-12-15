@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
-import { STRUCTURE_ORDER, type StructureKind } from '../../../shared/config/defence';
+import { BUILD_ORDER, type BuildKind } from '../../../shared/config/defence';
 import type { BuildOption, BuildTool } from '../../game/session/types';
 import { Figure } from '../guide/Figure';
 import { STRUCTURE_CAM, structureBoxes } from '../guide/figures';
 
 /** Props for {@link StructureIcon}. */
 interface StructureIconProps {
-  kind: StructureKind;
+  kind: BuildKind;
   className?: string;
 }
 
@@ -54,7 +54,7 @@ function ToolButton({ label, hotkey, active, onClick }: ToolButtonProps) {
 }
 
 /**
- * Desktop build bar, shown while build mode is on (replaces the weapon bar): one card per structure with its
+ * Desktop build bar, shown while build mode is on (replaces the weapon bar): one card per building (structures and barrels) with its
  * hotkey and price, plus repair, sell and done. Unaffordable structures show their price in red.
  * @param props Build options, active tool and handler.
  */
@@ -75,18 +75,22 @@ export function BuildBar({ options, tool, onTool }: BuildBarProps) {
             <span className="absolute left-1 top-1 border-2 border-black bg-ink-700 px-1 font-display text-xs text-hazard">{i + 1}</span>
             <StructureIcon kind={o.kind} className="h-14 w-full" />
             <span className="mt-1 font-display text-xs uppercase leading-tight tracking-wide text-bone">{o.label}</span>
-            <span className={`font-stat text-lg font-extrabold leading-tight ${o.affordable ? 'text-lime' : 'text-blood'}`}>${o.cost}</span>
+            {o.stock > 0 ? (
+              <span className="font-stat text-lg font-extrabold leading-tight text-hazard">FREE x{o.stock}</span>
+            ) : (
+              <span className={`font-stat text-lg font-extrabold leading-tight ${o.affordable ? 'text-lime' : 'text-blood'}`}>${o.cost}</span>
+            )}
           </button>
         );
       })}
       <div className="flex flex-col gap-1.5">
         <ToolButton label="Repair" hotkey="R" active={tool === 'repair'} onClick={() => onTool(tool === 'repair' ? null : 'repair')} />
-        <ToolButton label="Sell" hotkey="X" active={tool === 'sell'} onClick={() => onTool(tool === 'sell' ? null : 'sell')} />
-        <ToolButton label="Done" hotkey="B" active={false} onClick={() => onTool(null)} />
+        <ToolButton label="Sell" hotkey="V" active={tool === 'sell'} onClick={() => onTool(tool === 'sell' ? null : 'sell')} />
+        <ToolButton label="Guns" hotkey="Z" active={false} onClick={() => onTool(null)} />
       </div>
     </div>
   );
 }
 
-/** Order of the structure hotkeys (1, 2, 3), exported so the screen's key handler matches the bar. */
-export const BUILD_HOTKEYS: readonly StructureKind[] = STRUCTURE_ORDER;
+/** Order of the building hotkeys (1-4), exported so the screen's key handler matches the bar. */
+export const BUILD_HOTKEYS: readonly BuildKind[] = BUILD_ORDER;

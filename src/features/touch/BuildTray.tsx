@@ -1,5 +1,4 @@
 import { useEffect, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { STRUCTURES } from '../../../shared/config/defence';
 import type { BuildCommand } from '../../../shared/state/types';
 import type { BuildOption, BuildTool, GameView, GhostInfo, HudSnapshot } from '../../game/session/types';
 import { StructureIcon } from '../hud/BuildBar';
@@ -112,7 +111,11 @@ function ToolCard({ option, selected, onPick }: ToolCardProps) {
     >
       <StructureIcon kind={option.kind} className="h-9 w-full" />
       <span className="font-display text-[10px] uppercase leading-tight text-bone">{option.label}</span>
-      <span className={`font-stat text-sm font-extrabold leading-tight ${option.affordable ? 'text-lime' : 'text-blood'}`}>${option.cost}</span>
+      {option.stock > 0 ? (
+        <span className="font-stat text-sm font-extrabold leading-tight text-hazard">FREE x{option.stock}</span>
+      ) : (
+        <span className={`font-stat text-sm font-extrabold leading-tight ${option.affordable ? 'text-lime' : 'text-blood'}`}>${option.cost}</span>
+      )}
     </button>
   );
 }
@@ -159,7 +162,7 @@ export function BuildTray({ snap, tool, onTool, viewRef, onBuild }: BuildTrayPro
   };
 
   const placing = tool !== 'repair' && tool !== 'sell';
-  const cost = placing ? STRUCTURES[tool].cost : 0;
+  const cost = placing ? (defence.options.find((o) => o.kind === tool)?.cost ?? 0) : 0;
   const ok = placing ? ghost?.valid === true : focus !== null;
   const note = placing ? (ghost && !ghost.valid ? (REASONS[ghost.reason ?? ''] ?? "Can't build here") : 'Drag on the right to move') : focus === null ? 'Drag onto a building' : 'Tap the button';
   /** Runs the tool's action on the ghost or the focused structure. */

@@ -77,6 +77,9 @@ export function planSound(e: GameEvent, listener: Listener | null, localId: numb
       return e.player === localId ? { id: 'hurt', gain: 1, pan: 0 } : null;
     case 'heal':
       return e.player === localId ? { id: 'heal', gain: 1, pan: 0 } : null;
+    case 'loot':
+      // Same pickup chime as healing; it is the "you got something" cue.
+      return e.player === localId ? { id: 'heal', gain: 1, pan: 0 } : null;
     case 'unlock':
       return e.player === localId ? { id: 'unlock', gain: 1, pan: 0 } : null;
     case 'revive':

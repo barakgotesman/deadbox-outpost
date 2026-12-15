@@ -34,6 +34,7 @@ import { ZombieCrowd } from './enemyCrowd';
 import { BarrelView } from './barrelView';
 import { ExplosionFx } from './explosions';
 import { PickupView } from './pickups';
+import { lootText } from './lootText';
 import { ProjectileView } from './projectiles';
 import { Disposables } from './disposables';
 import { BlobShadows, BloodDecals, Particles, Tracers } from './effects';
@@ -579,6 +580,20 @@ export class GameRenderer {
       case 'sold':
         this.puffDust(e.x, e.z, 5);
         break;
+      case 'heal':
+        if (this.floats && e.player === this.localId && e.amount > 0) {
+          const { sx, sy } = this.toScreen(e.x, 2.2, e.z);
+          this.floats.spawn(sx, sy, `+${Math.round(e.amount)} HP`, '#4cff6a', 20);
+        }
+        break;
+      case 'loot':
+        // The text appears where the loot was picked up, so you see what the auto-loot just gave you.
+        if (this.floats && e.player === this.localId) {
+          const { sx, sy } = this.toScreen(e.x, 2.2, e.z);
+          const { text, color } = lootText(e);
+          this.floats.spawn(sx, sy, text, color, 20);
+        }
+        break;
       case 'repaired':
         this.particles?.burst(e.x, e.z, 0, 0, 5, 3, true);
         if (this.floats && e.player === this.localId) {
@@ -713,7 +728,7 @@ export class GameRenderer {
         ? { x: r.x, z: r.z, valid: true, reason: null }
         : { x: snapToGrid(at.x), z: snapToGrid(at.z), valid: false, reason: r.reason };
     }
-    ghost.update(tool, this.ghostInfo, state.base.x, state.base.z, this.focusShape);
+    ghost.update(tool, this.ghostInfo, this.focusShape, Math.atan2(local.dirX, local.dirZ));
   }
 
   /**

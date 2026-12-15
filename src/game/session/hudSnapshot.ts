@@ -1,4 +1,4 @@
-import { DEFENCE, STRUCTURES, STRUCTURE_ORDER } from '../../../shared/config/defence';
+import { BARREL_BUILD, BUILD_ORDER, DEFENCE, STRUCTURES } from '../../../shared/config/defence';
 import { COMBO, PLAYER, WEAPONS, WEAPON_ORDER, type WeaponId } from '../../../shared/config/game';
 import type { GameState, Player } from '../../../shared/state/types';
 import type { DefenceHud, HudSnapshot, ScoreRow } from './types';
@@ -40,12 +40,11 @@ function defenceHud(state: GameState, me: Player, baseUnderAttack: boolean): Def
     baseFraction: Math.max(0, Math.min(1, state.base.hp / state.base.maxHp)),
     baseUnderAttack,
     respawnSeconds: me.hp > 0 ? 0 : Math.max(1, Math.ceil(me.respawnTimer || DEFENCE.respawnSeconds)),
-    options: STRUCTURE_ORDER.map((kind) => ({
-      kind,
-      label: STRUCTURES[kind].label,
-      cost: STRUCTURES[kind].cost,
-      affordable: me.money >= STRUCTURES[kind].cost,
-    })),
+    options: BUILD_ORDER.map((kind) => {
+      const def = kind === 'barrel' ? BARREL_BUILD : STRUCTURES[kind];
+      const stock = me.buildStock?.[kind] ?? 0;
+      return { kind, label: def.label, cost: def.cost, stock, affordable: stock > 0 || me.money >= def.cost };
+    }),
   };
 }
 

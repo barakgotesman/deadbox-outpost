@@ -89,18 +89,19 @@ function Building({ device }: DeviceProps) {
   return (
     <ul className="space-y-1.5">
       <li>
-        <Key>B</Key>: open the build bar (or click <b>Build</b>). Press <Key>B</Key>, <Key>Esc</Key> or the right mouse button to leave it.
+        <Key>X</Key>: build mode (or click <b>Build</b>). <Key>Z</Key>: back to guns. <Key>Esc</Key> or the right mouse button also leave build mode.
       </li>
       <li>
         <Key>1</Key>
         <Key>2</Key>
-        <Key>3</Key>: choose a barricade, machine-gun turret or rocket turret. A green preview follows the mouse; it turns red where it cannot go.
+        <Key>3</Key>
+        <Key>4</Key>: choose a barricade, machine-gun turret, rocket turret or explosive barrel. A green preview follows the mouse; it turns red where it cannot go.
       </li>
       <li>
-        <Key>Left button</Key>: place it. Hold and drag to lay a whole row of barricades.
+        <Key>Left button</Key>: place it anywhere on the map within reach of your character. Free placements won from loot are used first. Hold and drag to lay a whole row of barricades.
       </li>
       <li>
-        <Key>R</Key>: repair tool. <Key>X</Key>: sell tool. Click the building you point at.
+        <Key>R</Key>: repair tool. <Key>V</Key>: sell tool. Click the building you point at.
       </li>
       <li>
         <Key>G</Key>: start the next wave now, during a build break.
@@ -187,6 +188,10 @@ export function HowToPlayPage() {
           <li>
             <b>Health boxes</b> appear now and then. Walk over one for +{PICKUPS.healAmount} health. They vanish after {PICKUPS.lifetime} seconds and blink when they
             are about to go.
+          </li>
+          <li>
+            <b>Loot</b> sometimes drops from dead zombies: ammo for your guns, health, and in Defence also cash and free buildings. It drifts to you and is picked up
+            automatically, with a floating note of what you got. Harder difficulties drop less often but give richer loot.
           </li>
           <li>
             <b>Explosive barrels</b> blow up after {BARRELS.hp} hits and clear a {BARRELS.blastRadius} m radius, chaining into nearby barrels. Lure a crowd (or a big

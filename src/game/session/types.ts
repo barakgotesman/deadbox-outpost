@@ -1,11 +1,11 @@
-import type { StructureKind } from '../../../shared/config/defence';
+import type { BuildKind } from '../../../shared/config/defence';
 import type { WeaponId } from '../../../shared/config/game';
 import type { PlaceFailure } from '../../../shared/engine/structures';
 import type { BuildCommand, GameEvent, GameMode, GameState, InputSnapshot } from '../../../shared/state/types';
 import type { TouchReading } from '../touch/touchReading';
 
 /** What the player is doing with the build controls: placing a structure, repairing, selling, or nothing (null). */
-export type BuildTool = StructureKind | 'repair' | 'sell' | null;
+export type BuildTool = BuildKind | 'repair' | 'sell' | null;
 
 /** Where the placement ghost currently is, and whether a structure could really go there. */
 export interface GhostInfo {
@@ -84,9 +84,11 @@ export interface ScoreRow {
 
 /** One entry of the build menu: a structure, its price, and whether this player can afford it. */
 export interface BuildOption {
-  kind: StructureKind;
+  kind: BuildKind;
   label: string;
   cost: number;
+  /** Free placements won from loot; placing spends these before money. */
+  stock: number;
   affordable: boolean;
 }
 

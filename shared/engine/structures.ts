@@ -1,5 +1,5 @@
-import { DEFENCE, STRUCTURES, type StructureKind } from '../config/defence';
-import { ARENA_HALF_SIZE, PLAYER } from '../config/game';
+import { BARREL_BUILD, DEFENCE, STRUCTURES, type BuildKind } from '../config/defence';
+import { ARENA_HALF_SIZE, BARRELS, PLAYER } from '../config/game';
 import type { BuildCommand, GameState, Player, Structure } from '../state/types';
 import { OBSTACLES } from './arena';
 
@@ -7,7 +7,7 @@ import { OBSTACLES } from './arena';
 export type PlaceFailure = 'mode' | 'dead' | 'unknown' | 'invalid' | 'far' | 'blocked' | 'money' | 'limit';
 
 /** Outcome of a placement check: where the structure would really go (snapped to the grid), or why not. */
-export type PlaceResult = { ok: true; x: number; z: number; cost: number } | { ok: false; reason: PlaceFailure };
+export type PlaceResult = { ok: true; x: number; z: number; cost: number; free: boolean } | { ok: false; reason: PlaceFailure };
 
 /**
  * Snaps a coordinate to the build grid.
@@ -29,18 +29,20 @@ export function snapToGrid(v: number): number {
  * @param z Requested world z (snapped to the grid).
  * @returns The snapped position and cost, or the reason it is refused.
  */
-export function canPlace(state: GameState, player: Player, kind: StructureKind, x: number, z: number): PlaceResult {
-  const def = (STRUCTURES as Partial<Record<string, (typeof STRUCTURES)[StructureKind]>>)[kind];
+export function canPlace(state: GameState, player: Player, kind: BuildKind, x: number, z: number): PlaceResult {
+  const isBarrel = kind === 'barrel';
+  const def = isBarrel ? BARREL_BUILD : (STRUCTURES as Partial<Record<string, (typeof STRUCTURES)[keyof typeof STRUCTURES]>>)[kind];
   if (!def) return { ok: false, reason: 'unknown' };
   if (state.mode !== 'defence' || !state.base) return { ok: false, reason: 'mode' };
   if (player.hp <= 0) return { ok: false, reason: 'dead' };
-  if (state.structures.length >= DEFENCE.maxStructures) return { ok: false, reason: 'limit' };
+  if (isBarrel ? boughtBarrels(state) >= DEFENCE.maxBoughtBarrels : state.structures.length >= DEFENCE.maxStructures) {
+    return { ok: false, reason: 'limit' };
+  }
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'invalid' };
   const sx = snapToGrid(x);
   const sz = snapToGrid(z);
   const edge = ARENA_HALF_SIZE - 2;
   if (Math.abs(sx) > edge || Math.abs(sz) > edge) return { ok: false, reason: 'far' };
-  if (Math.hypot(sx - state.base.x, sz - state.base.z) > DEFENCE.buildRadius) return { ok: false, reason: 'far' };
   if (Math.hypot(sx - player.x, sz - player.z) > DEFENCE.buildReach) return { ok: false, reason: 'far' };
 
   if (Math.hypot(sx - state.base.x, sz - state.base.z) < state.base.radius + def.radius) return { ok: false, reason: 'blocked' };
@@ -52,8 +54,19 @@ export function canPlace(state: GameState, player: Player, kind: StructureKind, 
   for (const p of state.players) {
     if (p.hp > 0 && Math.hypot(sx - p.x, sz - p.z) < PLAYER.radius + def.radius) return { ok: false, reason: 'blocked' };
   }
-  if (player.money < def.cost) return { ok: false, reason: 'money' };
-  return { ok: true, x: sx, z: sz, cost: def.cost };
+  // Free placements won from loot are spent before any money.
+  const free = (player.buildStock?.[kind] ?? 0) > 0;
+  if (!free && player.money < def.cost) return { ok: false, reason: 'money' };
+  return { ok: true, x: sx, z: sz, cost: free ? 0 : def.cost, free };
+}
+
+/**
+ * Counts barrels bought by players that still stand (map barrels are not counted; they refill on their own).
+ * @param state Game state.
+ * @returns The number of standing barrels flagged `bought`.
+ */
+function boughtBarrels(state: GameState): number {
+  return state.barrels.filter((b) => b.fuse !== -2 && b.bought === true).length;
 }
 
 /**
@@ -69,8 +82,15 @@ export function applyBuild(state: GameState, player: Player, cmd: BuildCommand):
     case 'place': {
       const r = canPlace(state, player, cmd.structure, cmd.x, cmd.z);
       if (!r.ok) return;
-      const def = STRUCTURES[cmd.structure];
+      if (r.free && player.buildStock) player.buildStock[cmd.structure] = (player.buildStock[cmd.structure] ?? 0) - 1;
       player.money -= r.cost;
+      if (cmd.structure === 'barrel') {
+        // A bought barrel is an ordinary map barrel: shootable, explosive, chain-reacting, credited to its last shooter.
+        state.barrels.push({ id: state.nextId++, x: r.x, z: r.z, radius: BARRELS.radius, hp: BARRELS.hp, fuse: -1, owner: player.id, bought: true });
+        state.events.push({ type: 'built', player: player.id, structure: 'barrel', x: r.x, z: r.z });
+        return;
+      }
+      const def = STRUCTURES[cmd.structure];
       state.structures.push({
         id: state.nextId++,
         kind: cmd.structure,

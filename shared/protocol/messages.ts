@@ -143,9 +143,10 @@ export const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('explosion'), x: finite, z: finite, radius: finite }),
   z.object({ type: z.literal('barrelHit'), x: finite, z: finite, dirX: finite, dirZ: finite }),
   z.object({ type: z.literal('heal'), player: z.number().int(), x: finite, z: finite, amount: finite }),
+  z.object({ type: z.literal('loot'), player: z.number().int(), x: finite, z: finite, kind: z.enum(['ammo', 'cash', 'build']), item: z.string().max(16), amount: finite }),
   z.object({ type: z.literal('playerHurt'), player: z.number().int(), amount: finite }),
   z.object({ type: z.literal('revive'), player: z.number().int(), x: finite, z: finite }),
-  z.object({ type: z.literal('built'), player: z.number().int(), structure: z.enum(['barricade', 'mgTurret', 'rocketTurret']), x: finite, z: finite }),
+  z.object({ type: z.literal('built'), player: z.number().int(), structure: z.enum(['barricade', 'mgTurret', 'rocketTurret', 'barrel']), x: finite, z: finite }),
   z.object({ type: z.literal('sold'), player: z.number().int(), x: finite, z: finite, refund: finite }),
   z.object({ type: z.literal('repaired'), player: z.number().int(), x: finite, z: finite }),
   z.object({ type: z.literal('structureHit'), x: finite, z: finite, base: z.boolean() }),
@@ -181,7 +182,19 @@ export const snapshotSchema = z.object({
   zombies: z.array(z.tuple([z.number().int(), z.number().int().min(0), finite, finite, finite, finite])).max(400),
   projectiles: z.array(z.tuple([z.number().int(), finite, finite, finite, finite, finite])).max(200),
   barrels: z.array(z.object({ id: z.number().int(), x: finite, z: finite, hp: finite, fuse: finite })).max(64),
-  pickups: z.array(z.object({ id: z.number().int(), x: finite, z: finite, life: finite })).max(16),
+  pickups: z
+    .array(
+      z.object({
+        id: z.number().int(),
+        x: finite,
+        z: finite,
+        life: finite,
+        kind: z.enum(['health', 'ammo', 'cash', 'build']).optional(),
+        value: finite.optional(),
+        item: z.string().max(16).optional(),
+      }),
+    )
+    .max(40),
   events: z.array(eventSchema).max(500),
 });
 export type SnapshotMessage = z.infer<typeof snapshotSchema>;

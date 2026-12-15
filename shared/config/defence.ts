@@ -3,7 +3,16 @@ import type { EnemyKind } from './game';
 /** Things a player can build in Defence mode. */
 export type StructureKind = 'barricade' | 'mgTurret' | 'rocketTurret';
 
-/** Every buildable kind, in build-bar order. */
+/** Anything the build bar can place: a structure, or an explosive barrel (which lives in `state.barrels`). */
+export type BuildKind = StructureKind | 'barrel';
+
+/** Every placeable kind in build-bar order, barrel last. */
+export const BUILD_ORDER: readonly BuildKind[] = ['barricade', 'mgTurret', 'rocketTurret', 'barrel'];
+
+/** Barrel purchase rules. Its blast and hit points come from `BARRELS` in `game.ts`. */
+export const BARREL_BUILD = { label: 'BARREL', cost: 40, radius: 0.5 } as const;
+
+/** Every buildable structure kind, in build-bar order. */
 export const STRUCTURE_ORDER: readonly StructureKind[] = ['barricade', 'mgTurret', 'rocketTurret'];
 
 /** Stats of one buildable structure. All values are first-guess tuning, kept here so balance is data. */
@@ -57,10 +66,10 @@ export const DEFENCE = {
   startMoney: 200,
   /** Structures snap to a grid of this size (m); a barricade is wider than a cell so a row of them seals. */
   gridSize: 1.8,
-  /** Structures can only be placed within this distance (m) of the base centre... */
-  buildRadius: 16,
-  /** ...and within this distance (m) of the player placing, repairing or selling. */
+  /** Structures can be placed anywhere on the map, but only within this distance (m) of the player placing, repairing or selling. */
   buildReach: 12,
+  /** Most player-bought barrels standing at once. */
+  maxBoughtBarrels: 20,
   /** Most structures that can stand at once (keeps the renderer's pools and the save small). */
   maxStructures: 120,
   /** Fraction of a structure's cost refunded when its owner sells it. */

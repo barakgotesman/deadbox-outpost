@@ -501,6 +501,46 @@ export const PICKUPS = {
   attempts: 12,
 } as const;
 
+/**
+ * Loot dropped by dead zombies: ammo, health, cash and free building placements. Chances and values are scaled by
+ * the difficulty (`dropRate`, `lootValue`): harder levels drop less often but richer loot. Drops are collected
+ * automatically: they drift towards a player who could use them.
+ */
+export const LOOT = {
+  /** Seconds a drop stays before it disappears. */
+  lifetime: 20,
+  /** The drop blinks during its last this-many seconds. */
+  blinkSeconds: 4,
+  /** Most loot drops on the map at once; the oldest is recycled when a new one drops. */
+  maxActive: 24,
+  /** A drop within this distance (m) of a player who can use it drifts towards them... */
+  magnetRadius: 4.5,
+  /** ...at this speed (m/s). */
+  magnetSpeed: 9,
+  /** Distance (m) between centres at which a drop is collected. */
+  collectRadius: 1.1,
+  /** Chance per kill of each enemy kind, before the difficulty `dropRate`. Tougher enemies drop more. */
+  chance: { walker: 0.06, runner: 0.08, flicker: 0.1, lobber: 0.1, heavy: 0.3 } as Readonly<Record<EnemyKind, number>>,
+  /** Relative weight of each drop kind per mode (a weight of 0 never drops). Cash and building stock are Defence only. */
+  weights: {
+    classic: { health: 4, ammo: 6, cash: 0, build: 0 },
+    defence: { health: 3, ammo: 4, cash: 4, build: 1.5 },
+  },
+  /** Ammo drop size as a fraction of the weapon's max ammo, before `lootValue`. */
+  ammoFraction: 0.25,
+  /** Money in a cash drop, before `lootValue`. */
+  cash: 35,
+  /** HP in a dropped health box, before `lootValue` (capped at max HP when collected). */
+  health: 20,
+  /** Free placements per build drop, before `lootValue`, and how likely each item is. */
+  build: {
+    barricade: { weight: 5, count: 4 },
+    barrel: { weight: 3, count: 2 },
+    mgTurret: { weight: 2, count: 1 },
+    rocketTurret: { weight: 1, count: 1 },
+  } as Readonly<Record<string, { weight: number; count: number }>>,
+} as const;
+
 export const COMBO = {
   /** Seconds after a kill within which the next kill continues the streak. */
   window: 2.0,

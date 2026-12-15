@@ -1,4 +1,4 @@
-import { DEFENCE, STRUCTURES } from '../../../shared/config/defence';
+import { BARREL_BUILD, DEFENCE, STRUCTURES } from '../../../shared/config/defence';
 import { REVIVE } from '../../../shared/config/game';
 import { NET } from '../../../shared/config/net';
 import { Badge, Section } from './GuideBits';
@@ -39,8 +39,8 @@ export function ModesPage() {
             too, but only your own shooting builds your combo and unlocks guns.
           </li>
           <li>
-            <b>Build:</b> barricade ${STRUCTURES.barricade.cost}, machine-gun turret ${STRUCTURES.mgTurret.cost}, rocket turret ${STRUCTURES.rocketTurret.cost}. Place them within{' '}
-            {DEFENCE.buildRadius} m of the base. You can repair or sell them. See the <b>Structures</b> page for details.
+            <b>Build:</b> barricade ${STRUCTURES.barricade.cost}, machine-gun turret ${STRUCTURES.mgTurret.cost}, rocket turret ${STRUCTURES.rocketTurret.cost}, explosive barrel ${BARREL_BUILD.cost}. Place them anywhere on the map within {DEFENCE.buildReach} m of your
+            character (press <b>X</b> for build mode, <b>Z</b> for guns). Zombies sometimes drop free placements. You can repair or sell structures. See the <b>Structures</b> page for details.
           </li>
           <li>
             <b>Damage you can see:</b> buildings have no health bars. They crack, blacken and smoke as they take damage, and burn when nearly gone. The base is the one

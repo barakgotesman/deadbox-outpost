@@ -1,7 +1,7 @@
 import { ENEMY_RIGS, type PartSpec, type Pose } from '../../game/rendering/enemyRigs';
-import { HOUSE_PARTS, STRUCTURE_PARTS } from '../../game/rendering/structureParts';
+import { BARREL_PARTS, HOUSE_PARTS, STRUCTURE_PARTS } from '../../game/rendering/structureParts';
 import { WEAPON_PARTS } from '../../game/rendering/weaponParts';
-import type { StructureKind } from '../../../shared/config/defence';
+import type { BuildKind } from '../../../shared/config/defence';
 import type { EnemyKind, WeaponId } from '../../../shared/config/game';
 import { add, rotX, rotZ, type FigureView, type PosedBox, type Vec3 } from './figure3d';
 
@@ -104,8 +104,9 @@ export function gunBoxes(weapon: WeaponId): PosedBox[] {
  * @param kind Structure kind.
  * @returns Boxes in structure space (front along +Z, feet at y = 0).
  */
-export function structureBoxes(kind: StructureKind): PosedBox[] {
-  return STRUCTURE_PARTS[kind].map((p) => ({ center: p.pos, axes: UNIT_AXES, size: p.size, color: p.color }));
+export function structureBoxes(kind: BuildKind): PosedBox[] {
+  const parts = kind === 'barrel' ? BARREL_PARTS : STRUCTURE_PARTS[kind];
+  return parts.map((p) => ({ center: p.pos, axes: UNIT_AXES, size: p.size, color: p.color }));
 }
 
 /**

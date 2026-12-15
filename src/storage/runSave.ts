@@ -56,6 +56,8 @@ const runSchema = z.object({
           revivesLeft: num.default(REVIVE.perPlayer),
           money: num.default(0),
           respawnTimer: num.default(0),
+          // Free placements won from loot (Defence).
+          buildStock: z.object({ barricade: num.optional(), mgTurret: num.optional(), rocketTurret: num.optional(), barrel: num.optional() }).optional(),
         }),
       )
       .min(1)
@@ -71,12 +73,18 @@ const runSchema = z.object({
       )
       .max(MAX_SAVED_ZOMBIES),
     barrels: z
-      .array(z.object({ id: num, x: num, z: num, radius: num, hp: num, fuse: num, owner: num.default(0) }))
+      .array(z.object({ id: num, x: num, z: num, radius: num, hp: num, fuse: num, owner: num.default(0), bought: z.boolean().optional() }))
       .max(MAX_SAVED_PROJECTILES)
       .default([]),
     barrelTimer: num.default(5),
     pickups: z
-      .array(z.object({ id: num, x: num, z: num, life: num }))
+      .array(
+        z.object({
+          id: num, x: num, z: num, life: num,
+          // Added with loot drops; older saves hold plain health boxes.
+          kind: z.enum(['health', 'ammo', 'cash', 'build']).optional(), value: num.optional(), item: z.string().max(16).optional(),
+        }),
+      )
       .max(MAX_SAVED_PROJECTILES)
       .default([]),
     pickupTimer: num.default(10),

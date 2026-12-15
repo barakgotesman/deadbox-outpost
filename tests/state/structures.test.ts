@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFENCE, STRUCTURES } from '../../shared/config/defence';
-import { ENEMIES, TICK_DT, type EnemyKind } from '../../shared/config/game';
+import { BARREL_BUILD, DEFENCE, STRUCTURES } from '../../shared/config/defence';
+import { ARENA_HALF_SIZE, ENEMIES, TICK_DT, type EnemyKind } from '../../shared/config/game';
 import { applyBuild, canPlace, snapToGrid } from '../../shared/engine/structures';
 import { createState } from '../../shared/state/createState';
 import { step } from '../../shared/state/step';
@@ -49,6 +49,41 @@ function run(s: GameState, n: number): void {
 /** A free cell close to the player's start (just south of the house). */
 const FREE = { x: -1.8, z: 5.4 };
 
+describe('building anywhere, barrels and free stock', () => {
+  it('lets a player build far from the base, as long as they are within reach', () => {
+    const s = bare();
+    const p = s.players[0];
+    p.x = 30;
+    p.z = 30;
+    expect(canPlace(s, p, 'mgTurret', 32.4, 30.6)).toMatchObject({ ok: true });
+    expect(canPlace(s, p, 'mgTurret', 10, 10)).toMatchObject({ ok: false, reason: 'far' });
+  });
+
+  it('buys a barrel into the barrel list and charges money', () => {
+    const s = bare();
+    const p = s.players[0];
+    p.money = 100;
+    applyBuild(s, p, { kind: 'place', structure: 'barrel', ...FREE });
+    expect(s.barrels).toHaveLength(1);
+    expect(s.barrels[0]).toMatchObject({ bought: true, fuse: -1, owner: p.id });
+    expect(s.structures).toHaveLength(0);
+    expect(p.money).toBe(100 - BARREL_BUILD.cost);
+  });
+
+  it('spends free stock before money, then falls back to money', () => {
+    const s = bare();
+    const p = s.players[0];
+    p.money = 0;
+    p.buildStock = { mgTurret: 1 };
+    expect(canPlace(s, p, 'mgTurret', FREE.x, FREE.z)).toMatchObject({ ok: true, cost: 0, free: true });
+    applyBuild(s, p, { kind: 'place', structure: 'mgTurret', ...FREE });
+    expect(s.structures).toHaveLength(1);
+    expect(p.money).toBe(0);
+    expect(p.buildStock.mgTurret).toBe(0);
+    expect(canPlace(s, p, 'mgTurret', FREE.x + 3.6, FREE.z)).toMatchObject({ ok: false, reason: 'money' });
+  });
+});
+
 describe('placement rules', () => {
   it('snaps to the build grid', () => {
     expect(snapToGrid(1.0)).toBeCloseTo(1.8);
@@ -71,10 +106,10 @@ describe('placement rules', () => {
     expect(canPlace(s, p, 'barricade', snapToGrid(p.x), snapToGrid(p.z))).toMatchObject({ ok: false, reason: 'blocked' });
   });
 
-  it('refuses outside the build area, out of reach, without money, when dead, and in Classic', () => {
+  it('refuses outside the arena, out of reach, without money, when dead, and in Classic', () => {
     const s = bare();
     const p = s.players[0];
-    expect(canPlace(s, p, 'barricade', DEFENCE.buildRadius + 10, 0)).toMatchObject({ ok: false, reason: 'far' });
+    expect(canPlace(s, p, 'barricade', ARENA_HALF_SIZE + 10, 0)).toMatchObject({ ok: false, reason: 'far' });
     p.x = 0;
     p.z = 14;
     expect(canPlace(s, p, 'barricade', 0, -9)).toMatchObject({ ok: false, reason: 'far' });

@@ -1,4 +1,4 @@
-import type { StructureKind } from '../config/defence';
+import type { BuildKind, StructureKind } from '../config/defence';
 import type { Difficulty } from '../config/difficulty';
 import type { EnemyKind, WeaponId } from '../config/game';
 import type { ComboState } from '../engine/combo';
@@ -12,7 +12,7 @@ export type GameMode = 'classic' | 'defence';
  * the network. The simulation validates everything: range, money, space and ownership.
  */
 export type BuildCommand =
-  | { kind: 'place'; structure: StructureKind; x: number; z: number }
+  | { kind: 'place'; structure: BuildKind; x: number; z: number }
   | { kind: 'sell'; id: number }
   | { kind: 'repair'; id: number }
   | { kind: 'startWave' };
@@ -75,6 +75,8 @@ export interface Player {
   money: number;
   /** Defence: seconds until a dead player reappears at the base (0 while alive or not yet counting). */
   respawnTimer: number;
+  /** Defence: free placements won from loot, spent before money. Absent or empty means none (Classic never has any). */
+  buildStock?: Partial<Record<BuildKind, number>>;
 }
 
 /** One zombie. `id` is stable for the lifetime of the run. */
@@ -111,6 +113,8 @@ export interface Barrel {
   fuse: number;
   /** Player who last shot it; its blast damage and kills are credited to (and only hurt) them. */
   owner: number;
+  /** True for a barrel a player bought in Defence (counted against `DEFENCE.maxBoughtBarrels`); absent for map barrels. */
+  bought?: boolean;
 }
 
 /**
@@ -159,13 +163,22 @@ export interface WaveState {
   spawnTimer: number;
 }
 
-/** A health box lying on the map. */
+/** What a pickup gives: health restores HP, ammo refills one weapon, cash adds money, build adds free placements. */
+export type PickupKind = 'health' | 'ammo' | 'cash' | 'build';
+
+/** A box lying on the map: a timed health box, or loot dropped by a dead zombie. */
 export interface Pickup {
   id: number;
   x: number;
   z: number;
   /** Seconds before it vanishes. */
   life: number;
+  /** What it gives; absent means a health box. */
+  kind?: PickupKind;
+  /** Amount: HP, rounds, money or placements (health boxes use the configured heal amount). */
+  value?: number;
+  /** Ammo: the weapon id it refills. Build: the structure kind (or 'barrel') it grants. */
+  item?: string;
 }
 
 /** An enemy projectile in flight. It flies straight and is dodged, not shot down. */
@@ -193,9 +206,10 @@ export type GameEvent =
   | { type: 'explosion'; x: number; z: number; radius: number }
   | { type: 'barrelHit'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'heal'; player: number; x: number; z: number; amount: number }
+  | { type: 'loot'; player: number; x: number; z: number; kind: Exclude<PickupKind, 'health'>; item: string; amount: number }
   | { type: 'playerHurt'; player: number; amount: number }
   | { type: 'revive'; player: number; x: number; z: number }
-  | { type: 'built'; player: number; structure: StructureKind; x: number; z: number }
+  | { type: 'built'; player: number; structure: BuildKind; x: number; z: number }
   | { type: 'sold'; player: number; x: number; z: number; refund: number }
   | { type: 'repaired'; player: number; x: number; z: number }
   | { type: 'structureHit'; x: number; z: number; base: boolean }

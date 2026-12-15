@@ -167,6 +167,6 @@ export const STRUCTURE_VIEW = {
   /** Turret head turn speed (rad/s) so aiming looks mechanical rather than instant. */
   turretTurnRate: 9,
   /** Rocket trail lifetime (s) and pool size. */
-  rocketSeconds: 0.2,
+  rocketSeconds: 0.45,
   rocketPool: 8,
 } as const;

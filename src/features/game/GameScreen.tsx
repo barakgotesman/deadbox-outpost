@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { BuildKind } from '../../../shared/config/defence';
 import { clearRun, saveRun } from '../../storage/runSave';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
@@ -61,6 +62,8 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
   // Defence: what the pointer builds with (null = shooting as normal). The ref lets key handlers read the latest value.
   const [tool, setTool] = useState<BuildTool>(null);
   const toolRef = useRef<BuildTool>(null);
+  /** The building X returns to when build mode is re-entered. */
+  const lastBuildRef = useRef<BuildKind>('barricade');
 
   /** Writes the current local run to browser storage (does nothing online or once the run is over). */
   const saveNow = useCallback((): void => {
@@ -197,10 +200,11 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
   const activeTool: BuildTool = userPaused || paused || gameOver || dead ? null : tool;
   useEffect(() => {
     toolRef.current = activeTool;
+    if (activeTool && activeTool !== 'repair' && activeTool !== 'sell') lastBuildRef.current = activeTool;
     rendererRef.current?.setBuildTool(activeTool);
   }, [activeTool]);
 
-  // Defence hotkeys: B toggles build mode; in build mode 1-3 pick a structure, R repairs, X sells; G starts the next wave.
+  // Defence hotkeys: Z = guns, X (or B) = build mode; in build mode 1-4 pick a building, R repairs, V sells; G starts the next wave.
   useEffect(() => {
     /**
      * Handles the Defence keys.
@@ -209,8 +213,13 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
     const onBuildKey = (e: KeyboardEvent): void => {
       const cur = snapRef.current;
       if (!cur?.defence || cur.gameOver || userPaused || e.repeat) return;
-      if (e.code === 'KeyB') {
-        setTool((t) => (t ? null : 'barricade'));
+      if (e.code === 'KeyZ') {
+        setTool(null);
+        return;
+      }
+      if (e.code === 'KeyX' || e.code === 'KeyB') {
+        // X always enters build mode (resuming the last building); B keeps its old toggle behaviour.
+        setTool((t) => (e.code === 'KeyB' && t ? null : t && t !== 'repair' && t !== 'sell' ? t : lastBuildRef.current));
         return;
       }
       if (e.code === 'KeyG' && cur.defence.phase === 'build') {
@@ -223,7 +232,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
         const kind = BUILD_HOTKEYS[Number(slot[1]) - 1];
         if (kind) setTool(kind);
       } else if (e.code === 'KeyR') setTool('repair');
-      else if (e.code === 'KeyX') setTool('sell');
+      else if (e.code === 'KeyV') setTool('sell');
     };
     window.addEventListener('keydown', onBuildKey);
     return () => window.removeEventListener('keydown', onBuildKey);

@@ -35,6 +35,10 @@ export interface DifficultyDef {
   readonly breakTime: number;
   /** Defence: multiplier on the house's hit points. */
   readonly baseHp: number;
+  /** Multiplier on the chance a dead zombie drops loot (below 1 = rarer). */
+  readonly dropRate: number;
+  /** Multiplier on what a drop is worth (ammo, cash, healing, free placements). */
+  readonly lootValue: number;
   /** The run is played at night: the renderer swaps daylight for moonlight and a torch that follows the player. */
   readonly night: boolean;
 }
@@ -53,6 +57,8 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyDef>> = {
     money: 1.3,
     breakTime: 1.3,
     baseHp: 1.5,
+    dropRate: 1.3,
+    lootValue: 0.8,
     night: false,
   },
   intermediate: {
@@ -67,6 +73,8 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyDef>> = {
     money: 1,
     breakTime: 1,
     baseHp: 1,
+    dropRate: 1,
+    lootValue: 1,
     night: false,
   },
   expert: {
@@ -81,6 +89,8 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyDef>> = {
     money: 0.85,
     breakTime: 0.85,
     baseHp: 0.8,
+    dropRate: 0.75,
+    lootValue: 1.25,
     night: false,
   },
   nightmare: {
@@ -95,6 +105,8 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyDef>> = {
     money: 0.7,
     breakTime: 0.6,
     baseHp: 0.65,
+    dropRate: 0.55,
+    lootValue: 1.7,
     night: true,
   },
 };

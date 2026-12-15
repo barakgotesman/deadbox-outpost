@@ -6,6 +6,7 @@ import {
   SEPARATION_CELL_SIZE,
   BARRELS,
   ENEMIES,
+  LOOT,
   PICKUPS,
   REVIVE,
   type BlinkDef,
@@ -21,6 +22,7 @@ import {
 import { muzzlePosition } from '../engine/aim';
 import { OBSTACLES } from '../engine/arena';
 import { findBarrelSpot } from '../engine/barrels';
+import { applyLoot, canUseLoot, rollLoot } from '../engine/loot';
 import { pickupInterval } from '../engine/pickups';
 import { pushOutOfCircle, rayCircle, resolveStatic, type Vec2 } from '../engine/collision';
 import { registerKill, tickCombo } from '../engine/combo';
@@ -682,15 +684,32 @@ function updatePickups(state: GameState, dt: number): void {
     const pk = pickups[i];
     pk.life -= dt;
     if (pk.life <= 0) continue;
-    // The first hurt player to reach it takes it.
-    const taker = state.players.find(
-      (p) => p.hp > 0 && p.hp < PLAYER.maxHp && Math.hypot(pk.x - p.x, pk.z - p.z) < PLAYER.radius + PICKUPS.radius,
-    );
-    if (taker) {
-      const healed = Math.min(PICKUPS.healAmount, PLAYER.maxHp - taker.hp);
-      taker.hp += healed;
-      state.events.push({ type: 'heal', player: taker.id, x: pk.x, z: pk.z, amount: healed });
-      continue;
+    // Loot drifts towards the nearest player who could use it, and any such player who touches it takes it.
+    const isLoot = pk.kind !== undefined;
+    let near: Player | null = null;
+    let nearDist = Infinity;
+    for (const p of state.players) {
+      if (!canUseLoot(pk, p)) continue;
+      const d = Math.hypot(pk.x - p.x, pk.z - p.z);
+      if (d < nearDist) {
+        near = p;
+        nearDist = d;
+      }
+    }
+    if (near) {
+      if (isLoot && nearDist < LOOT.magnetRadius && nearDist >= LOOT.collectRadius) {
+        // Drift in, ending just inside the collect radius so the touch test below succeeds on arrival.
+        const pull = Math.min(LOOT.magnetSpeed * dt, nearDist - LOOT.collectRadius * 0.5);
+        pk.x += ((near.x - pk.x) / nearDist) * pull;
+        pk.z += ((near.z - pk.z) / nearDist) * pull;
+        nearDist -= pull;
+      }
+      if (nearDist < (isLoot ? LOOT.collectRadius : PLAYER.radius + PICKUPS.radius)) {
+        const got = applyLoot(pk, near);
+        if ('healed' in got) state.events.push({ type: 'heal', player: near.id, x: pk.x, z: pk.z, amount: got.healed });
+        else state.events.push({ type: 'loot', player: near.id, x: pk.x, z: pk.z, ...got });
+        continue;
+      }
     }
     pickups[write++] = pk;
   }
@@ -704,7 +723,7 @@ function updatePickups(state: GameState, dt: number): void {
   for (const p of state.players) {
     if (p.hp > 0 && p.hp < PLAYER.maxHp * PICKUPS.spawnBelowHpFraction && (!neediest || p.hp < neediest.hp)) neediest = p;
   }
-  if (neediest && pickups.length < PICKUPS.maxActive && spawnPickup(state, neediest)) {
+  if (neediest && pickups.filter((p) => p.kind === undefined).length < PICKUPS.maxActive && spawnPickup(state, neediest)) {
     state.pickupTimer = pickupInterval(state.time, nextFloat(state.rng));
   } else {
     state.pickupTimer = PICKUPS.retryDelay;
@@ -932,6 +951,7 @@ function updateZombies(state: GameState, dt: number): void {
       // those stay rewards for the player's own shooting, so nobody can idle while turrets build their multiplier.
       killer.kills++;
       killer.money += bounty;
+      rollLoot(state, z.kind, z.x, z.z, killer);
       state.events.push({ type: 'kill', player: killer.id, x: z.x, z: z.z, dirX: killer.dirX, dirZ: killer.dirZ, points: 0, multiplier: 1, money: bounty });
       continue;
     }
@@ -942,6 +962,7 @@ function updateZombies(state: GameState, dt: number): void {
     // Defence pays money for kills, separate from score.
     killer.money += bounty;
     grantKillRewards(state, killer);
+    rollLoot(state, z.kind, z.x, z.z, killer);
     state.events.push({
       type: 'kill',
       player: killer.id,

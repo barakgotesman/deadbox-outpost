@@ -43,7 +43,7 @@ Touch devices are forced into landscape (a rotate prompt pauses the game in port
 
 ## Defence mode
 
-Pick **Defence** from the mode dialog when starting a new game. Waves of zombies march on the outpost in the middle of the map; if it falls, the run is over. Kills pay money (yours alone), and you spend it on barricades, machine-gun turrets and rocket turrets (desktop: `B` opens the build bar; phone: the Build button and a drag-to-place tray). Turrets overheat and need to cool, buildings show damage as cracks and smoke (no health bars), and the base cannot be repaired. All numbers live in `shared/config/defence.ts`. Defence is single-player for now; LAN co-op for it is the next step (design in `docs/protocol.md`).
+Pick **Defence** from the mode dialog when starting a new game. Waves of zombies march on the outpost in the middle of the map; if it falls, the run is over. Kills pay money (yours alone), and you spend it on barricades, machine-gun turrets, rocket turrets and explosive barrels, anywhere on the map within reach of your character (desktop: `X` enters build mode and `Z` returns to guns, `1`-`4` pick a building, `V` sells; phone: the Build button and a drag-to-place tray). Turrets overheat and need to cool, buildings show damage as cracks and smoke (no health bars), and the base cannot be repaired. All numbers live in `shared/config/defence.ts`. Defence is single-player for now; LAN co-op for it is the next step (design in `docs/protocol.md`).
 
 ## Developer URL flags
 
@@ -74,6 +74,10 @@ All art is procedural (primitives and canvas textures), so no third-party assets
 ## Explosive barrels
 
 Ten red drums with a yellow band stand around the arena (never within 9 m of your start). They are solid (you and enemies walk around them) and they stop bullets. Each takes 3 hits, strobes white/orange once lit, then explodes: enemies within 6 m take up to 12 damage and are thrown back, and **you** take up to 35 damage and get shoved, both falling off with distance. Other barrels in range are set off a moment later, staggered by distance, so a cluster goes off as a chain. Enemies killed by a blast score normally. A new barrel appears every 18 s while the map is below ten. The blast leaves a fireball, a shockwave, embers, a lasting scorch mark (24 kept) and camera shake that fades with distance. Tuning: `BARRELS` in `shared/config/game.ts`; visuals: `EXPLOSION` and `SHAKE` in `shared/config/render.ts`.
+
+## Loot drops
+
+Dead zombies sometimes drop loot (`LOOT` in `shared/config/game.ts`): health, ammo for an unlocked gun, and in Defence cash and **free placements** (barricades, barrels, turrets) that are spent before money. Drops drift to you and are collected automatically, with a floating text such as `+12 SHOTGUN AMMO`. Tougher enemies drop more; harder difficulties drop less often but are worth more (`dropRate`, `lootValue` in `shared/config/difficulty.ts`).
 
 ## Health boxes
 

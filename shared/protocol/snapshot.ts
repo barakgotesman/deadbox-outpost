@@ -45,7 +45,15 @@ export function encodeSnapshot(state: GameState, events: readonly GameEvent[], a
     zombies: state.zombies.map((z) => [z.id, ENEMY_KIND_ORDER.indexOf(z.kind), r2(z.x), r2(z.z), z.hp, r2(z.telegraph)]),
     projectiles: state.projectiles.map((p) => [p.id, r2(p.x), r2(p.z), r2(p.vx), r2(p.vz), p.radius]),
     barrels: state.barrels.map((b) => ({ id: b.id, x: r2(b.x), z: r2(b.z), hp: b.hp, fuse: r2(b.fuse) })),
-    pickups: state.pickups.map((p) => ({ id: p.id, x: r2(p.x), z: r2(p.z), life: r2(p.life) })),
+    pickups: state.pickups.map((p) => ({
+      id: p.id,
+      x: r2(p.x),
+      z: r2(p.z),
+      life: r2(p.life),
+      ...(p.kind ? { kind: p.kind } : {}),
+      ...(p.value !== undefined ? { value: p.value } : {}),
+      ...(p.item ? { item: p.item } : {}),
+    })),
     events: events.map((e) => ({ ...e })),
   };
 }

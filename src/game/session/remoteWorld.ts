@@ -127,7 +127,7 @@ export class RemoteWorld {
       return { id, x, z, prevX: from.x, prevZ: from.z, vx, vz, life: 1, radius, damage: 0 };
     });
     s.barrels = msg.barrels.map((b): Barrel => ({ id: b.id, x: b.x, z: b.z, radius: BARRELS.radius, hp: b.hp, fuse: b.fuse, owner: 0 }));
-    s.pickups = msg.pickups.map((p): Pickup => ({ id: p.id, x: p.x, z: p.z, life: p.life }));
+    s.pickups = msg.pickups.map((p): Pickup => ({ id: p.id, x: p.x, z: p.z, life: p.life, kind: p.kind, value: p.value, item: p.item }));
 
     this.awayIds = new Set(msg.players.filter((p) => p.away).map((p) => p.id));
     s.tick = msg.tick;

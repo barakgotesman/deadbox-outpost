@@ -55,12 +55,16 @@ A second mode: hold a fortified survival outpost (the base) in the middle of the
 | Waves | Numbered waves with a build break between them (30 s before wave 1, 25 s after), skippable with "Start now". Each wave is bigger, and tougher kinds phase in by wave number. Clearing a wave pays every player a bonus and heals structures a little (and the base 10%). |
 | Dying | A dead player respawns at the base after 8 s with full health and keeps their money. Co-op revive is not used. |
 | Money | **Per player**, from kills (bounty per enemy kind) and wave bonuses. Separate from score. |
-| Buildings | Barricade (low, blocks enemies, not shots), machine-gun turret, rocket turret. Placed on a grid within 16 m of the base and 12 m of the builder. Sell refunds 60% (owner only). Repair costs money per hit point (anyone, structures only). **The base cannot be repaired.** |
+| Buildings | Barricade (low, blocks enemies, not shots), machine-gun turret, rocket turret, and an explosive barrel (an ordinary shootable barrel, max 20 bought). Placed on a grid **anywhere on the map** within 12 m of the builder. Free placements from loot are spent before money. Keys: `X` build mode, `Z` guns, `1`-`4` choose, `V` sell, `R` repair. Sell refunds 60% (owner only). Repair costs money per hit point (anyone, structures only). **The base cannot be repaired.** |
 | Shooting over barricades | Friendly structures never block bullets or the aim line: the player and turrets shoot over barricades. Enemies cannot pass them and chew through them. |
 | Turrets | Target the nearest enemy in range. They **overheat**: a machine gun fires about 25 shots, a rocket turret 3 rockets, then each locks up and steams until cooled. |
 | Turret kills | Pay the owner the bounty and count as a kill, but give **no score, combo, multiplier, unlock or ammo**: those stay rewards for the player's own shooting. |
 | Enemies | March on the base, or chase a player within 8 m; they attack whatever solid thing touches them (barricade, turret, base, player). |
 | Damage | Shown on the buildings (soot, cracks, smoke, flames), never as health bars. The base alone also has a gauge in the HUD. |
+
+## Loot (both modes; cash and building stock are Defence only)
+
+Every dead zombie (including turret kills) rolls `LOOT.chance[kind] * difficulty.dropRate` from the seeded RNG; heavies drop most. A drop is health, ammo (for an unlocked gun, `ammoFraction` of its max), cash, or free building placements, picked by `LOOT.weights`. Value scales with `difficulty.lootValue`. Drops last 20 s, at most 24 lie around (oldest recycled), they drift towards a player who can use them (health is ignored at full HP) and are collected on touch, emitting a `loot` event that shows floating text. Difficulty: Beginner drops 1.3x as often but worth 0.8x; Nightmare 0.55x as often but worth 1.7x. All values are first guesses.
 
 ## Difficulty levels (built at Barak's request, values are first guesses)
 

@@ -25,7 +25,7 @@ One WebSocket per player at `/ws` on the host's port, JSON text only. Schemas an
 |---|---|
 | `welcome` | Your `playerId` (0..3, also your id in the simulation), whether you are the host, the room code. |
 | `lobby` | Phase (`lobby`, `playing`, `over`), players, join URLs. Sent on every change. |
-| `snap` | Full authoritative snapshot, 20 per second: players, enemies, projectiles, barrels, health boxes, plus the gameplay events since the last snapshot. |
+| `snap` | Full authoritative snapshot, 20 per second: players, enemies, projectiles, barrels, pickups (health boxes and loot drops, with `kind`, `value`, `item`), plus the gameplay events since the last snapshot. |
 | `pong` | Latency probe reply. |
 | `error` | `code` is one of `version_mismatch`, `room_full`, `game_started`, `wrong_room`, `bad_message`, `not_host`, `not_joined`, `rate_limited`, `host_left`. |
 
