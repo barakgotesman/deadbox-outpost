@@ -1,9 +1,17 @@
 {
   "name": "Deadbox Outpost",
   "short_name": "Deadbox",
+  "description": "Free top-down zombie survival shooter. Solo, Defence mode or co-op with a room code.",
   "start_url": "/",
+  "scope": "/",
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#0b1a0b",
-  "theme_color": "#0b1a0b"
+  "theme_color": "#0b1a0b",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
 }

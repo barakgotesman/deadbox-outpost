@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+# Rooms are one-time game sessions, not content.
+Disallow: /room/
+Disallow: /play
+
+Sitemap: https://deadbox-outpost.vercel.app/sitemap.xml
