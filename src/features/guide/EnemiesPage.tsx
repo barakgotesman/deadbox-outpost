@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ENEMIES, type EnemyKind } from '../../../shared/config/game';
 import { Panel } from '../../components/Panel';
 import { ENEMY_GUIDE } from './content';
+import { DemoClip } from './DemoClip';
 import { Figure } from './Figure';
 import { StatBar, StatList } from './GuideBits';
 import { ENEMY_VIEW, enemyBoxes } from './figures';
@@ -21,6 +22,15 @@ function abilityText(kind: EnemyKind): string {
   if (def.knockbackFactor < 0.5) return 'Barely moves when shot';
   return 'None';
 }
+
+/** What each enemy's demo clip shows, in words. */
+const DEMO_CAPTION: Readonly<Record<EnemyKind, string>> = {
+  walker: 'Shamblers walk in one by one; three pistol hits put each down.',
+  runner: 'A shambler and a sprinter start side by side: the sprinter arrives long before the shambler.',
+  flicker: 'A flicker strobes, vanishes, and lands right next to you, then gets shot.',
+  lobber: 'A lobber stops at range and throws; the player weaves sideways to dodge, then shoots back.',
+  heavy: 'A heavy soaks up pistol hit after pistol hit and barely flinches, so the player backs away while shooting.',
+};
 
 const ALL = Object.values(ENEMIES);
 /** Bar scales: the strongest enemy of each stat fills its bar, so bars compare enemies against each other. */
@@ -58,6 +68,9 @@ function EnemyCard({ kind }: EnemyCardProps) {
             <StatBar label="Kill score" fraction={def.killScore / MAX_SCORE} text={`${def.killScore} pts`} tone="hazard" />
           </div>
           <StatList rows={[['Special', abilityText(kind)]]} />
+        </div>
+        <div className="sm:col-span-2">
+          <DemoClip id={kind} caption={DEMO_CAPTION[kind]} />
         </div>
       </div>
     </Panel>

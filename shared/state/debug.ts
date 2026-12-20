@@ -1,4 +1,4 @@
-import { ARENA_HALF_SIZE, ENEMIES, WEAPONS, WEAPON_ORDER } from '../config/game';
+import { ARENA_HALF_SIZE, ENEMIES, WEAPONS, WEAPON_ORDER, type EnemyKind } from '../config/game';
 import { nextFloat, nextRange } from '../engine/rng';
 import type { GameState } from './types';
 
@@ -35,6 +35,37 @@ export function debugSpawn(state: GameState, count: number, capacity: number): v
       shootTimer: def.ranged ? def.ranged.interval + nextRange(state.rng, 0, def.ranged.intervalVariance) : 0,
     });
   }
+}
+
+/**
+ * Adds one enemy of a chosen kind at a chosen spot, with its normal stats. Used by the Field guide demo
+ * clips, which stage a specific enemy instead of a random horde.
+ * @param state Game state (mutated).
+ * @param kind Enemy kind.
+ * @param x World x.
+ * @param z World z.
+ * @param hp Optional starting health (defaults to the kind's normal health).
+ * @returns The new enemy's id.
+ */
+export function debugAddZombie(state: GameState, kind: EnemyKind, x: number, z: number, hp?: number): number {
+  const def = ENEMIES[kind];
+  const id = state.nextId++;
+  state.zombies.push({
+    id,
+    kind,
+    x,
+    z,
+    prevX: x,
+    prevZ: z,
+    hp: hp ?? def.hp,
+    speed: def.speed + nextRange(state.rng, -def.speedVariance, def.speedVariance),
+    attackCooldown: 0,
+    lastHitBy: 0,
+    blinkTimer: def.blink ? def.blink.interval + nextRange(state.rng, 0, def.blink.intervalVariance) : 0,
+    telegraph: 0,
+    shootTimer: def.ranged ? def.ranged.interval + nextRange(state.rng, 0, def.ranged.intervalVariance) : 0,
+  });
+  return id;
 }
 
 /**

@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { DEFENCE, STRUCTURES, STRUCTURE_ORDER, type StructureDef, type StructureKind } from '../../../shared/config/defence';
 import { Panel } from '../../components/Panel';
 import { STRUCTURE_GUIDE } from './content';
+import { DemoClip } from './DemoClip';
 import { Figure } from './Figure';
 import { Section, StatBar, StatList } from './GuideBits';
 import { STRUCTURE_CAM, houseBoxes, structureBoxes } from './figures';
@@ -14,6 +15,13 @@ import { STRUCTURE_CAM, houseBoxes, structureBoxes } from './figures';
 function maxOf(pick: (d: StructureDef) => number): number {
   return Math.max(1e-6, ...STRUCTURE_ORDER.map((k) => pick(STRUCTURES[k])));
 }
+
+/** What each structure's demo clip shows, in words. */
+const DEMO_CAPTION: Readonly<Record<StructureKind, string>> = {
+  barricade: 'Shamblers pile up against a row of barricades and chew on them; then the player shoots over the wall.',
+  mgTurret: 'A machine-gun turret mows down a steady stream of shamblers on its own. Fire this fast can make it overheat and need to cool.',
+  rocketTurret: 'A rocket turret fires at clumps of shamblers; each rocket explodes and takes out the whole group.',
+};
 
 const MAX_COST = maxOf((d) => d.cost);
 const MAX_HP = maxOf((d) => d.hp);
@@ -63,6 +71,9 @@ function StructureCard({ kind }: StructureCardProps) {
           )}
           {!turret && <StatList rows={[['Blocks enemies', 'Yes'], ['Blocks your shots', 'No: you and turrets shoot over it']]} />}
         </div>
+        <div className="sm:col-span-2">
+          <DemoClip id={kind} caption={DEMO_CAPTION[kind]} />
+        </div>
       </div>
     </Panel>
   );
@@ -97,12 +108,24 @@ export function StructuresPage() {
                 ]}
               />
             </div>
+            <div className="sm:col-span-2">
+              <DemoClip id="base" caption="Shamblers march on the outpost and chew on it. This one starts half damaged, so you can see how the damage looks." />
+            </div>
           </div>
         </Panel>
         {STRUCTURE_ORDER.map((kind) => (
           <StructureCard key={kind} kind={kind} />
         ))}
       </div>
+
+      <Panel title="Explosive barrel" className="mb-5">
+        <div className="space-y-3 p-4">
+          <p className="font-stat text-lg leading-snug">
+            Barrels are on the map from the start, and you can buy more in build mode. Shoot one and it blows up, hurting every enemy nearby (and you, if you stand too close).
+          </p>
+          <DemoClip id="barrel" caption="The player waits until a clump of shamblers reaches the barrel, then shoots it." />
+        </div>
+      </Panel>
 
       <Section title="How damage looks">
         <p>Buildings have no health bars. Look at them instead:</p>
