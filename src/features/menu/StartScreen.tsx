@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../components/Button';
 import { MuteButton } from '../audio/SoundControls';
 import { audio } from '../../services/audio/audioEngine';
-import { Panel } from '../../components/Panel';
 import { Notice } from '../../components/Notice';
-import { DEFAULT_DIFFICULTY, DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from '../../../shared/config/difficulty';
+import { DIFFICULTY, type Difficulty } from '../../../shared/config/difficulty';
 import type { GameMode } from '../../../shared/state/types';
+import { fetchRoomInfo } from '../../net/hostClient';
 import type { SavedRun } from '../../storage/runSave';
-import { Figure } from '../guide/Figure';
-import { ENEMY_VIEW, STRUCTURE_CAM, enemyBoxes, houseBoxes } from '../guide/figures';
 import { needsHomeScreenInstall } from '../../utils/fullscreen';
 import { MenuBackdrop } from './MenuBackdrop';
+import { SetupDialog } from './SetupDialog';
 
 /** Props for {@link StartScreen}. */
 interface StartScreenProps {
@@ -19,103 +18,38 @@ interface StartScreenProps {
   /** Start a new run in the chosen mode and difficulty (replaces any saved run). */
   onPlay: (mode: GameMode, difficulty: Difficulty) => void;
   onContinue: () => void;
-  /** Open a LAN room and become its host. */
-  onOpenRoom: () => void;
-  /** Join a LAN room somebody else opened. */
+  /** Open a room in the chosen mode and difficulty and become its host. */
+  onOpenRoom: (mode: GameMode, difficulty: Difficulty) => void;
+  /** Join a room somebody else opened. */
   onJoinRoom: () => void;
   /** Open the field guide (how to play, modes, weapons, enemies). */
   onGuide: () => void;
 }
 
-/** Which menu overlay is open: the mode choice, the difficulty choice that follows it, the co-op choice, or none. */
-type Overlay = 'mode' | 'difficulty' | 'coop' | null;
-
-/**
- * A centred dialog over the menu. Escape closes it.
- * @param props Accessible label, close handler and content.
- */
-function MenuDialog({ label, onClose, children, wide = false }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  return (
-    <div
-      role="dialog"
-      aria-label={label}
-      className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-3"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
-    >
-      <Panel title={label} className={`slam-in ${wide ? 'w-[min(94vw,38rem)]' : 'w-[min(94vw,28rem)]'}`}>
-        {children}
-      </Panel>
-    </div>
-  );
-}
-
-/** The two modes as shown on the mode cards. */
-const MODE_CARDS: readonly { mode: GameMode; title: string; text: string }[] = [
-  { mode: 'classic', title: 'Classic', text: 'Open arena. Shoot, dodge and chain kills into a combo. One life.' },
-  { mode: 'defence', title: 'Defence', text: 'Hold your outpost against waves. Earn money, build barricades and turrets.' },
-];
-
-/** Props for {@link ModeCard}. */
-interface ModeCardProps {
-  mode: GameMode;
-  title: string;
-  text: string;
-  autoFocus: boolean;
-  onPick: (mode: GameMode) => void;
-}
-
-/**
- * One mode choice: a picture of the mode, its name and a line about it.
- * @param props Mode info and the pick handler.
- */
-function ModeCard({ mode, title, text, autoFocus, onPick }: ModeCardProps) {
-  const boxes = useMemo(() => (mode === 'defence' ? houseBoxes() : enemyBoxes('walker')), [mode]);
-  return (
-    <button
-      autoFocus={autoFocus}
-      onClick={() => onPick(mode)}
-      className="flex flex-1 cursor-pointer flex-col items-center gap-2 border-[3px] border-black bg-ink-800 p-3 text-center shadow-crate transition-[transform,box-shadow] hover:border-hazard active:translate-y-[3px] active:shadow-crate-in short:gap-1 short:p-2"
-    >
-      <Figure boxes={boxes} view={mode === 'defence' ? STRUCTURE_CAM : ENEMY_VIEW} label="" className="h-24 w-full short:h-14" groundShadow />
-      <span className="font-display text-xl uppercase tracking-wide text-hazard short:text-base">{title}</span>
-      <span className="font-stat text-base leading-snug text-bone short:text-sm">{text}</span>
-    </button>
-  );
-}
-
 /**
  * Title screen: the real game running behind the logo and a short menu in a fixed order: the main
- * action (Play, or Continue with New game under it), then Co-op, then How to play. Co-op and the
- * controls open as dialogs, so the menu itself never holds more than four buttons. A phone held
- * sideways is short, so there the logo and the menu sit side by side and nothing scrolls.
+ * action (Play, or Continue with New game under it), then How to play. Every way of starting a game
+ * (single player, host a room, join a room, with mode and difficulty) lives in one setup dialog.
+ * A phone held sideways is short, so there the logo and the menu sit side by side and nothing scrolls.
  * @param props Saved run and start handlers.
  */
 export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, onGuide }: StartScreenProps) {
-  const [overlay, setOverlay] = useState<Overlay>(null);
-  /** The mode picked in the first dialog, waiting for a difficulty. */
-  const [pickedMode, setPickedMode] = useState<GameMode>('classic');
+  const [setupOpen, setSetupOpen] = useState(false);
+  /** True when a LAN host serves this page, false on a static site, null until the check answers. */
+  const [lan, setLan] = useState<boolean | null>(null);
   useEffect(() => {
     audio.playMusic('menu');
   }, []);
-  const close = (): void => setOverlay(null);
-  /**
-   * Remembers the picked mode and asks for a difficulty.
-   * @param mode Chosen mode.
-   */
-  const pick = (mode: GameMode): void => {
-    setPickedMode(mode);
-    setOverlay('difficulty');
-  };
-  /**
-   * Starts a new run in the picked mode at the chosen difficulty.
-   * @param difficulty Chosen level.
-   */
-  const start = (difficulty: Difficulty): void => {
-    setOverlay(null);
-    onPlay(pickedMode, difficulty);
-  };
+  // Only the wording of the "Host a room" hint depends on this, so a failed check is a normal answer.
+  useEffect(() => {
+    let cancelled = false;
+    fetchRoomInfo()
+      .then(() => !cancelled && setLan(true))
+      .catch(() => !cancelled && setLan(false));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   return (
     <main className="relative h-full overflow-y-auto bg-ink-950">
       <MenuBackdrop />
@@ -128,7 +62,7 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
           <span className="block text-[clamp(1.75rem,5.4vw,3.2rem)] tracking-[0.18em] text-bone short:text-[clamp(1.1rem,4.4vw,1.75rem)]">Outpost</span>
         </h1>
 
-        {/* One column, one width, one order: main action, co-op, help. */}
+        {/* One column, one width, one order: main action, new game, help. */}
         <nav aria-label="Main menu" className="flex w-64 flex-col items-stretch gap-3 short:w-52 short:gap-2">
           {save ? (
             <>
@@ -139,18 +73,15 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
                   {` - ${DIFFICULTY[save.state.difficulty].label}`}
                 </span>
               </Button>
-              <Button onClick={() => setOverlay('mode')} aria-haspopup="dialog">
+              <Button onClick={() => setSetupOpen(true)} aria-haspopup="dialog">
                 New game
               </Button>
             </>
           ) : (
-            <Button autoFocus variant="primary" onClick={() => setOverlay('mode')} aria-haspopup="dialog">
+            <Button autoFocus variant="primary" onClick={() => setSetupOpen(true)} aria-haspopup="dialog">
               Play
             </Button>
           )}
-          <Button onClick={() => setOverlay('coop')} aria-haspopup="dialog">
-            Co-op
-          </Button>
           <Button variant="quiet" onClick={onGuide} className="self-center">
             How to play
           </Button>
@@ -165,59 +96,15 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
         </div>
       )}
 
-      {overlay === 'mode' && (
-        <MenuDialog label="Choose a mode" onClose={close} wide>
-          <div className="flex flex-col gap-3 p-4 short:gap-2 short:p-3">
-            <div className="flex gap-3 short:gap-2">
-              {MODE_CARDS.map((c, i) => (
-                <ModeCard key={c.mode} {...c} autoFocus={i === 0} onPick={pick} />
-              ))}
-            </div>
-            {save && <p className="text-center font-stat text-base text-bone-dim short:hidden">Starting a new game replaces your saved run.</p>}
-            <Button variant="quiet" onClick={close} className="self-center">
-              Back
-            </Button>
-          </div>
-        </MenuDialog>
-      )}
-
-      {overlay === 'difficulty' && (
-        <MenuDialog label="Choose a difficulty" onClose={() => setOverlay('mode')}>
-          <div className="flex flex-col gap-3 p-4 short:gap-2 short:p-3">
-            {DIFFICULTY_ORDER.map((d) => (
-              <Button
-                key={d}
-                autoFocus={d === DEFAULT_DIFFICULTY}
-                variant={d === DEFAULT_DIFFICULTY ? 'primary' : 'secondary'}
-                onClick={() => start(d)}
-                className="flex-col gap-0 !whitespace-normal"
-              >
-                {DIFFICULTY[d].label}
-                <span className="text-center font-stat text-sm font-semibold normal-case tracking-normal short:hidden">{DIFFICULTY[d].blurb}</span>
-              </Button>
-            ))}
-            <Button variant="quiet" onClick={() => setOverlay('mode')} className="self-center">
-              Back
-            </Button>
-          </div>
-        </MenuDialog>
-      )}
-
-      {overlay === 'coop' && (
-        <MenuDialog label="Play with friends" onClose={close}>
-          <div className="flex flex-col gap-3 p-4 short:gap-2 short:p-3">
-            <p className="font-stat text-lg text-bone-dim short:text-base">Up to 4 players on the same Wi-Fi or network.</p>
-            <Button autoFocus variant="primary" onClick={onOpenRoom}>
-              Open a room
-            </Button>
-            <p className="-mt-1 font-stat text-base text-bone-dim short:hidden">You host the match; friends join with your room code.</p>
-            <Button onClick={onJoinRoom}>Join a room</Button>
-            <p className="-mt-1 font-stat text-base text-bone-dim short:hidden">Enter the code from the host&apos;s screen.</p>
-            <Button variant="quiet" onClick={close} className="self-center">
-              Back
-            </Button>
-          </div>
-        </MenuDialog>
+      {setupOpen && (
+        <SetupDialog
+          replacesSave={save !== null}
+          lan={lan}
+          onPlaySolo={onPlay}
+          onOpenRoom={onOpenRoom}
+          onJoinRoom={onJoinRoom}
+          onClose={() => setSetupOpen(false)}
+        />
       )}
     </main>
   );

@@ -1,5 +1,7 @@
-import { useNavigate } from 'react-router';
-import { OnlineFlow, type OnlineMode } from '../features/online/OnlineFlow';
+import { useLocation, useNavigate } from 'react-router';
+import { parseDifficulty } from '../../shared/config/difficulty';
+import type { GameMode } from '../../shared/state/types';
+import { OnlineFlow, type OnlineMode, type RoomSetup } from '../features/online/OnlineFlow';
 
 /** Props for {@link OnlineRoute}. */
 interface OnlineRouteProps {
@@ -10,10 +12,24 @@ interface OnlineRouteProps {
 }
 
 /**
- * The LAN route (`/room/host` or `/room/join`): the form, lobby and match flow.
+ * Reads the mode and difficulty the setup dialog passed along in the navigation state. The state is
+ * untrusted (it can be missing or edited), so every field is checked and falls back to a default.
+ * @param state The router's `location.state`.
+ * @returns The setup, or undefined when the player came here directly.
+ */
+function readSetup(state: unknown): RoomSetup | undefined {
+  if (typeof state !== 'object' || state === null) return undefined;
+  const { mode, difficulty } = state as { mode?: unknown; difficulty?: unknown };
+  const gameMode: GameMode = mode === 'defence' ? 'defence' : 'classic';
+  return { mode: gameMode, difficulty: parseDifficulty(difficulty) };
+}
+
+/**
+ * The room route (`/room/host` or `/room/join`): the form, lobby and match flow.
  * @param props Mode and rotate-prompt flag.
  */
 export function OnlineRoute({ mode, blocked }: OnlineRouteProps) {
   const navigate = useNavigate();
-  return <OnlineFlow mode={mode} onExit={() => navigate('/')} paused={blocked} />;
+  const location = useLocation();
+  return <OnlineFlow mode={mode} onExit={() => navigate('/')} paused={blocked} setup={readSetup(location.state)} />;
 }
