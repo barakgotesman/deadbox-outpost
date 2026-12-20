@@ -178,3 +178,32 @@ describe('HUD snapshot for a remote player', () => {
     expect(buildHudSnapshot(world.state, 1, () => 'x', null).spectating).toBeNull();
   });
 });
+
+describe('RemoteWorld in Defence', () => {
+  it('shows the mode, base, wave, structures and money of the host, and the Defence HUD works from them', () => {
+    const host = createState(5, 2, 'defence', 'nightmare');
+    host.players[1].money = 321;
+    host.players[1].buildStock = { barricade: 2 };
+    const world = new RemoteWorld();
+    world.apply(snap(host), 0);
+    const s = world.state;
+    expect(s.mode).toBe('defence');
+    expect(s.difficulty).toBe('nightmare');
+    expect(s.base).toEqual(host.base);
+    expect(s.wave).toEqual(host.wave);
+    expect(s.structures.map((st) => st.id)).toEqual(host.structures.map((st) => st.id));
+    expect(s.players[1].money).toBe(321);
+    expect(s.players[1].buildStock).toEqual({ barricade: 2 });
+    expect(buildHudSnapshot(s, 1, () => 'x', null).defence).not.toBeNull();
+  });
+
+  it('goes back to a plain Classic world when the next match is Classic', () => {
+    const world = new RemoteWorld();
+    world.apply(snap(createState(5, 2, 'defence')), 0);
+    world.apply(snap(createState(5, 2)), INTERVAL);
+    expect(world.state.mode).toBe('classic');
+    expect(world.state.base).toBeNull();
+    expect(world.state.wave).toBeNull();
+    expect(world.state.structures).toEqual([]);
+  });
+});

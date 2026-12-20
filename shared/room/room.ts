@@ -1,5 +1,6 @@
-import { COOP, type WeaponId } from '../shared/config/game';
-import { NET } from '../shared/config/net';
+import { DEFAULT_DIFFICULTY, type Difficulty } from '../config/difficulty';
+import { COOP, type WeaponId } from '../config/game';
+import { NET } from '../config/net';
 import {
   parseClientMessage,
   type ClientMessage,
@@ -7,11 +8,11 @@ import {
   type LobbyMessage,
   type RoomInfo,
   type ServerMessage,
-} from '../shared/protocol/messages';
-import { encodeSnapshot } from '../shared/protocol/snapshot';
-import { createState } from '../shared/state/createState';
-import { step } from '../shared/state/step';
-import { EMPTY_INPUT, type GameEvent, type GameState, type InputSnapshot } from '../shared/state/types';
+} from '../protocol/messages';
+import { encodeSnapshot } from '../protocol/snapshot';
+import { createState } from '../state/createState';
+import { step } from '../state/step';
+import { EMPTY_INPUT, type BuildCommand, type GameEvent, type GameMode, type GameState, type InputSnapshot } from '../state/types';
 import { TokenBucket } from './rateLimit';
 
 /** What the room needs from a transport: send text and close. A WebSocket in production, a fake in tests. */
@@ -51,6 +52,8 @@ interface Member {
   input: InputSnapshot;
   /** Weapon request waiting for the next tick (a one-shot, never repeated). */
   pendingSelect: WeaponId | null;
+  /** Defence command waiting for the next tick (a one-shot like `pendingSelect`; the simulation validates it). */
+  pendingBuild: BuildCommand | null;
   /** Secret the browser presents to reclaim this slot after a dropped connection. */
   token: string;
   /** Clock time (ms) of the last input message; a long silence means the tab is minimized or frozen. */
@@ -114,6 +117,10 @@ export class Room {
   phase: 'lobby' | 'playing' | 'over' = 'lobby';
   /** The running match, or the last one after it ended; null before the first start. */
   state: GameState | null = null;
+  /** Mode of the next (or current) match, chosen by the host when starting; kept for rematches. */
+  mode: GameMode = 'classic';
+  /** Difficulty of the next (or current) match, chosen by the host when starting. */
+  difficulty: Difficulty = DEFAULT_DIFFICULTY;
 
   private members: Member[] = [];
   private pendingEvents: GameEvent[] = [];
@@ -226,7 +233,13 @@ export class Room {
     switch (msg.t) {
       case 'start':
         if (!member.isHost) this.fail(cs, 'not_host', false);
-        else if (this.phase !== 'playing') this.startMatch();
+        else if (this.phase !== 'playing') {
+          // Only the host reaches this point, so the choice is theirs; schema validation already
+          // restricted both values to known ones.
+          if (msg.mode) this.mode = msg.mode;
+          if (msg.difficulty) this.difficulty = msg.difficulty;
+          this.startMatch();
+        }
         break;
       case 'input':
         member.lastInputAt = this.now();
@@ -240,6 +253,8 @@ export class Room {
           selectWeapon: null,
         };
         if (msg.weapon) member.pendingSelect = msg.weapon;
+        // Build commands only mean something in Defence; the simulation checks range, money and space.
+        if (msg.build && this.state?.mode === 'defence') member.pendingBuild = msg.build;
         break;
       case 'leave':
         this.drop(cs, true);
@@ -276,6 +291,7 @@ export class Room {
       isHost: this.members.length === 0,
       input: { ...EMPTY_INPUT },
       pendingSelect: null,
+      pendingBuild: null,
       token: this.makeToken(),
       lastInputAt: this.now(),
       dropAt: null,
@@ -301,6 +317,7 @@ export class Room {
     member.lastInputAt = this.now();
     member.input = { ...EMPTY_INPUT };
     member.pendingSelect = null;
+    member.pendingBuild = null;
     cs.member = member;
     this.send(cs.conn, { t: 'welcome', v: NET.protocolVersion, playerId: member.slot, isHost: member.isHost, roomCode: this.code, token: member.token });
     this.broadcastLobby();
@@ -341,7 +358,7 @@ export class Room {
     const count = Math.min(COOP.maxPlayers, Math.max(...slots) + 1);
     // The seed is host-chosen; clients never see it, they only see snapshots.
     const seed = Math.floor(this.random() * 2 ** 32) >>> 0;
-    const state = createState(seed, count);
+    const state = createState(seed, count, this.mode, this.difficulty);
     for (const p of state.players) {
       p.connected = slots.includes(p.id);
       if (!p.connected) p.hp = 0;
@@ -353,6 +370,7 @@ export class Room {
     for (const m of this.members) {
       m.input = { ...EMPTY_INPUT };
       m.pendingSelect = null;
+      m.pendingBuild = null;
       m.lastInputAt = this.now();
     }
     this.broadcastLobby();
@@ -377,10 +395,12 @@ export class Room {
       // their last held keys; they keep facing the same way.
       if (away.has(p.id)) {
         m.pendingSelect = null;
+        m.pendingBuild = null;
         return { ...EMPTY_INPUT, aimX: p.x + p.dirX, aimZ: p.z + p.dirZ };
       }
-      const input = { ...m.input, selectWeapon: m.pendingSelect };
+      const input = { ...m.input, selectWeapon: m.pendingSelect, build: m.pendingBuild };
       m.pendingSelect = null;
+      m.pendingBuild = null;
       return input;
     });
     step(state, inputs, dt);
@@ -505,6 +525,8 @@ export class Room {
       t: 'lobby',
       phase: this.phase,
       roomCode: this.code,
+      mode: this.mode,
+      difficulty: this.difficulty,
       maxPlayers: NET.maxPlayers,
       joinUrls: [...this.joinUrls],
       players: this.members.map((m) => ({ id: m.slot, name: m.name, isHost: m.isHost, connected: m.dropAt === null })),

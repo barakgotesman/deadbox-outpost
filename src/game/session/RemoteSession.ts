@@ -2,7 +2,7 @@ import { MAX_FRAME_DELTA, WEAPONS, WEAPON_ORDER, type WeaponId } from '../../../
 import { NET } from '../../../shared/config/net';
 import { HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
 import type { ServerMessage } from '../../../shared/protocol/messages';
-import type { GameEvent, InputSnapshot } from '../../../shared/state/types';
+import type { BuildCommand, GameEvent, InputSnapshot } from '../../../shared/state/types';
 import type { HostClient } from '../../net/hostClient';
 import { audio } from '../../services/audio/audioEngine';
 import { buildHudSnapshot } from './hudSnapshot';
@@ -31,6 +31,7 @@ export class RemoteSession implements GameSession {
   private hostId = 0;
   private pendingEvents: GameEvent[] = [];
   private pendingSelect: WeaponId | null = null;
+  private pendingBuild: BuildCommand | null = null;
   private unsubscribe: (() => void) | null = null;
   private rafId = 0;
   private running = false;
@@ -110,9 +111,13 @@ export class RemoteSession implements GameSession {
     this.pendingSelect = id;
   }
 
-  /** Defence is not available over the LAN yet (a later pass adds the protocol messages), so build commands are ignored. */
-  build(): void {
-    // Intentionally empty: LAN matches are Classic only for now.
+  /**
+   * Queues a Defence command (place, sell, repair, start wave) to go out with the next input message.
+   * The host's simulation validates range, money, space and ownership.
+   * @param cmd The command.
+   */
+  build(cmd: BuildCommand): void {
+    this.pendingBuild = cmd;
   }
 
   /**
@@ -199,12 +204,14 @@ export class RemoteSession implements GameSession {
   private sendInput(now: number): void {
     const base = this.view.readInput();
     if (base.selectWeapon) this.pendingSelect = base.selectWeapon;
+    // A click-to-build from the renderer is a one-shot: held until it is sent, never repeated.
+    if (base.build) this.pendingBuild = base.build;
     const me = this.world.state.players.find((p) => p.id === this.localId);
     let input = base;
     if (this.paused || !me) input = NEUTRAL;
     else if (this.touch) input = applyTouchInput(this.touch.read(), base, me, this.world.state.zombies);
 
-    const urgent = input.fire !== this.lastFire || this.pendingSelect !== null;
+    const urgent = input.fire !== this.lastFire || this.pendingSelect !== null || this.pendingBuild !== null;
     if (!urgent && now - this.lastSentAt < SEND_INTERVAL_MS) return;
     this.lastSentAt = now;
     this.lastFire = input.fire;
@@ -217,8 +224,10 @@ export class RemoteSession implements GameSession {
       aimZ: input.aimZ,
       fire: input.fire,
       weapon: this.pendingSelect,
+      build: this.pendingBuild,
     });
     this.pendingSelect = null;
+    this.pendingBuild = null;
   }
 
   /** State of this screen's own connection: reconnecting, silent for too long, or fine. */

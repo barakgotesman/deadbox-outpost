@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Difficulty } from '../../../shared/config/difficulty';
 import { NET } from '../../../shared/config/net';
+import type { GameMode } from '../../../shared/state/types';
 import type { LobbyMessage, RoomInfo } from '../../../shared/protocol/messages';
 import { RemoteSession } from '../../game/session/RemoteSession';
+import { openBrowserHost, type BrowserHost } from '../../net/browserHost';
 import { fetchRoomInfo, HostClient, hostSocketUrl } from '../../net/hostClient';
+import { CLOSE_ROOM_NOT_FOUND, CLOSE_TIMEOUT, openGuestLink, type GuestLink } from '../../net/peerGuest';
 import { loadPlayerName, savePlayerName } from '../../storage/profile';
 import { Button } from '../../components/Button';
 import { Panel } from '../../components/Panel';
@@ -13,8 +17,27 @@ import { RotatePrompt } from '../touch/RotatePrompt';
 /** Whether this player opens the room (becomes the host) or joins an open one. */
 export type OnlineMode = 'host' | 'join';
 
+/** The mode and difficulty the host chose in the setup dialog; the lobby starts from it. */
+export interface RoomSetup {
+  mode: GameMode;
+  difficulty: Difficulty;
+}
+
+/**
+ * Reads the room code from a shared link (`/room/join?code=ABCD`). The query string is untrusted, so
+ * only letters and digits are kept and the length is capped.
+ * @param search `window.location.search`.
+ * @returns The cleaned code, or an empty string.
+ */
+function codeFromLink(search: string): string {
+  const raw = new URLSearchParams(search).get('code') ?? '';
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, NET.roomCodeLength);
+}
+
 /** Props for {@link OnlineFlow}. */
 interface OnlineFlowProps {
+  /** Mode and difficulty chosen in the setup dialog (host only; absent when the page was opened directly). */
+  setup?: RoomSetup;
   mode: OnlineMode;
   onExit: () => void;
   /** True while the game must be frozen (e.g. a phone held in portrait). */
@@ -23,6 +46,13 @@ interface OnlineFlowProps {
 
 /** Where the player is in the LAN flow. */
 type Stage = 'form' | 'connecting' | 'lobby' | 'playing' | 'ended';
+
+/**
+ * How rooms are reached: `lan` when this page is served by a LAN host process (one room, found by its
+ * address), `web` when it is a plain static site where the host's own browser runs the room and friends
+ * join by code. `checking` until the first status request answers.
+ */
+type Backend = 'checking' | 'lan' | 'web';
 
 /** Seconds between room-status checks while the form is open. */
 const STATUS_POLL_MS = 2000;
@@ -52,10 +82,11 @@ function blocker(mode: OnlineMode, info: RoomInfo | null, failed: boolean): stri
  * "ended" screen. It owns the single connection to the host and closes it when the player leaves.
  * @param props Mode, exit handler and pause flag.
  */
-export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
+export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
   const [stage, setStage] = useState<Stage>('form');
   const [name, setName] = useState(() => loadPlayerName());
-  const [roomCode, setRoomCode] = useState('');
+  // A shared link opens the join form with the code already filled in.
+  const [roomCode, setRoomCode] = useState(() => (mode === 'join' ? codeFromLink(window.location.search) : ''));
   const [info, setInfo] = useState<RoomInfo | null>(null);
   const [infoFailed, setInfoFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -67,10 +98,15 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
   const [client, setClient] = useState<HostClient | null>(null);
   const lastErrorRef = useRef<string | null>(null);
   const leavingRef = useRef(false);
+  const [backend, setBackend] = useState<Backend>('checking');
+  // Web mode only: the room running in this tab (host) or the link to the matchmaking service (guest).
+  const browserHostRef = useRef<BrowserHost | null>(null);
+  const guestLinkRef = useRef<GuestLink | null>(null);
 
-  // While the form is open, keep checking the room so the buttons reflect reality.
+  // While the form is open, keep checking the room so the buttons reflect reality. The first answer
+  // also decides the backend: no LAN host answering means a static site, so rooms live in the browser.
   useEffect(() => {
-    if (stage !== 'form') return;
+    if (stage !== 'form' || backend === 'web') return;
     let cancelled = false;
     /** Fetches the room status once and stores it. */
     const check = (): void => {
@@ -79,9 +115,14 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
           if (cancelled) return;
           setInfo(i);
           setInfoFailed(false);
+          setBackend('lan');
         })
         .catch(() => {
-          if (!cancelled) setInfoFailed(true);
+          if (cancelled) return;
+          setInfoFailed(true);
+          // Never seen a LAN host on this page means a static site. A LAN host that stops answering
+          // later keeps showing the "no host" notice instead.
+          setBackend((b) => (b === 'checking' ? 'web' : b));
         });
     };
     check();
@@ -90,7 +131,7 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [stage]);
+  }, [stage, backend]);
 
   // Show the round-trip time in the lobby.
   useEffect(() => {
@@ -104,19 +145,26 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
     () => () => {
       leavingRef.current = true;
       clientRef.current?.close();
+      browserHostRef.current?.close();
+      guestLinkRef.current?.destroy();
     },
     [],
   );
 
   const names = useMemo(() => new Map((lobby?.players ?? []).map((p) => [p.id, p.name])), [lobby]);
-  const blockedBy = blocker(mode, info, infoFailed);
+  const web = backend === 'web';
+  const blockedBy = web ? null : backend === 'checking' ? 'Looking for the host...' : blocker(mode, info, infoFailed);
   // Joining needs the room code the host sees in their lobby; hosting needs none.
   const needsCode = mode === 'join' && roomCode.trim().length < NET.roomCodeLength;
 
-  /** Opens the connection and wires its messages into the flow's state. */
-  const connect = (): void => {
+  /**
+   * Opens the connection and wires its messages into the flow's state. On a static site the host first
+   * opens the room in this tab and a guest first reaches the matchmaking service; on a LAN host both
+   * just open a WebSocket.
+   */
+  const connect = async (): Promise<void> => {
     if (needsCode) {
-      setMessage('Enter the room code shown on the host screen.');
+      setMessage('Enter the 4-letter room code from your friend.');
       return;
     }
     const clean = name.trim();
@@ -127,16 +175,36 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
     setMessage(null);
     savePlayerName(clean);
     lastErrorRef.current = null;
+    setStage('connecting');
     let created: HostClient;
     try {
-      created = new HostClient(hostSocketUrl(window.location), { name: clean, roomCode: mode === 'join' ? roomCode.trim() : undefined });
-    } catch {
-      setMessage('Could not open a connection to the host.');
+      if (!web) {
+        created = new HostClient(hostSocketUrl(window.location), { name: clean, roomCode: mode === 'join' ? roomCode.trim() : undefined });
+      } else if (mode === 'host') {
+        const host = await openBrowserHost();
+        if (leavingRef.current) {
+          host.close();
+          return;
+        }
+        browserHostRef.current = host;
+        created = new HostClient(() => host.connectLocal(), { name: clean });
+      } else {
+        const link = await openGuestLink();
+        if (leavingRef.current) {
+          link.destroy();
+          return;
+        }
+        guestLinkRef.current = link;
+        const code = roomCode.trim();
+        created = new HostClient(() => link.connect(code), { name: clean, roomCode: code });
+      }
+    } catch (e) {
+      setMessage(web && e instanceof Error ? e.message : 'Could not open a connection to the host.');
+      setStage('form');
       return;
     }
     clientRef.current = created;
     setClient(created);
-    setStage('connecting');
     created.onMessage((m) => {
       if (m.t === 'welcome') {
         setMe({ playerId: m.playerId, isHost: m.isHost });
@@ -151,7 +219,15 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
       if (leavingRef.current) return;
       clientRef.current = null;
       setClient(null);
-      const reason = lastErrorRef.current ?? (c.code === 1000 ? 'The room was closed.' : 'The connection to the host was lost.');
+      const reason =
+        lastErrorRef.current ??
+        (c.code === CLOSE_ROOM_NOT_FOUND
+          ? 'No room has this code. Check it with your friend.'
+          : c.code === CLOSE_TIMEOUT
+            ? 'Could not connect to the room. Your networks may be blocking a direct connection.'
+            : c.code === 1000
+              ? 'The room was closed.'
+              : 'The connection to the host was lost.');
       setMessage(reason);
       // Refusals before joining go back to the form; losing a joined room ends the session.
       setStage((s) => (s === 'connecting' ? 'form' : 'ended'));
@@ -163,6 +239,8 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
     leavingRef.current = true;
     clientRef.current?.close();
     clientRef.current = null;
+    browserHostRef.current?.close();
+    guestLinkRef.current?.destroy();
     setClient(null);
     onExit();
   };
@@ -186,11 +264,13 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
   if (stage === 'lobby' && lobby && me) {
     return (
       <Lobby
+        initialMode={setup?.mode}
+        initialDifficulty={setup?.difficulty}
         lobby={lobby}
         localId={me.playerId}
         isHost={me.isHost}
         latencyMs={latency}
-        onStart={() => clientRef.current?.send({ t: 'start' })}
+        onStart={(startMode, startDifficulty) => clientRef.current?.send({ t: 'start', mode: startMode, difficulty: startDifficulty })}
         onLeave={leave}
       />
     );
@@ -214,7 +294,16 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
   }
 
   const busy = stage === 'connecting';
-  const status = message ?? blockedBy ?? (needsCode ? 'Enter the room code shown on the host screen.' : mode === 'host' ? 'Ready: you will be the host.' : `Room found (${info?.players ?? 0}/${info?.maxPlayers ?? NET.maxPlayers} players).`);
+  const status =
+    message ??
+    blockedBy ??
+    (needsCode
+      ? 'Enter the 4-letter room code from your friend.'
+      : mode === 'host'
+        ? 'Ready: you will be the host.'
+        : web
+          ? 'Ready to join.'
+          : `Room found (${info?.players ?? 0}/${info?.maxPlayers ?? NET.maxPlayers} players).`);
   const field =
     'w-full border-[3px] border-black bg-ink-950 px-3 py-2 font-stat text-2xl font-extrabold text-bone placeholder:text-bone-dim/60 focus-visible:border-hazard short:py-1 short:text-xl';
   return (
@@ -224,7 +313,7 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
           className="grid gap-5 p-5 short:gap-3 short:p-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!blockedBy && !needsCode && !busy) connect();
+            if (!blockedBy && !needsCode && !busy) void connect();
           }}
         >
           <div className="flex flex-col gap-3 short:gap-2">
@@ -251,6 +340,11 @@ export function OnlineFlow({ mode, onExit, paused }: OnlineFlowProps) {
             </p>
           </div>
           <div className="flex flex-col justify-center gap-3 short:gap-2">
+            {mode === 'host' && web && (
+              <p className="font-stat text-base text-bone-dim">
+                You run the game in this tab, so keep it open. Needs about 3 Mbit/s upload for each friend you invite.
+              </p>
+            )}
             {mode === 'host' && !blockedBy && info && info.joinUrls.length > 0 && (
               <div className="font-stat text-base text-bone-dim">
                 <p>Friends on the same Wi-Fi open:</p>

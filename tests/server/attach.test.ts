@@ -5,7 +5,7 @@ import WebSocket, { WebSocketServer } from 'ws';
 import { NET } from '../../shared/config/net';
 import { parseServerMessage } from '../../shared/protocol/messages';
 import { attachGameSocket, serveRoomInfo, startHost } from '../../server/host';
-import { Room } from '../../server/room';
+import { Room } from '../../shared/room/room';
 
 const cleanup: (() => Promise<void> | void)[] = [];
 

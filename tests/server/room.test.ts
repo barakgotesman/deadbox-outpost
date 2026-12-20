@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLAYER, TICK_DT } from '../../shared/config/game';
 import { NET } from '../../shared/config/net';
 import { parseServerMessage, type ServerMessage } from '../../shared/protocol/messages';
-import { Room, sanitizeName, type ClientHandle, type Connection } from '../../server/room';
+import { Room, sanitizeName, type ClientHandle, type Connection } from '../../shared/room/room';
 
 /** A fake transport that records what the room sends. */
 class FakeConn implements Connection {
@@ -229,6 +229,58 @@ describe('starting a match', () => {
     expect(room.state?.players).toHaveLength(2);
     expect(a.ofType('lobby').at(-1)?.phase).toBe('playing');
     expect(b.ofType('snap')).toHaveLength(1);
+  });
+
+  it('starts the mode and difficulty the host picks, shows them in the lobby and keeps them for a rematch', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    expect(a.ofType('lobby').at(-1)).toMatchObject({ mode: 'classic', difficulty: 'intermediate' });
+    a.say({ t: 'start', mode: 'defence', difficulty: 'expert' });
+    expect(room.state).toMatchObject({ mode: 'defence', difficulty: 'expert' });
+    expect(room.state?.base).not.toBeNull();
+    expect(b.ofType('lobby').at(-1)).toMatchObject({ mode: 'defence', difficulty: 'expert' });
+    expect(b.ofType('snap').at(-1)).toMatchObject({ mode: 'defence' });
+    // A start without a choice (the "play again" button) keeps the last one.
+    room.phase = 'over';
+    a.say({ t: 'start' });
+    expect(room.state).toMatchObject({ mode: 'defence', difficulty: 'expert' });
+  });
+
+  it('ignores a mode choice from a guest', () => {
+    const { room } = makeRoom();
+    join(room, 'Ana');
+    const b = join(room, 'Ben');
+    b.say({ t: 'start', mode: 'defence' });
+    expect(b.ofType('error')[0].code).toBe('not_host');
+    expect(room.mode).toBe('classic');
+  });
+
+  it('applies a guest build command once in Defence, and ignores it in Classic', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    a.say({ t: 'start', mode: 'defence' });
+    const state = room.state!;
+    const guest = state.players[1];
+    guest.money = 1000;
+    const before = state.structures.length;
+    // Place a barricade a few steps in front of the guest, inside build range.
+    const x = guest.x + guest.dirX * 2;
+    const z = guest.z + guest.dirZ * 2;
+    b.say({ t: 'input', seq: 1, moveX: 0, moveZ: 0, aimX: x, aimZ: z, fire: false, weapon: null, build: { kind: 'place', structure: 'barricade', x, z } });
+    ticks(room, 2);
+    expect(state.structures.length).toBe(before + 1);
+    // One-shot: more ticks do not place it again.
+    ticks(room, 10);
+    expect(state.structures.length).toBe(before + 1);
+
+    const classic = makeRoom().room;
+    const c = join(classic, 'Cy');
+    c.say({ t: 'start' });
+    c.say({ t: 'input', seq: 1, moveX: 0, moveZ: 0, aimX: 1, aimZ: 1, fire: false, weapon: null, build: { kind: 'place', structure: 'barricade', x: 1, z: 1 } });
+    ticks(classic, 2);
+    expect(classic.state?.structures).toEqual([]);
   });
 
   it('refuses newcomers once the match is running', () => {

@@ -2,7 +2,7 @@ import type { Server } from 'node:http';
 import type { Plugin } from 'vite';
 import { attachGameSocket, serveRoomInfo } from './host';
 import { joinUrlsFor } from './lan';
-import { Room } from './room';
+import { Room } from '../shared/room/room';
 
 /**
  * Vite plugin that makes `npm run dev` a host as well: the dev server also serves `GET /api/room` and

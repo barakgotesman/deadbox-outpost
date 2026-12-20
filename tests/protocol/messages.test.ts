@@ -66,6 +66,49 @@ describe('client messages', () => {
   });
 });
 
+describe('Defence messages', () => {
+  it('start may carry a known mode and difficulty, nothing else', () => {
+    expect(parseClientMessage(JSON.stringify({ t: 'start', mode: 'defence', difficulty: 'nightmare' }))).toEqual({ t: 'start', mode: 'defence', difficulty: 'nightmare' });
+    expect(parseClientMessage(JSON.stringify({ t: 'start', mode: 'zombie-tag' }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ t: 'start', difficulty: 'easy' }))).toBeNull();
+  });
+
+  it('input accepts the four build commands and rejects malformed ones', () => {
+    const good = [
+      { kind: 'place', structure: 'mgTurret', x: 3, z: -4 },
+      { kind: 'place', structure: 'barrel', x: 0, z: 0 },
+      { kind: 'sell', id: 7 },
+      { kind: 'repair', id: 7 },
+      { kind: 'startWave' },
+    ];
+    for (const build of good) expect(parseClientMessage(JSON.stringify({ ...INPUT, build })), JSON.stringify(build)).toMatchObject({ build });
+    const bad = [{ kind: 'place', structure: 'nuke', x: 0, z: 0 }, { kind: 'place', structure: 'barricade', x: 'a', z: 0 }, { kind: 'sell', id: 1.5 }, { kind: 'demolish', id: 1 }];
+    for (const build of bad) expect(parseClientMessage(JSON.stringify({ ...INPUT, build })), JSON.stringify(build)).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ ...INPUT, build: null }))).not.toBeNull();
+  });
+
+  it('a Defence snapshot carries the base, wave and structures and stays valid', () => {
+    const s = createState(3, 2, 'defence', 'expert');
+    const msg = encodeSnapshot(s, []);
+    const parsed = snapshotSchema.safeParse(JSON.parse(JSON.stringify(msg)));
+    expect(parsed.success).toBe(true);
+    expect(msg.mode).toBe('defence');
+    expect(msg.difficulty).toBe('expert');
+    expect(msg.base).not.toBeNull();
+    expect(msg.wave?.phase).toBe('build');
+    expect(msg.structures.length).toBe(s.structures.length);
+    expect(msg.players[0].money).toBe(s.players[0].money);
+  });
+
+  it('a Classic snapshot has no base, wave or structures', () => {
+    const msg = encodeSnapshot(createState(3, 1), []);
+    expect(msg.mode).toBe('classic');
+    expect(msg.base).toBeNull();
+    expect(msg.wave).toBeNull();
+    expect(msg.structures).toEqual([]);
+  });
+});
+
 describe('server messages', () => {
   it('accepts welcome, lobby, pong and error', () => {
     expect(parseServerMessage(JSON.stringify({ t: 'welcome', v: 1, playerId: 0, isHost: true, roomCode: 'AB3D', token: 'TOKEN' }))).not.toBeNull();
@@ -75,6 +118,8 @@ describe('server messages', () => {
           t: 'lobby',
           phase: 'lobby',
           roomCode: 'AB3D',
+          mode: 'defence',
+          difficulty: 'expert',
           maxPlayers: 4,
           joinUrls: ['http://192.168.1.2:3000'],
           players: [{ id: 0, name: 'Ana', isHost: true, connected: true }],
@@ -89,7 +134,7 @@ describe('server messages', () => {
     expect(parseServerMessage(JSON.stringify({ t: 'error', code: 'nope', message: 'x' }))).toBeNull();
     const five = Array.from({ length: 5 }, (_, i) => ({ id: i, name: 'p', isHost: false, connected: true }));
     expect(
-      parseServerMessage(JSON.stringify({ t: 'lobby', phase: 'lobby', roomCode: 'AB3D', maxPlayers: 4, joinUrls: [], players: five })),
+      parseServerMessage(JSON.stringify({ t: 'lobby', phase: 'lobby', roomCode: 'AB3D', mode: 'classic', difficulty: 'beginner', maxPlayers: 4, joinUrls: [], players: five })),
     ).toBeNull();
     expect(parseServerMessage('{{')).toBeNull();
   });

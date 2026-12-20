@@ -6,6 +6,7 @@ import {
   type RoomInfo,
   type ServerMessage,
 } from '../../shared/protocol/messages';
+import { WebSocketTransport, type Transport } from './transport';
 
 /** Why a connection ended. */
 export interface CloseInfo {
@@ -60,7 +61,8 @@ export class HostClient {
   /** `performance.now()` of the last message from the host (drives the "waiting for the host" notice). */
   lastMessageAt = performance.now();
 
-  private ws!: WebSocket;
+  private ws!: Transport;
+  private readonly createTransport: () => Transport;
   private readonly messageListeners = new Set<(m: ServerMessage) => void>();
   private readonly closeListeners = new Set<(info: CloseInfo) => void>();
   private pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -76,20 +78,22 @@ export class HostClient {
 
   /**
    * Opens the connection.
-   * @param url WebSocket URL of the host.
+   * @param target WebSocket URL of the host, or a factory that creates a fresh transport (called
+   *   again for every reconnect attempt), e.g. a WebRTC data channel to a browser-hosted room.
    * @param options Display name, optional room code and ping interval.
    * @throws If the URL is not a valid WebSocket URL.
    */
   constructor(
-    private readonly url: string,
+    target: string | (() => Transport),
     private readonly options: HostClientOptions,
   ) {
+    this.createTransport = typeof target === 'string' ? () => new WebSocketTransport(target) : target;
     this.open();
   }
 
-  /** True while the socket is open. */
+  /** True while the connection is open. */
   get isOpen(): boolean {
-    return !this.closed && this.ws.readyState === WebSocket.OPEN;
+    return !this.closed && this.ws.isOpen;
   }
 
   /** True while the connection is down and the client is trying to get back in. */
@@ -103,9 +107,9 @@ export class HostClient {
    * @throws If the URL is not a valid WebSocket URL.
    */
   private open(): void {
-    const ws = new WebSocket(this.url);
+    const ws = this.createTransport();
     this.ws = ws;
-    ws.addEventListener('open', () => {
+    ws.onopen = () => {
       if (ws !== this.ws) return;
       this.send({
         t: 'hello',
@@ -115,11 +119,11 @@ export class HostClient {
         resume: this.token ?? undefined,
       });
       this.pingTimer = setInterval(() => this.send({ t: 'ping', ts: performance.now() }), this.options.pingIntervalMs ?? 2000);
-    });
-    ws.addEventListener('message', (e: MessageEvent) => {
-      if (ws !== this.ws || typeof e.data !== 'string') return;
-      // The host is on our network but its data is still validated, like all network input.
-      const msg = parseServerMessage(e.data);
+    };
+    ws.onmessage = (text) => {
+      if (ws !== this.ws) return;
+      // The host is trusted for rules but its data is still validated, like all network input.
+      const msg = parseServerMessage(text);
       if (!msg) {
         console.warn('Ignored an invalid message from the host');
         return;
@@ -134,14 +138,12 @@ export class HostClient {
       }
       if (msg.t === 'error') this.refused = true;
       for (const cb of this.messageListeners) cb(msg);
-    });
-    ws.addEventListener('close', (e: CloseEvent) => {
+    };
+    ws.onclose = (code, reason) => {
       if (ws !== this.ws) return;
       this.stopPing();
-      this.onSocketClosed({ code: e.code, reason: e.reason });
-    });
-    // Browsers report failures through `close` as well, so `error` needs no extra handling.
-    ws.addEventListener('error', () => undefined);
+      this.onSocketClosed({ code, reason });
+    };
   }
 
   /**
@@ -196,12 +198,12 @@ export class HostClient {
    * @param msg Message to send.
    */
   send(msg: ClientMessage): void {
-    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
+    this.ws.send(JSON.stringify(msg));
   }
 
   /** Leaves politely and closes the socket. */
   close(): void {
-    if (this.ws.readyState === WebSocket.OPEN) this.send({ t: 'leave' });
+    if (this.ws.isOpen) this.send({ t: 'leave' });
     this.ws.close(1000, 'client left');
     this.finish({ code: 1000, reason: 'client left' });
   }

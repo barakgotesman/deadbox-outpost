@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { BUILD_ORDER, type BuildKind } from '../config/defence';
+import { DIFFICULTY_ORDER, type Difficulty } from '../config/difficulty';
 import { ENEMIES, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../config/game';
 import { NET } from '../config/net';
 
@@ -6,6 +8,19 @@ const finite = z.number().finite();
 const weaponId = z.enum(WEAPON_ORDER as [WeaponId, ...WeaponId[]]);
 /** Enemy kinds in a fixed order, so snapshots can send a small index instead of a string. */
 export const ENEMY_KIND_ORDER = Object.keys(ENEMIES) as EnemyKind[];
+
+const difficultySchema = z.enum(DIFFICULTY_ORDER as [Difficulty, ...Difficulty[]]);
+const modeSchema = z.enum(['classic', 'defence']);
+const buildKindSchema = z.enum(BUILD_ORDER as [BuildKind, ...BuildKind[]]);
+const structureKindSchema = z.enum(['barricade', 'mgTurret', 'rocketTurret']);
+
+/** A one-shot Defence action; the simulation re-validates range, money, space and ownership. */
+export const buildCommandSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('place'), structure: buildKindSchema, x: finite, z: finite }),
+  z.object({ kind: z.literal('sell'), id: z.number().int() }),
+  z.object({ kind: z.literal('repair'), id: z.number().int() }),
+  z.object({ kind: z.literal('startWave') }),
+]);
 
 /** Names are text of bounded length; control characters are stripped and the length trimmed by the host. */
 const nameSchema = z.string().min(1).max(NET.nameMaxLength * 4);
@@ -24,8 +39,8 @@ export const helloSchema = z.object({
   resume: z.string().max(64).optional(),
 });
 
-/** Host-only: start the match from the lobby. */
-export const startSchema = z.object({ t: z.literal('start') });
+/** Host-only: start the match from the lobby, optionally choosing mode and difficulty (kept from the last match if absent). */
+export const startSchema = z.object({ t: z.literal('start'), mode: modeSchema.optional(), difficulty: difficultySchema.optional() });
 
 /** One tick of player intent. Values are clamped by the host; a client never sends positions. */
 export const inputSchema = z.object({
@@ -38,6 +53,8 @@ export const inputSchema = z.object({
   aimZ: finite,
   fire: z.boolean(),
   weapon: weaponId.nullable(),
+  /** Defence only: place, sell, repair or call the next wave (one-shot). */
+  build: buildCommandSchema.nullable().optional(),
 });
 
 /** Latency probe; the host echoes `ts` back. */
@@ -85,6 +102,9 @@ export const lobbySchema = z.object({
   t: z.literal('lobby'),
   phase: z.enum(['lobby', 'playing', 'over']),
   roomCode: z.string(),
+  /** What the next (or current) match is, chosen by the host. */
+  mode: modeSchema,
+  difficulty: difficultySchema,
   maxPlayers: z.number().int(),
   /** URLs other players can open to join (LAN addresses of the host). */
   joinUrls: z.array(z.string().max(200)).max(8),
@@ -128,6 +148,10 @@ export const snapPlayerSchema = z.object({
   revivesLeft: z.number().int().min(0),
   /** True while the player is not sending input (tab minimized) or is reconnecting; they stand still. */
   away: z.boolean(),
+  /** Defence: money to spend, seconds until respawn at the base, and free placements won from loot. */
+  money: finite,
+  respawn: finite,
+  buildStock: z.partialRecord(buildKindSchema, z.number().int().min(0)).optional(),
 });
 
 /**
@@ -178,6 +202,27 @@ export const snapshotSchema = z.object({
   tick: z.number().int().min(0),
   time: finite,
   over: z.boolean(),
+  mode: modeSchema,
+  difficulty: difficultySchema,
+  /** Defence: the base house, wave progress and the structures built so far (null / empty in Classic). */
+  base: z.object({ x: finite, z: finite, radius: finite, hp: finite, maxHp: finite }).nullable(),
+  wave: z.object({ number: z.number().int(), phase: z.enum(['build', 'combat']), timer: finite, toSpawn: z.number().int(), spawnTimer: finite }).nullable(),
+  structures: z
+    .array(
+      z.object({
+        id: z.number().int(),
+        kind: structureKindSchema,
+        x: finite,
+        z: finite,
+        radius: finite,
+        hp: finite,
+        owner: z.number().int(),
+        angle: finite,
+        heat: finite,
+        overheated: z.boolean(),
+      }),
+    )
+    .max(300),
   players: z.array(snapPlayerSchema).max(NET.maxPlayers),
   zombies: z.array(z.tuple([z.number().int(), z.number().int().min(0), finite, finite, finite, finite])).max(400),
   projectiles: z.array(z.tuple([z.number().int(), finite, finite, finite, finite, finite])).max(200),

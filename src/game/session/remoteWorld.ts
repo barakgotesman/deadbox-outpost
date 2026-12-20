@@ -2,7 +2,7 @@ import { DEFAULT_DIFFICULTY } from '../../../shared/config/difficulty';
 import { BARRELS } from '../../../shared/config/game';
 import { NET } from '../../../shared/config/net';
 import { ENEMY_KIND_ORDER, type SnapshotMessage } from '../../../shared/protocol/messages';
-import type { Barrel, GameEvent, GameState, Pickup, Player, Projectile, Zombie } from '../../../shared/state/types';
+import type { Barrel, GameEvent, GameState, Pickup, Player, Projectile, Structure, Zombie } from '../../../shared/state/types';
 
 /** An entity that jumps farther than this (m) between snapshots teleported or respawned: do not slide it. */
 const SNAP_DISTANCE = 4;
@@ -16,7 +16,7 @@ export class RemoteWorld {
   /** The state to render. Replaced entity lists, same object: safe to hold. */
   readonly state: GameState = {
     mode: 'classic',
-    // LAN co-op runs on the default level; the snapshot does not carry it.
+    // Replaced by the host's mode and difficulty with every snapshot.
     difficulty: DEFAULT_DIFFICULTY,
     base: null,
     structures: [],
@@ -103,14 +103,22 @@ export class RemoteWorld {
         kickZ: 0,
         weapon: sp.weapon,
         ammo: { ...sp.ammo },
-        money: 0,
-        respawnTimer: 0,
+        money: sp.money,
+        respawnTimer: sp.respawn,
+        ...(sp.buildStock ? { buildStock: { ...sp.buildStock } } : {}),
         downed: sp.downed,
         bleed: sp.bleed,
         reviveProgress: sp.revive,
         revivesLeft: sp.revivesLeft,
       };
     });
+
+    // Defence world: the host decides the mode, the base, the waves and every structure.
+    s.mode = msg.mode;
+    s.difficulty = msg.difficulty;
+    s.base = msg.base ? { ...msg.base } : null;
+    s.wave = msg.wave ? { ...msg.wave } : null;
+    s.structures = msg.structures.map((st): Structure => ({ ...st, cooldown: 0 }));
 
     const zombies: Zombie[] = [];
     for (const [id, kindIndex, x, z, hp, charge] of msg.zombies) {

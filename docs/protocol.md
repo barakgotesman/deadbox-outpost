@@ -1,6 +1,6 @@
 # LAN protocol
 
-One WebSocket per player at `/ws` on the host's port, JSON text only. Schemas and limits live in `shared/protocol/messages.ts` and `shared/config/net.ts`; both host and browser import them. Current version: **3** (v2 added the revive fields to snapshot players and the `revive` event; v3 added `welcome.token`, `hello.resume`, the `session_expired` error and `away` on snapshot players) (`NET.protocolVersion`).
+One connection per player, JSON text only: a WebSocket at `/ws` on the LAN host's port, or a WebRTC data channel to a browser-hosted room (see below). Schemas and limits live in `shared/protocol/messages.ts` and `shared/config/net.ts`; both host and browser import them. Current version: **4** (v4 added Defence: `start.mode` / `start.difficulty`, `input.build`, `mode` and `difficulty` on lobby and snapshot, and `base`, `wave`, `structures` plus per-player `money`, `respawn`, `buildStock` on the snapshot; v2 added the revive fields to snapshot players and the `revive` event; v3 added `welcome.token`, `hello.resume`, the `session_expired` error and `away` on snapshot players) (`NET.protocolVersion`).
 
 ## Rules
 
@@ -45,11 +45,12 @@ Effects (blood, explosions, popups, muzzle flashes) are built by each client fro
 
 `npm run host` serves the built client and the room, listening on every network interface so other devices on the Wi-Fi can join (it may trigger a firewall prompt; allow Node.js on private networks). `npm run host:local` (or `--local`) keeps it on this computer only. Use `--port=NNNN` or `PORT` to change the port (default 3000), and `--open` to open this computer's browser on the Open room screen. `npm run dev` hosts the same room through a Vite plugin (`server/vitePlugin.ts`). `GET /api/room` returns the room status and the join addresses, with real network adapters listed before virtual ones.
 
-## Planned: Defence over LAN (not built)
+## Defence over the network
 
-The Defence simulation already lives in `shared/` and is per-player (money) and command-based, so the host only has to feed it. Planned changes for protocol version 4:
+The host's `start` message may carry `mode` (`classic` | `defence`) and `difficulty`; if absent the room keeps its last choice (so "play again" repeats the match). The lobby message and every snapshot carry both. In Defence a player sends a build command with the normal `input` message (`build`: `place {structure, x, z}`, `sell {id}`, `repair {id}` or `startWave`); the room stores it as a one-shot per member and applies it on the next tick, and the simulation validates range, money, space and ownership. Build commands are ignored in Classic. Snapshots add `base`, `wave`, `structures` (id, kind, position, hp, owner, turret angle and heat) and per-player `money`, `respawn` and `buildStock`. `RemoteWorld` mirrors them and `RemoteSession.build` sends the commands. Defence events were already part of the event schema.
 
-- **Lobby / start:** a `mode` (`classic` | `defence`) chosen by the host in the lobby; carried in the lobby message and in `GET /api/room`; `{t:'start'}` unchanged.
-- **Client to host:** `place {structure, x, z}`, `sell {id}`, `repair {id}`, `startWave`. Validated with Zod and queued per member, applied on the next tick (not part of the held `input`, which repeats between messages). They share the 5/s non-input rate bucket; painting a row of barricades may need its own bucket.
-- **Snapshot:** `base {x, z, hp, maxHp}`, `structures` as tuples `[id, kindIndex, x, z, hp, owner, angle, heat]`, `wave {number, phase, timer, toSpawn}`, and `money` / `respawnTimer` per player. The Defence events (`built`, `sold`, `repaired`, `structureHit`, `structureDestroyed`, `turretShot`, `turretOverheat`, `rocket`, `waveStart`, `waveClear`, `respawn`) are already in the event schema, so clients can draw them from events as they do today.
-- **Client world:** `RemoteWorld` mirrors the new state; `RemoteSession.build` sends the messages.
+## Browser-hosted rooms (no server process)
+
+On a static site (for example Vercel) there is no Node host. The host's browser tab runs the same `Room` (`shared/room/room.ts`, which has no Node dependencies) with a fixed-step loop driven by a worker timer, so a background tab is not throttled. Friends connect with the 4-letter room code over WebRTC data channels; PeerJS's public broker only introduces the browsers (peer id `deadbox-<CODE>`), the game data is peer to peer. `HostClient` talks to a `Transport` (`src/net/transport.ts`): a WebSocket for the LAN host, a loopback for the host's own player, a PeerJS data channel for guests (`src/net/peerGuest.ts`). The page decides which backend to use by asking `GET /api/room`: an answer means a LAN host serves the page, no answer means a static site. Limits: the host's tab must stay open (closing it ends the room), the host needs upload bandwidth for every guest, and some strict networks block direct WebRTC without a relay (TURN) server.
+
+Measured with the real `Room` and 4 players: 100 zombies about 0.7 Mbit/s per guest, 200 about 1.2, 300 about 1.65; the simulation costs about 1 ms per tick at 300 zombies. Defence adds structures and has not been measured yet.

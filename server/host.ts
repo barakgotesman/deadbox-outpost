@@ -2,10 +2,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
-import { TICK_DT } from '../shared/config/game';
+import { FixedStepper } from '../shared/room/stepper';
 import { NET } from '../shared/config/net';
 import { joinUrlsFor } from './lan';
-import { Room } from './room';
+import { Room } from '../shared/room/room';
 
 /** Options for {@link startHost}. */
 export interface HostOptions {
@@ -167,17 +167,8 @@ export function attachGameSocket(http: Server, room: Room, options: AttachOption
   });
 
   // Fixed-step loop: accumulate real time and run whole ticks, capping catch-up after a stall.
-  let last = performance.now();
-  let acc = 0;
-  const loop = setInterval(() => {
-    const now = performance.now();
-    acc += Math.min((now - last) / 1000, NET.maxCatchUpSeconds);
-    last = now;
-    while (acc >= TICK_DT) {
-      room.tick(TICK_DT);
-      acc -= TICK_DT;
-    }
-  }, 8);
+  const stepper = new FixedStepper((dt) => room.tick(dt), performance.now());
+  const loop = setInterval(() => stepper.advance(performance.now()), 8);
 
   // Keep-alive: ping everyone; a client that did not answer the previous ping is dead.
   const heartbeat = setInterval(() => {

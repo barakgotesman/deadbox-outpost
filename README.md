@@ -41,6 +41,13 @@ iPhone Safari cannot enter fullscreen from a web page. Use Share, then "Add to H
 
 Touch devices are forced into landscape (a rotate prompt pauses the game in portrait). Left thumb moves with a floating stick. The game **auto-aims and auto-fires at the nearest enemy** in range; dragging the right-hand stick overrides it with manual aim (and fires while held). Weapon buttons at the bottom are tappable. For desktop testing in dev, open the page with `?touch=1`.
 
+## Playing with friends
+
+Press **Play** and choose **Single player**, **Host a room** or **Join a room**; hosting and single player also pick the mode (Classic or Defence) and the difficulty.
+
+- **On the deployed site:** the host's browser runs the game, nobody installs anything. The host opens a room and shares the 4-letter code (the lobby has **Copy code** and **Share link**; the link opens Join with the code filled in). Friends open the site, choose Join and enter the code. The host must keep the tab open. Rough internet needs: the host about 3 Mbit/s of upload for each friend (5 to be comfortable; a full horde of 300 zombies measured about 1.7 Mbit/s per friend), each friend about 3 Mbit/s of download and 1 Mbit/s of upload, and a ping below about 80 ms to feel smooth. Strict networks (some mobile data, school or work Wi-Fi) can block the direct connection.
+- **On your own network:** `npm run host` serves the game from one computer for everyone on the same Wi-Fi (see above).
+
 ## Defence mode
 
 Pick **Defence** from the mode dialog when starting a new game. Waves of zombies march on the outpost in the middle of the map; if it falls, the run is over. Kills pay money (yours alone), and you spend it on barricades, machine-gun turrets, rocket turrets and explosive barrels, anywhere on the map within reach of your character (desktop: `X` enters build mode and `Z` returns to guns, `1`-`4` pick a building, `V` sells; phone: the Build button and a drag-to-place tray). Turrets overheat and need to cool, buildings show damage as cracks and smoke (no health bars), and the base cannot be repaired. All numbers live in `shared/config/defence.ts`. Defence is single-player for now; LAN co-op for it is the next step (design in `docs/protocol.md`).
