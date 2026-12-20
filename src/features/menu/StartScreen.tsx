@@ -3,6 +3,7 @@ import { Button } from '../../components/Button';
 import { MuteButton } from '../audio/SoundControls';
 import { audio } from '../../services/audio/audioEngine';
 import { Notice } from '../../components/Notice';
+import { SiteFooter } from '../../components/SiteFooter';
 import { DIFFICULTY, type Difficulty } from '../../../shared/config/difficulty';
 import type { GameMode } from '../../../shared/state/types';
 import { fetchRoomInfo } from '../../net/hostClient';
@@ -90,8 +91,11 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
 
       <MuteButton className="absolute right-3 top-3 z-20" />
 
+      {/* Fixed to the bottom of the menu, over the dimmed world; on a short landscape phone it stays one small line. */}
+      <SiteFooter className="absolute inset-x-0 bottom-0 z-10 bg-ink-950/80 py-1.5 short:py-0.5 short:text-xs" />
+
       {needsHomeScreenInstall() && (
-        <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center px-3 short:hidden">
+        <div className="absolute inset-x-0 bottom-10 z-10 flex justify-center px-3 short:hidden">
           <Notice title="Fullscreen on iPhone">Tap Share, then &quot;Add to Home Screen&quot;, and open the game from the new icon.</Notice>
         </div>
       )}

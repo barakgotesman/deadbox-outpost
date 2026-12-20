@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router';
 import { Button } from '../../components/Button';
+import { SiteFooter } from '../../components/SiteFooter';
 
 /** The guide's pages, in tab order. */
 const TABS = [
@@ -44,6 +45,7 @@ export function GuideLayout() {
       <main className="mx-auto max-w-5xl px-4 py-6 short:py-3">
         <Outlet />
       </main>
+      <SiteFooter className="pb-6" />
     </div>
   );
 }
