@@ -229,24 +229,27 @@ deadbox-outpost/
 ├── README.md
 ├── .env.example
 ├── imagesRefs/                 # Read-only inspiration references
-├── docs/                       # Architecture, gameplay, protocol, ADRs, asset licenses
+├── docs/                       # Gameplay rules, protocol, ADRs, asset licenses
 │   └── decisions/
 ├── public/                     # Static assets
 ├── shared/                     # Browser + Node compatible; no DOM / Three.js / Node APIs
 │   ├── engine/                 # Rules: movement, collisions, spawning, combat, combos
 │   ├── config/                 # Tunable game data and constants
 │   ├── state/                  # State model and deterministic simulation step
-│   └── protocol/               # Network message types and Zod schemas
+│   ├── protocol/               # Network message types and Zod schemas
+│   └── room/                   # Authoritative room: slots, lobby, rate limits, snapshot scheduling; transport-agnostic
 ├── server/                     # Node-only LAN host, lobby, authoritative simulation loop
 ├── src/
 │   ├── app/                    # App shell, routing, providers
 │   ├── components/             # Reusable presentational UI
-│   ├── features/               # Menu, lobby, HUD, game-over, settings
+│   ├── features/               # Screens: a thin component + use* hooks + plain .ts rules per feature (menu, online, game, lobby, HUD...)
+│   ├── hooks/                  # Hooks shared by more than one feature (device mode, room backend)
 │   ├── game/
 │   │   ├── rendering/          # Three.js scene, camera, meshes, effects, input mapping
-│   │   ├── session/            # Common session interface, local and remote adapters
+│   │   ├── session/            # Common session interface, local and remote adapters, HUD snapshot, net status
+│   │   ├── touch/              # Touch stick input (plain data, no React)
 │   │   └── prediction/         # Remote interpolation / prediction, when needed
-│   ├── net/                    # Browser WebSocket client; only web code using sockets
+│   ├── net/                    # Browser transports (WebSocket, WebRTC), HostClient, connectRoom; only web code using sockets
 │   ├── storage/                # Browser persistence and versioned migrations
 │   ├── services/               # Audio and other integrations
 │   ├── dev/                    # Development-only diagnostics
@@ -259,13 +262,13 @@ deadbox-outpost/
 
 ### Ownership rules
 
-- `shared/engine` and `shared/state` contain the simulation and game rules. They must not import React, DOM APIs, Three.js, browser storage, WebSocket code, or Node-only APIs.
+- `shared/engine` and `shared/state` contain the simulation and game rules. They must not import React, DOM APIs, Three.js, browser storage, WebSocket code, or Node-only APIs. The same holds for all of `shared/`, including `shared/room` (the `Room` receives its clock and random source as required options, so it never reaches for `performance` or `Math.random`).
 - Shared simulation must be deterministic for a given initial seed, configuration, and sequence of inputs. Use an explicit seeded random-number generator; do not call `Math.random()` inside deterministic simulation logic.
 - Prefer clear state transitions and predictable data flow. Internal mutation may be used where it materially improves simulation performance, provided it does not introduce hidden side effects or nondeterminism. Do not require expensive deep immutability in the hot game loop.
 - `shared/config` is the source of truth for gameplay tuning values such as speed, health, damage, fire rate, spawn limits, tick rates, and unlock thresholds. Avoid unexplained magic numbers in gameplay code.
 - `shared/protocol` defines the single client/host message contract. Validate all messages received from the network at the boundary.
 - `server/` owns the LAN host, lobby, connection lifecycle, authoritative simulation scheduling, and static client serving. It must not duplicate gameplay rules.
-- `src/net/` owns browser WebSocket transport, reconnect behavior, ping/latency tracking, and typed send/receive. Features and rendering must not open sockets directly.
+- `src/net/` owns browser transports (WebSocket and WebRTC), reconnect behavior, ping/latency tracking, typed send/receive, and building a connection to a room (`connectRoom`). Features and rendering must not open sockets or construct connections directly; a feature's hook calls `src/net`.
 - `src/game/session/` provides a common session API (for example `start`, `sendInput`, `onState`, `stop`) with local and remote implementations. Keep the API as small as actual requirements allow.
 - `src/game/rendering/` owns the Three.js scene and visual representation. It reads state and translates pointer/keyboard input into plain input data; it does not own authoritative game rules.
 - `src/features/` owns screen composition and HUD presentation, not simulation rules.
@@ -273,6 +276,20 @@ deadbox-outpost/
 - `src/dev/` must be excluded from production behavior and imports where practical; development tools must be gated by `import.meta.env.DEV`.
 - Colocate components, hooks, and helpers with the feature that uses them. Promote them to shared folders only when there is a real second use case.
 - Keep `App` / the application composition root focused on wiring providers and top-level screens, not business logic.
+
+### UI and logic stay in separate files
+
+- A React component renders. State, effects, timers, listeners, network and storage calls live in a `use*` hook beside it (for example `features/online/useOnlineConnection.ts`, `features/game/usePauseControls.ts`), and decisions that need no React live in plain `.ts` modules that tests can import (for example `features/online/roomRules.ts`, `game/session/netStatus.ts`). Components receive plain props and callbacks.
+- Split a screen into a view component per visible state (`JoinForm`, `EndedScreen`) and keep the top-level component a switch over the state the hook returns.
+- Review any file over about 250 lines for mixed responsibilities. This is a prompt to look, not a lint rule.
+- Logic that touches Three.js or the DOM is kept testable by depending on a small interface (for example `GhostSink` in `game/rendering/ghostTypes.ts`), so tests need no WebGL.
+- Known deviations, deferred on purpose: `GameScreen`, `MenuBackdrop` and `DemoClip` create the `GameRenderer` themselves, and `game/rendering` still validates placement (`canPlace`) and assembles `InputSnapshot`. Moving these behind the session is an architecture decision to make separately.
+
+### Boundaries are enforced by tooling
+
+- `eslint.config.js` restricts imports and globals per folder: `shared/` imports nothing from `src/`, `server/`, React, Three.js, audio, network packages or `node:*`, and uses no browser globals, `Math.random` or `Date.now`; `server/` imports only `shared/` and Node packages; UI folders (`features`, `components`, `app`, `hooks`) import no Three.js or socket packages and use no `WebSocket` or storage globals; only `src/storage` touches `localStorage` / IndexedDB.
+- `tsconfig.shared.json` compiles `shared/` with no DOM and no Node types, so a leaked browser or Node API fails `tsc -b`.
+- `jsdoc/require-jsdoc` is a lint error (see section 8). Do not weaken a rule to make a change pass; fix the code or ask.
 
 ### React / Three.js boundary
 
@@ -340,7 +357,7 @@ Document confirmed rules in `docs/gameplay.md` and protocol decisions in `docs/p
 ## 8. Code quality and implementation rules
 
 - Use strict TypeScript. Do not introduce `any`; if an external boundary makes it unavoidable, isolate it, narrow it immediately, and explain why.
-- **Every function gets a JSDoc comment**: exported or not, including methods, React components, hooks, event handlers, callbacks assigned to named constants, and test helpers. One line of purpose, plus `@param`, `@returns` and `@throws` where they apply. Classes and exported types get a short doc comment on their role. Keep them concise and meaningful; do not just repeat the function name.
+- **Every function gets a JSDoc comment**: exported or not, including methods, React components, hooks, event handlers, callbacks assigned to named constants, and test helpers. One line of purpose, plus `@param`, `@returns` and `@throws` where they apply. Classes and exported types get a short doc comment on their role. Keep them concise and meaningful; do not just repeat the function name. `eslint-plugin-jsdoc` enforces the presence of the comment as a lint error.
 - Add inline comments for non-obvious reasoning, especially collision math, spawn selection, combat resolution, combo timing, state transitions, and networking decisions.
 - Exported types should communicate their purpose through names and short documentation where the role is not self-evident.
 - Treat browser storage and network input as untrusted. Parse with Zod (or equivalent existing validation) and use safe defaults / recoverable errors.
@@ -368,6 +385,8 @@ For each meaningful implementation phase, run the checks that exist in the repos
 2. Lint.
 3. Relevant unit / integration tests.
 4. Production build.
+
+`npm run check` runs lint, typecheck and the tests together; run `npm run build` as well before calling a phase done.
 
 Do not claim a check passed unless it was actually run. If a check could not be run, state why. If a failure is unrelated to the current change, report it rather than hiding it.
 
