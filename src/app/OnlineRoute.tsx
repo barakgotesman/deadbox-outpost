@@ -1,7 +1,8 @@
 import { useLocation, useNavigate } from 'react-router';
 import { parseDifficulty } from '../../shared/config/difficulty';
 import type { GameMode } from '../../shared/state/types';
-import { OnlineFlow, type OnlineMode, type RoomSetup } from '../features/online/OnlineFlow';
+import { OnlineFlow } from '../features/online/OnlineFlow';
+import type { OnlineMode, RoomSetup } from '../features/online/types';
 
 /** Props for {@link OnlineRoute}. */
 interface OnlineRouteProps {

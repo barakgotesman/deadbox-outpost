@@ -10,8 +10,9 @@ Original browser top-down zombie-survival shooter. Read `CLAUDE.md` for the full
 |---|---|
 | `npm run dev` | Vite dev server (shows the dev perf overlay) |
 | `npm run build` | Typecheck + production build |
-| `npm run typecheck` | `tsc -b` (app + node configs) |
-| `npm run lint` | ESLint |
+| `npm run typecheck` | `tsc -b` (app, node and shared configs; `shared/` is compiled with no DOM or Node types) |
+| `npm run lint` | ESLint, including the folder boundary rules and the "every function has JSDoc" rule |
+| `npm run check` | Lint, typecheck and tests in one go |
 | `npm test` | Vitest (engine, state, protocol, server) |
 | `npm run host` | Builds, then runs the LAN host (room, lobby, authoritative match) on your network. Alias: `npm run play` |
 | `npm run host:local` | Same, but only this computer can connect |
@@ -66,7 +67,8 @@ The aim line (desktop only) shows how far the equipped weapon reaches and stops 
 
 - `shared/` pure, deterministic simulation (config, engine, state). No DOM / Three.js.
 - `src/game/rendering/` Three.js only. `src/game/session/` fixed-timestep loop (`LocalSession`).
-- `src/features/` React screens and HUD. `src/dev/` dev-only overlay.
+- `src/features/` React screens and HUD. A screen is a thin component plus `use*` hooks and plain `.ts` rule modules beside it (for example `features/online/`: `OnlineFlow.tsx` switches screens, `useOnlineConnection.ts` holds the state and effects, `roomRules.ts` the pure rules). `src/hooks/` shared hooks. `src/net/` sockets and WebRTC. `src/storage/` browser storage. `src/dev/` dev-only overlay.
+- ESLint enforces the boundaries: `shared/` may import neither `src/`, `server/`, React, Three.js nor Node, and uses no browser globals; `server/` imports only `shared/`; UI code opens no sockets and no storage; Three.js stays in `src/game/rendering/`.
 
 All art is procedural (primitives and canvas textures), so no third-party assets are used.
 

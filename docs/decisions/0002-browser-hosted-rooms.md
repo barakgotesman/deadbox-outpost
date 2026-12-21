@@ -1,8 +1,8 @@
-# 0002: Browser-hosted rooms for the deployed site (proposed)
+# 0002: Browser-hosted rooms for the deployed site (implemented, pending confirmation)
 
 ## Status
 
-Proposed by Barak's request to host the game on Vercel and play with friends by code. It extends [0001](0001-lan-host-server.md): the LAN host stays; internet play through the deployed site is added. CLAUDE.md still lists internet matchmaking and external services as out of scope and has not been changed; this ADR records the exception until it is confirmed.
+Implemented and live, at Barak's request to host the game on Vercel and play with friends by code (`src/net/browserHost.ts`, `src/net/peerGuest.ts`, `src/net/transport.ts`, `shared/room/`). It extends [0001](0001-lan-host-server.md): the LAN host stays; internet play through the deployed site is added. CLAUDE.md still lists internet matchmaking and external services as out of scope and has not been changed; this ADR records the exception until Barak confirms it and the scope text is updated.
 
 ## Context
 

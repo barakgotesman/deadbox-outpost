@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GameRenderer } from '../../game/rendering/GameRenderer';
 import type { DemoId } from '../../game/session/demoScenarios';
 import { DemoSession } from '../../game/session/DemoSession';
+import { prefersReducedMotion } from '../../utils/motion';
 
 /** Props for {@link DemoClip}. */
 interface DemoClipProps {
@@ -9,18 +10,6 @@ interface DemoClipProps {
   id: DemoId;
   /** What the clip shows, in words (read by screen readers, and shown under the clip). */
   caption: string;
-}
-
-/**
- * Whether the visitor asked their system for less motion.
- * @returns True if animations should not start by themselves.
- */
-function prefersReducedMotion(): boolean {
-  try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch {
-    return false;
-  }
 }
 
 /**

@@ -47,7 +47,7 @@ All of this is client-side, built from the lobby and snapshot messages already i
 
 ## Status
 
-The shared simulation supports multiple players (`GameState.players`, per-player inputs, scoring and difficulty scaling). The protocol (`shared/protocol`, documented in `docs/protocol.md`) and the Node host server (`server/`: room, lobby, authoritative loop, snapshots) are built and tested. The browser side is built too: the connection (`src/net`), a remote session that renders host snapshots (about one snapshot behind, interpolated), the Open room and Join room screens, the lobby, the scoreboard, the spectator view and per-player results. Not done yet: client-side prediction (not needed on a LAN so far), reconnecting after a drop, and a test on two physical devices over Wi-Fi.
+The shared simulation supports multiple players (`GameState.players`, per-player inputs, scoring and difficulty scaling). The protocol (`shared/protocol`, documented in `docs/protocol.md`) and the Node host server (`server/`: room, lobby, authoritative loop, snapshots) are built and tested. The browser side is built too: the connection (`src/net`), a remote session that renders host snapshots (about one snapshot behind, interpolated), the Open room and Join room screens, the lobby, the scoreboard, the spectator view and per-player results. Reconnecting after a drop is built too (see "Away players and reconnecting" above). Not done yet: client-side prediction (not needed on a LAN so far) and a test on two physical devices over Wi-Fi.
 
 ## The map border (built at Barak's request)
 
@@ -58,7 +58,7 @@ The playable area is still the same square (`ARENA_HALF_SIZE`, 40 m from the cen
 - Behind the outcrops is a visual-only ridge (three rows of boulders with a rising and falling skyline), then a forest that stretches `MAP.forestDepth` (40 m) beyond the edge. None of that has collision; the clamp at the edge keeps everyone inside the square.
 - Terrain visuals (all in `src/game/rendering/world*.ts`): colour patches on the grass, pebbly dirt and gravel, soft shade under trees and rocks, drifting cloud shadows, mossy rocks, pine, broadleaf and autumn trees, tufts of grass, plants that sway in the wind, and a few pollen and leaf motes in the air.
 
-## Defence mode (confirmed by Barak, single-player built)
+## Defence mode (confirmed by Barak; built for single-player and online)
 
 A second mode: hold a fortified survival outpost (the base) in the middle of the map against numbered waves. All numbers are in `shared/config/defence.ts`.
 
@@ -97,10 +97,10 @@ Four levels, **Beginner, Intermediate, Expert, Nightmare**, chosen in the menu a
 
 - Score values, combo rules, weapon stats and unlock thresholds are **not** changed by the level, so scores from different levels are not directly comparable. Whether harder levels should pay a score bonus is an open question.
 - The population cap (250 in Classic, 90 alive in Defence) is not scaled, because it protects the renderer's crowd capacity. On Nightmare the cap is reached sooner.
-- **LAN co-op always plays on Intermediate for now.** The level is not in the network protocol; adding it means a host setting in the lobby and a protocol field.
+- **Online, the host picks the level.** Since protocol v4 `start.difficulty` (and `start.mode`) travel with the host's start request and are sent back in the lobby and every snapshot; if the host sends none, the room keeps its last choice, so "play again" repeats the match.
 - **Nightmare is played at night** (`DifficultyDef.night`): moonlight instead of sun, a dark blue background, no cloud shadows, and a warm torch light that follows the player (`LIGHTING` and `TORCH` in `shared/config/render.ts`). It is only lighting; it changes no rules. Night is dim but not black, so the horde stays readable.
 - Each map is meant to offer all four levels; there is one map today.
 
-### Co-op rules planned for Defence (not built yet)
+### Co-op rules for Defence (built, protocol v4)
 
-Structures are shared; money is per player; anyone can repair anyone's structure, only the owner can sell; the wave size scales per extra player (as in Classic); the host chooses the mode in the lobby. Protocol sketch in `docs/protocol.md`.
+Structures are shared; money is per player; anyone can repair anyone's structure, only the owner can sell; the wave size scales per extra player (as in Classic); the host chooses the mode in the lobby. The messages are described under "Defence over the network" in `docs/protocol.md`.

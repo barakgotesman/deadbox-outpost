@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useRef } from 'react';
 import type { HudSnapshot } from '../../game/session/types';
+import { prefersReducedMotion } from '../../utils/motion';
 
 /** Number of segments in the combo window bar. */
 const COMBO_SEGMENTS = 10;
@@ -7,14 +8,6 @@ const COMBO_SEGMENTS = 10;
 const ROLL_MS = 250;
 /** Health fraction under which the screen edge starts to pulse. */
 const DANGER_FRACTION = 0.35;
-
-/**
- * Whether the player asked the system for less motion.
- * @returns True when `prefers-reduced-motion: reduce` matches.
- */
-function reducedMotion(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 /**
  * A zero-padded number that rolls toward its new value. The text is written straight to the DOM from a
@@ -35,7 +28,7 @@ function RollingNumber({ value, digits }: { value: number; digits: number }) {
      * @param now Frame timestamp.
      */
     const tick = (now: number): void => {
-      const t = reducedMotion() ? 1 : Math.min(1, (now - start) / ROLL_MS);
+      const t = prefersReducedMotion() ? 1 : Math.min(1, (now - start) / ROLL_MS);
       shown.current = Math.round(from + (value - from) * (1 - (1 - t) ** 3));
       el.textContent = String(shown.current).padStart(digits, '0');
       if (t < 1) raf = requestAnimationFrame(tick);

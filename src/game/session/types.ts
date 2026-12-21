@@ -215,6 +215,8 @@ export interface GameSession {
   selectWeapon(id: WeaponId): void;
   /** Defence: queues a build, sell, repair or start-wave command for the next tick (ignored in Classic and online). */
   build(cmd: BuildCommand): void;
+  /** Saves the run so it can be continued after a reload. Local sessions only; online matches have nothing to save. */
+  persist?(): void;
   /** Starts a new run: locally immediately, online by asking the host (host only). */
   restart(): void;
   /** Loop diagnostics for the dev overlay. */

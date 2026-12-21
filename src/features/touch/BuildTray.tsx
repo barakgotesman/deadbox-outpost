@@ -1,12 +1,11 @@
-import { useEffect, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { BuildCommand } from '../../../shared/state/types';
-import type { BuildOption, BuildTool, GameView, GhostInfo, HudSnapshot } from '../../game/session/types';
+import type { BuildOption, BuildTool, GameView, HudSnapshot } from '../../game/session/types';
 import { StructureIcon } from '../hud/BuildBar';
+import { useGhostPoll } from './useGhostPoll';
 
 /** How far above the finger (px) the ghost is held while dragging, so the thumb never hides it. */
 const DRAG_LIFT = 90;
-/** How often (ms) the tray re-reads the ghost's validity from the renderer. */
-const POLL_MS = 120;
 
 /** Short player-facing reason for a refused placement. */
 const REASONS: Readonly<Record<string, string>> = {
@@ -26,33 +25,6 @@ interface BuildTrayProps {
   viewRef: RefObject<GameView | null>;
   /** Sends a build command to the session. */
   onBuild: (cmd: BuildCommand) => void;
-}
-
-/**
- * Polls the renderer for the ghost and the focused structure while a tool is active (a few times a second is plenty
- * for a button's enabled state).
- * @param viewRef The renderer.
- * @param active Whether a tool is active.
- * @returns The latest ghost and focus id.
- */
-function useGhostPoll(viewRef: RefObject<GameView | null>, active: boolean): { ghost: GhostInfo | null; focus: number | null } {
-  const [state, setState] = useState<{ ghost: GhostInfo | null; focus: number | null }>({ ghost: null, focus: null });
-  useEffect(() => {
-    if (!active) return;
-    const id = window.setInterval(() => {
-      const v = viewRef.current;
-      if (!v) return;
-      const ghost = v.getGhost?.() ?? null;
-      const focus = v.getFocus?.() ?? null;
-      setState((prev) =>
-        prev.focus === focus && prev.ghost?.x === ghost?.x && prev.ghost?.z === ghost?.z && prev.ghost?.valid === ghost?.valid && prev.ghost?.reason === ghost?.reason
-          ? prev
-          : { ghost, focus },
-      );
-    }, POLL_MS);
-    return () => window.clearInterval(id);
-  }, [viewRef, active]);
-  return state;
 }
 
 /** Props for {@link DragLayer}. */

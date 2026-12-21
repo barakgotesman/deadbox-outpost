@@ -25,7 +25,7 @@ function loopbackTo(room: Room): Transport {
 
 describe('LoopbackTransport', () => {
   it('opens asynchronously, carries messages both ways and closes once', async () => {
-    const room = new Room();
+    const room = new Room({ now: () => performance.now(), random: Math.random });
     const t = loopbackTo(room);
     const received: ServerMessage[] = [];
     const closes: number[] = [];
@@ -52,7 +52,7 @@ describe('LoopbackTransport', () => {
   });
 
   it('lets the room close the client side', async () => {
-    const room = new Room();
+    const room = new Room({ now: () => performance.now(), random: Math.random });
     const t = loopbackTo(room);
     const closes: number[] = [];
     t.onclose = (code) => closes.push(code);
@@ -63,7 +63,7 @@ describe('LoopbackTransport', () => {
   });
 
   it('works with HostClient end to end: join, then a second client sees the lobby', async () => {
-    const room = new Room();
+    const room = new Room({ now: () => performance.now(), random: Math.random });
     const host = new HostClient(() => loopbackTo(room), { name: 'Host' });
     const guest = new HostClient(() => loopbackTo(room), { name: 'Guest', roomCode: room.code });
     const lobbies: number[] = [];

@@ -7,7 +7,7 @@ import { audio } from '../../services/audio/audioEngine';
 import { buildHudSnapshot } from './hudSnapshot';
 import { PresenceTracker, readNetHud } from './netStatus';
 import { RemoteWorld } from './remoteWorld';
-import { applyTouchInput } from './touchInput';
+import { applyTouchInput } from './applyTouchInput';
 import type { GameSession, GameView, HudSnapshot, SessionDebug, TouchSource } from './types';
 
 /** Seconds an unlock banner stays up. */

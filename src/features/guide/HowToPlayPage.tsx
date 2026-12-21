@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import { DEFENCE, STRUCTURES } from '../../../shared/config/defence';
 import { AUTO_AIM, BARRELS, COMBO, PICKUPS, PLAYER, REVIVE, UNLOCKS, WEAPONS } from '../../../shared/config/game';
 import { useDeviceMode } from '../../hooks/useDeviceMode';
-import { DeviceToggle, Key, Section, type GuideDevice } from './GuideBits';
+import { Key, Section, type GuideDevice } from './GuideBits';
 
 /** Props for the per-device sections. */
 interface DeviceProps {
@@ -139,18 +138,16 @@ function Aiming({ device }: DeviceProps) {
 }
 
 /**
- * "How to play": the goal, the controls and aiming for the chosen device, combos and unlocks, and the map's helpers and
- * hazards. Starts on the device being used and has a switch to read the other version. Numbers come from the game config.
+ * "How to play": the goal, the controls and aiming for the device being used (keyboard and mouse, or touch, detected
+ * live so it follows a rotate or a resize), combos and unlocks, and the map's helpers and hazards. Numbers come from the
+ * game config.
  */
 export function HowToPlayPage() {
   const { isTouch } = useDeviceMode();
-  const [device, setDevice] = useState<GuideDevice>(isTouch ? 'touch' : 'desktop');
+  const device: GuideDevice = isTouch ? 'touch' : 'desktop';
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="font-stat text-lg text-bone-dim">Showing the instructions for {device === 'touch' ? 'phones and tablets' : 'keyboard and mouse'}.</p>
-        <DeviceToggle value={device} onChange={setDevice} />
-      </div>
+      <p className="mb-5 font-stat text-lg text-bone-dim">Showing the instructions for {device === 'touch' ? 'phones and tablets' : 'keyboard and mouse'}.</p>
 
       <Section title="The goal">
         <p>

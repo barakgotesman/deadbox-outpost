@@ -35,10 +35,10 @@ export interface ClientHandle {
 export interface RoomOptions {
   /** URLs shown in the lobby so other players know where to join. */
   joinUrls?: readonly string[];
-  /** Clock in milliseconds (injected so tests control rate limiting). */
-  now?: () => number;
+  /** Clock in milliseconds. Required so `shared/` never reaches for a browser or Node global; tests control rate limiting with it. */
+  now: () => number;
   /** Random source in [0, 1) for the room code and match seed (never used inside the simulation). */
-  random?: () => number;
+  random: () => number;
 }
 
 /** One player who has joined the room. */
@@ -130,12 +130,12 @@ export class Room {
   private readonly random: () => number;
 
   /**
-   * @param options Optional join URLs, clock and random source.
+   * @param options Clock and random source, and optional join URLs.
    */
-  constructor(options: RoomOptions = {}) {
+  constructor(options: RoomOptions) {
     this.joinUrls = options.joinUrls ?? [];
-    this.now = options.now ?? (() => performance.now());
-    this.random = options.random ?? Math.random;
+    this.now = options.now;
+    this.random = options.random;
     this.code = this.makeCode();
   }
 

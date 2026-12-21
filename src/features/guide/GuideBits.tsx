@@ -73,40 +73,6 @@ export function Badge({ children, tone = 'ready' }: BadgeProps) {
 /** Which device's instructions a guide page shows. */
 export type GuideDevice = 'desktop' | 'touch';
 
-/** Props for {@link DeviceToggle}. */
-interface DeviceToggleProps {
-  value: GuideDevice;
-  onChange: (device: GuideDevice) => void;
-}
-
-/**
- * Two-way switch between the keyboard-and-mouse and the touch version of the instructions.
- * @param props Current device and change handler.
- */
-export function DeviceToggle({ value, onChange }: DeviceToggleProps) {
-  const options: readonly { id: GuideDevice; label: string }[] = [
-    { id: 'desktop', label: 'Keyboard & mouse' },
-    { id: 'touch', label: 'Phone & tablet' },
-  ];
-  return (
-    <div role="group" aria-label="Show instructions for" className="flex">
-      {options.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          aria-pressed={value === o.id}
-          onClick={() => onChange(o.id)}
-          className={`border-[3px] border-black px-3 py-1 font-display text-sm uppercase tracking-wide ${
-            value === o.id ? 'bg-hazard text-ink-950' : 'bg-ink-800 text-bone hover:text-hazard'
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Colour of a stat bar; fixed per kind of stat so the same colour always means the same thing. */
 export type BarTone = 'hazard' | 'blood' | 'lime' | 'ember' | 'sky';
 

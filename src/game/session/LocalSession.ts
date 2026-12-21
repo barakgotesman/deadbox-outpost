@@ -12,8 +12,9 @@ import { CROWD_CAPACITY, DEBUG_STRESS_COUNT, HUD_SNAPSHOT_INTERVAL } from '../..
 import { STRUCTURES } from '../../../shared/config/defence';
 import { DEV_FLAGS, DEV_MONEY } from '../../dev/flags';
 import { audio } from '../../services/audio/audioEngine';
+import { saveRun } from '../../storage/runSave';
 import { buildHudSnapshot } from './hudSnapshot';
-import { applyTouchInput } from './touchInput';
+import { applyTouchInput } from './applyTouchInput';
 import type { GameSession, GameView, HudSnapshot, SessionDebug, TouchSource } from './types';
 import { debugSpawn, debugUnlockAll } from '../../../shared/state/debug';
 import { createState } from '../../../shared/state/createState';
@@ -74,9 +75,9 @@ export class LocalSession implements GameSession {
     this.state = initial ?? this.newState(seed);
   }
 
-  /** Live simulation state for saving. Serialise it immediately; it is mutated every tick. */
-  exportState(): GameState {
-    return this.state;
+  /** Saves the run to browser storage (it is serialised immediately: the state is mutated every tick). */
+  persist(): void {
+    saveRun(this.state);
   }
 
   /**

@@ -112,6 +112,10 @@ export function toView(v: Vec3, view: FigureView): Vec3 {
  * @returns `rgb(r, g, b)` string.
  */
 function shade(color: number, light: number): string {
+  /**
+   * One lit colour channel.
+   * @param shift Bit shift selecting red (16), green (8) or blue (0).
+   */
   const ch = (shift: number): number => Math.max(0, Math.min(255, Math.round(((color >> shift) & 255) * light)));
   return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
 }

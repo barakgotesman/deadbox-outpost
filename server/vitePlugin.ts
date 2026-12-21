@@ -17,7 +17,7 @@ export function deadboxHost(): Plugin {
       const http = server.httpServer;
       // Test runners create a server without a port; there is nothing to host on.
       if (!http) return;
-      const room = new Room();
+      const room = new Room({ now: () => performance.now(), random: Math.random });
       // Vite owns the other WebSocket upgrades (hot reload), so leave them alone.
       // Vite types its server as HTTP or HTTP/2; this project never enables https/http2 in dev, so it is plain HTTP.
       const attached = attachGameSocket(http as Server, room, { rejectOtherUpgrades: false });

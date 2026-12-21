@@ -1,13 +1,8 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { UNLOCKS, WEAPON_ORDER, type WeaponId } from '../../../shared/config/game';
 import { cycleWeapon } from '../../../shared/engine/weaponCycle';
 import type { HudSnapshot, WeaponSlot } from '../../game/session/types';
 import { GunIcon } from './GunIcon';
-
-/** Horizontal drag (px) that counts as a swipe. */
-const SWIPE_DISTANCE = 28;
-/** Movement (px) below which a press-and-release counts as a tap. */
-const TAP_SLOP = 10;
+import { useSwipeSwitch } from './useSwipeSwitch';
 
 /** Props for {@link WeaponBar}. */
 interface WeaponBarProps {
@@ -72,8 +67,6 @@ function WeaponCard({ slot }: { slot: WeaponSlot }) {
  * @param props Snapshot and select handler.
  */
 function CompactSwitcher({ snap, onSelect }: { snap: HudSnapshot; onSelect: (id: WeaponId) => void }) {
-  const startX = useRef<number | null>(null);
-  const swiped = useRef(false);
   const active = snap.slots.find((s) => s.active) ?? snap.slots[0];
   const unlocked = snap.slots.filter((s) => s.unlocked).map((s) => s.id);
   const low = active.ammoFraction !== null && active.ammoFraction < 0.2;
@@ -85,39 +78,7 @@ function CompactSwitcher({ snap, onSelect }: { snap: HudSnapshot; onSelect: (id:
   const go = (direction: 1 | -1): void => {
     onSelect(cycleWeapon(WEAPON_ORDER, unlocked, active.id, direction));
   };
-
-  /**
-   * Starts tracking a press.
-   * @param e Pointer event.
-   */
-  const onPointerDown = (e: ReactPointerEvent): void => {
-    startX.current = e.clientX;
-    swiped.current = false;
-    // Keep receiving moves if the finger slides off the chip.
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  /**
-   * Switches once per drag as soon as it is long enough, so the gun changes under the finger.
-   * @param e Pointer event.
-   */
-  const onPointerMove = (e: ReactPointerEvent): void => {
-    if (startX.current === null || swiped.current) return;
-    const dx = e.clientX - startX.current;
-    if (Math.abs(dx) < SWIPE_DISTANCE) return;
-    swiped.current = true;
-    // Swiping left pages to the next gun, right to the previous one.
-    go(dx < 0 ? 1 : -1);
-  };
-
-  /**
-   * Ends the gesture; a press that barely moved is a tap and goes to the next gun.
-   * @param e Pointer event.
-   */
-  const onPointerUp = (e: ReactPointerEvent): void => {
-    if (startX.current !== null && !swiped.current && Math.abs(e.clientX - startX.current) < TAP_SLOP) go(1);
-    startX.current = null;
-  };
+  const swipe = useSwipeSwitch(go);
 
   return (
     // The padding enlarges the touch area well beyond the visible chip so swipes are easy to land.
@@ -126,12 +87,7 @@ function CompactSwitcher({ snap, onSelect }: { snap: HudSnapshot; onSelect: (id:
       aria-label={`${active.label}, ${ammoLabel(active)} ammo. Swipe or tap to change weapon`}
       className="absolute bottom-0 left-1/2 z-20 -translate-x-1/2 px-6 pb-2 pt-4"
       style={{ touchAction: 'none' }}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => {
-        startX.current = null;
-      }}
+      {...swipe}
     >
       <div className="flex w-[92px] flex-col items-center border-[3px] border-hazard bg-ink-900 px-2 pb-1 pt-1 shadow-crate">
         <GunIcon weapon={active.id} className="h-7 w-full" />

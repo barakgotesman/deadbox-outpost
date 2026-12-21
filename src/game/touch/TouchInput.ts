@@ -1,6 +1,4 @@
 import { TOUCH_UI } from '../../../shared/config/render';
-
-export type { TouchReading } from './touchReading';
 import type { TouchReading } from './touchReading';
 
 /** Which stick an event refers to. */

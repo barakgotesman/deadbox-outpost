@@ -6,7 +6,7 @@ import { Notice } from '../../components/Notice';
 import { SiteFooter } from '../../components/SiteFooter';
 import { DIFFICULTY, type Difficulty } from '../../../shared/config/difficulty';
 import type { GameMode } from '../../../shared/state/types';
-import { fetchRoomInfo } from '../../net/hostClient';
+import { useRoomBackend } from '../../hooks/useRoomBackend';
 import type { SavedRun } from '../../storage/runSave';
 import { needsHomeScreenInstall } from '../../utils/fullscreen';
 import { MenuBackdrop } from './MenuBackdrop';
@@ -36,20 +36,12 @@ interface StartScreenProps {
  */
 export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, onGuide }: StartScreenProps) {
   const [setupOpen, setSetupOpen] = useState(false);
+  // Only the wording of the "Host a room" hint depends on this, so a failed check is a normal answer.
+  const { backend } = useRoomBackend({ enabled: true, pollMs: 0 });
   /** True when a LAN host serves this page, false on a static site, null until the check answers. */
-  const [lan, setLan] = useState<boolean | null>(null);
+  const lan = backend === 'checking' ? null : backend === 'lan';
   useEffect(() => {
     audio.playMusic('menu');
-  }, []);
-  // Only the wording of the "Host a room" hint depends on this, so a failed check is a normal answer.
-  useEffect(() => {
-    let cancelled = false;
-    fetchRoomInfo()
-      .then(() => !cancelled && setLan(true))
-      .catch(() => !cancelled && setLan(false));
-    return () => {
-      cancelled = true;
-    };
   }, []);
   return (
     <main className="relative h-full overflow-y-auto bg-ink-950">

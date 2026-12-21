@@ -421,6 +421,12 @@ function pickKind(state: GameState): EnemyKind {
    * @param max Value at the end of the ramp.
    */
   const startFactor = DIFFICULTY[state.difficulty].specialStart;
+  /**
+   * Linear 0..max ramp that begins at `start` (scaled by difficulty) and takes `seconds` to complete.
+   * @param start Seconds into the run when the ramp begins, before the difficulty scale.
+   * @param seconds Ramp duration.
+   * @param max Value at the end of the ramp.
+   */
   const ramp = (start: number, seconds: number, max: number): number =>
     Math.max(0, Math.min(1, (state.time - start * startFactor) / seconds)) * max;
   const runnerChance = ramp(SPAWN.runnerStartTime, SPAWN.runnerRampSeconds, SPAWN.runnerChanceMax);

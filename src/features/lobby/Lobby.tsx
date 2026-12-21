@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from '../../../shared/config/difficulty';
 import type { GameMode } from '../../../shared/state/types';
 import { MuteButton } from '../audio/SoundControls';
 import { audio } from '../../services/audio/audioEngine';
 import { Button } from '../../components/Button';
 import { Panel } from '../../components/Panel';
-import { PLAYER_COLORS } from '../../../shared/config/render';
 import type { LobbyMessage } from '../../../shared/protocol/messages';
-import { pingQuality } from '../../game/session/netStatus';
+import { netHudFromPing } from '../../game/session/netStatus';
 import { ConnectionBadge } from '../hud/ConnectionStatus';
+import { ChoiceRow } from './ChoiceRow';
+import { ShareButtons } from './ShareButtons';
+import { Slot } from './Slot';
 
 /** Props for {@link Lobby}. */
 interface LobbyProps {
@@ -34,132 +36,6 @@ const MODES: readonly { id: GameMode; label: string }[] = [
   { id: 'classic', label: 'Classic' },
   { id: 'defence', label: 'Defence' },
 ];
-
-/**
- * A row of mutually exclusive choices; the host can change it, everyone else just sees the selection.
- * @param props Group label, options, current value, change handler (absent for a read-only view).
- */
-function ChoiceRow<T extends string>({ label, options, value, onChange }: { label: string; options: readonly { id: T; label: string }[]; value: T; onChange?: (v: T) => void }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-1.5">
-      <span className="w-24 font-stat text-sm font-semibold uppercase tracking-widest text-bone-dim">{label}</span>
-      {options.map((o) => {
-        const selected = o.id === value;
-        return (
-          <button
-            key={o.id}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            disabled={!onChange}
-            onClick={() => onChange?.(o.id)}
-            className={`border-[3px] border-black px-3 py-0.5 font-stat text-base font-extrabold uppercase tracking-wide focus-visible:outline-bone ${
-              selected ? 'bg-hazard text-ink-950' : 'bg-ink-900 text-bone enabled:hover:border-hazard'
-            } disabled:cursor-default`}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/**
- * One roster slot: a player, or an empty seat waiting for someone to join.
- * @param props Slot index and the player in it (undefined for an empty seat).
- */
-function Slot({ index, player, isLocal }: { index: number; player: LobbyMessage['players'][number] | undefined; isLocal: boolean }) {
-  if (!player) {
-    return (
-      <li className="flex items-center gap-3 border-[3px] border-dashed border-ink-700 px-3 py-1.5 text-bone-dim short:py-0.5">
-        <span className="h-4 w-4 shrink-0 border-2 border-ink-700" aria-hidden="true" />
-        <span className="font-stat text-lg font-semibold uppercase tracking-wide">Waiting for player</span>
-      </li>
-    );
-  }
-  return (
-    <li className="flex items-center gap-3 border-[3px] border-black bg-ink-800 px-3 py-1.5 shadow-crate-in short:py-0.5">
-      <span className="h-4 w-4 shrink-0 border-2 border-black" style={{ background: PLAYER_COLORS[index % PLAYER_COLORS.length].css }} aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate font-stat text-xl font-extrabold uppercase tracking-wide text-bone">
-        {player.name}
-        {isLocal && <span className="ml-2 text-base font-semibold text-bone-dim">(you)</span>}
-      </span>
-      {player.isHost && <span className="border-2 border-black bg-hazard px-2 font-display text-xs text-ink-950">Host</span>}
-      {!player.connected && <span className="font-stat text-base font-extrabold uppercase tracking-wider text-blood">Away</span>}
-    </li>
-  );
-}
-
-/** Seconds the "Copied" confirmation stays on a share button. */
-const COPIED_MS = 1800;
-
-/**
- * Buttons that put the room code, or a link that opens Join with the code filled in, in front of friends:
- * copy to the clipboard, or the phone's share sheet where the browser has one.
- * @param props The room code.
- */
-function ShareButtons({ code }: { code: string }) {
-  const [note, setNote] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const link = `${window.location.origin}/room/join?code=${encodeURIComponent(code)}`;
-
-  /**
-   * Shows a short status next to the buttons, then clears it.
-   * @param text Message to show.
-   */
-  const flash = (text: string): void => {
-    setNote(text);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setNote(null), COPIED_MS);
-  };
-
-  /**
-   * Copies text to the clipboard and says so; a blocked clipboard gets a clear message instead of silence.
-   * @param text Text to copy.
-   * @param done Confirmation to show on success.
-   */
-  const copy = async (text: string, done: string): Promise<void> => {
-    try {
-      await navigator.clipboard.writeText(text);
-      flash(done);
-    } catch {
-      flash('Could not copy. Select it and copy by hand.');
-    }
-  };
-
-  /** Opens the system share sheet if there is one, otherwise copies the link. */
-  const share = async (): Promise<void> => {
-    if (!navigator.share) {
-      await copy(link, 'Link copied');
-      return;
-    }
-    try {
-      await navigator.share({ title: 'Deadbox Outpost', text: `Join my game with code ${code}`, url: link });
-    } catch (e) {
-      // Closing the share sheet is not an error.
-      if (!(e instanceof DOMException && e.name === 'AbortError')) await copy(link, 'Link copied');
-    }
-  };
-
-  return (
-    <div className="flex flex-col items-center gap-1.5">
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button onClick={() => void copy(code, 'Code copied')}>Copy code</Button>
-        <Button onClick={() => void share()}>Share link</Button>
-      </div>
-      <p role="status" aria-live="polite" className="h-5 font-stat text-sm text-bone-dim">
-        {note}
-      </p>
-    </div>
-  );
-}
 
 /**
  * Waiting room: the four seats, the room code and join links, and (for the host only) the Start button.
@@ -223,7 +99,7 @@ export function Lobby({ lobby, localId, isHost, latencyMs, initialMode, initialD
                 </p>
               )}
               <Button onClick={onLeave}>Leave room</Button>
-              <ConnectionBadge net={{ pingMs: latencyMs, quality: pingQuality(latencyMs), state: 'ok', giveUpSeconds: 0, silentSeconds: 0 }} />
+              <ConnectionBadge net={netHudFromPing(latencyMs)} />
             </div>
           </section>
         </div>

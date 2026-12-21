@@ -42,7 +42,7 @@ async function firstMessage(port: number, path: string): Promise<string> {
 
 describe('attachGameSocket inside another server (the Vite dev server)', () => {
   it('serves the game socket and room info without breaking other WebSocket upgrades', async () => {
-    const room = new Room();
+    const room = new Room({ now: () => performance.now(), random: Math.random });
     const http = createServer((req, res) => {
       if (!serveRoomInfo(room, req, res)) res.writeHead(404).end();
     });

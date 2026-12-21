@@ -33,6 +33,10 @@ export class AimGuide {
     const wedgeGeo = d.track(new BufferGeometry());
     wedgeGeo.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, -1, 0, 1, 1, 0, 1]), 3));
     wedgeGeo.setIndex([0, 2, 1]);
+    /**
+     * Tracked flat material for the aim guide.
+     * @param opacity Material opacity.
+     */
     const make = (opacity: number): MeshBasicMaterial =>
       d.track(new MeshBasicMaterial({ color: CLEAR_COLOR, transparent: true, opacity, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
     this.lineMat = make(0.55);

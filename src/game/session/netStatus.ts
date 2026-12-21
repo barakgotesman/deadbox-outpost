@@ -25,6 +25,15 @@ export function pingQuality(ms: number): LinkQuality {
   return ms < FAIR_PING_MS ? 'fair' : 'poor';
 }
 
+/**
+ * A healthy link with the given ping, for screens that only know the round-trip time (the lobby).
+ * @param ms Round-trip time in milliseconds (0 while unmeasured).
+ * @returns The link state for the signal badge.
+ */
+export function netHudFromPing(ms: number): NetHud {
+  return { pingMs: ms, quality: pingQuality(ms), state: 'ok', giveUpSeconds: 0, silentSeconds: 0 };
+}
+
 /** What the connection can tell us about itself (a subset of `HostClient`, so tests need no sockets). */
 export interface LinkReading {
   latencyMs: number;

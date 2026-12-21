@@ -2,16 +2,10 @@ import { BoxGeometry, Color, Group, Mesh, MeshBasicMaterial, RingGeometry, type 
 import { STRUCTURES, type BuildKind, type StructureKind } from '../../../shared/config/defence';
 import type { BuildTool, GhostInfo } from '../session/types';
 import type { Disposables } from './disposables';
+import type { GhostFocus } from './ghostTypes';
 import type { SmokeFx } from './smokeFx';
 import { STRUCTURE_VIEW } from '../../../shared/config/render';
 import { BARREL_PARTS, STRUCTURE_PARTS, type StructPart } from './structureParts';
-
-/** A thing the repair or sell tool is pointing at. */
-export interface GhostFocus {
-  x: number;
-  z: number;
-  radius: number;
-}
 
 const VALID = new Color(0x5dff7a);
 const INVALID = new Color(0xff4a3a);
@@ -39,6 +33,11 @@ export class BuildGhost {
   constructor(scene: Scene, d: Disposables) {
     const box = d.track(new BoxGeometry(1, 1, 1));
     const ring = d.track(new RingGeometry(0.975, 1, 64).rotateX(-Math.PI / 2));
+    /**
+     * Tracked translucent material for the placement ghost.
+     * @param color Hex colour.
+     * @param opacity Material opacity.
+     */
     const mat = (color: number, opacity: number): MeshBasicMaterial =>
       d.track(new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     this.blockMat = mat(0x5dff7a, 0.5);
@@ -214,6 +213,10 @@ export class RocketTrails {
    */
   private place(i: number, t: number): void {
     const p = this.path[i];
+    /**
+     * Height of the rocket along its arc.
+     * @param u Progress along the flight, 0..1.
+     */
     const height = (u: number): number => ROCKET_START_Y + (ROCKET_END_Y - ROCKET_START_Y) * u + p.arc * 4 * u * (1 - u);
     const x = p.fx + (p.tx - p.fx) * t;
     const z = p.fz + (p.tz - p.fz) * t;

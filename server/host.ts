@@ -200,7 +200,7 @@ export function attachGameSocket(http: Server, room: Room, options: AttachOption
  * @returns A handle with the bound port and a `close` function.
  */
 export async function startHost(options: HostOptions): Promise<HostHandle> {
-  const room = new Room({ joinUrls: options.joinUrls });
+  const room = new Room({ joinUrls: options.joinUrls, now: () => performance.now(), random: Math.random });
   const root = options.staticDir ? resolve(options.staticDir) : null;
 
   const http: Server = createServer((req, res) => {

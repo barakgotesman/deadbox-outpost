@@ -65,7 +65,7 @@ async function registerRoom(makeRoom: () => Room): Promise<{ peer: Peer; room: R
  * @throws If the matchmaking service is unreachable or no free code could be reserved.
  */
 export async function openBrowserHost(): Promise<BrowserHost> {
-  const { peer, room } = await registerRoom(() => new Room());
+  const { peer, room } = await registerRoom(() => new Room({ now: () => performance.now(), random: Math.random }));
   const stepper = new FixedStepper((dt) => room.tick(dt), performance.now());
   const stopTimer = startBackgroundSafeTimer(8, () => stepper.advance(performance.now()));
   let closed = false;

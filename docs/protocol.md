@@ -13,9 +13,9 @@ One connection per player, JSON text only: a WebSocket at `/ws` on the LAN host'
 
 | `t` | Fields | Notes |
 |---|---|---|
-| `hello` | `v`, `name`, `roomCode?` | First message. Name is cleaned and made unique by the host. |
-| `start` | none | Host only, from the lobby or after a finished match. |
-| `input` | `seq`, `moveX`, `moveZ`, `aimX`, `aimZ`, `fire`, `weapon` | Held state: the host keeps the latest. `weapon` is a one-shot request, ignored if locked. |
+| `hello` | `v`, `name`, `roomCode?`, `resume?` | First message. Name is cleaned and made unique by the host. `resume` is the `token` from an earlier `welcome`: it asks for the old slot back after a dropped connection. |
+| `start` | `mode?`, `difficulty?` | Host only, from the lobby or after a finished match. Absent fields keep the room's last choice. |
+| `input` | `seq`, `moveX`, `moveZ`, `aimX`, `aimZ`, `fire`, `weapon`, `build?` | Held state: the host keeps the latest. `weapon` is a one-shot request, ignored if locked. `build` is a one-shot Defence command (`place`, `sell`, `repair` or `startWave`), ignored in Classic. |
 | `ping` | `ts` | Echoed back as `pong`. |
 | `leave` | none | Polite disconnect. |
 
@@ -23,11 +23,11 @@ One connection per player, JSON text only: a WebSocket at `/ws` on the LAN host'
 
 | `t` | Meaning |
 |---|---|
-| `welcome` | Your `playerId` (0..3, also your id in the simulation), whether you are the host, the room code. |
+| `welcome` | Your `playerId` (0..3, also your id in the simulation), whether you are the host, the room code, and the session `token` that lets this browser reclaim its slot after a drop. |
 | `lobby` | Phase (`lobby`, `playing`, `over`), players, join URLs. Sent on every change. |
-| `snap` | Full authoritative snapshot, 20 per second: players, enemies, projectiles, barrels, pickups (health boxes and loot drops, with `kind`, `value`, `item`), plus the gameplay events since the last snapshot. |
+| `snap` | Full authoritative snapshot, 20 per second: players, enemies, projectiles, barrels, pickups (health boxes and loot drops, with `kind`, `value`, `item`), in Defence also the `base`, `wave` and `structures`, each player's `away` flag (idle, minimized or reconnecting), plus the gameplay events since the last snapshot. |
 | `pong` | Latency probe reply. |
-| `error` | `code` is one of `version_mismatch`, `room_full`, `game_started`, `wrong_room`, `bad_message`, `not_host`, `not_joined`, `rate_limited`, `host_left`. |
+| `error` | `code` is one of `version_mismatch`, `room_full`, `game_started`, `wrong_room`, `bad_message`, `not_host`, `not_joined`, `rate_limited`, `host_left`, `session_expired` (a resume token that is unknown or past the grace period). |
 
 Enemies and projectiles in a snapshot are positional tuples to keep the message small:
 `enemy = [id, kind index, x, z, hp, charge]` (kind index into `ENEMY_KIND_ORDER`; `charge` is the blink or throw wind-up left), `projectile = [id, x, z, vx, vz, radius]`. Positions are rounded to centimetres. A 300-enemy horde is under 16 KB per snapshot, about 2.5 Mbit/s per player at 20 Hz; delta compression is deliberately not built until measurement shows a need.
