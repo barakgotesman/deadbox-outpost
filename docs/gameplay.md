@@ -29,6 +29,19 @@ Single-player is the same simulation with one player. Saving and Continue apply 
 
 - A player who sends no input for `NET.awayAfterMs` (1.5 s, e.g. the window is minimized) is **away**: their held keys are released, they stand still, and everyone else sees "<name / The host> is not here... please wait". The match keeps running; it is not paused (pause vs. continue is still an open product decision).
 - If a connection drops mid-match, the host keeps that player's slot for `NET.reconnectGraceMs` (30 s). The browser retries automatically with a session token (backoff 0.5 s up to 3 s, for 25 s) and shows "Connection lost... trying to reconnect". If it succeeds the player is back in the same slot.
+
+### Connection feedback (online matches)
+
+All of this is client-side, built from the lobby and snapshot messages already in the protocol (logic in `src/game/session/netStatus.ts`, UI in `src/features/hud/ConnectionStatus.tsx`).
+
+- **Signal badge** next to the pause button (and in the lobby): three bars and the round-trip time. Good under 80 ms, fair under 180 ms, poor above. When the link breaks it pulses and says Offline, Reconnecting or No signal in words.
+- **Own link problem** blocks the view with a popup and a countdown: browser offline (`navigator.onLine`), reconnecting ("giving up in N s"), or connected but hearing nothing from the host for `NET.stallAfterMs` ("nothing heard for N s").
+- **Host away** (tab hidden, or dropped): blocking "Waiting for the host (N s)" popup. The match keeps running and their character stands still.
+- **Another teammate away**: a slim banner with the seconds, so the rest can keep playing. A dropped teammate also shows how long their seat is held.
+- **Scoreboard** tags a teammate `away` or `lost`.
+- **Notes** at the top centre: "X joined", "X lost connection", "X is back" (only after 3 s away), "X left".
+- **Host closing the tab**: a browser-hosted room ends for everyone, so the host's tab asks for confirmation before closing or reloading.
+- **Disconnected screen** says why: the host left, the room closed, your seat was given away, or the connection was lost (guests get "Try to rejoin" for a plain drop).
 - When the grace ends, a guest is downed for good; if the host's grace ends, the room closes for everyone. A polite leave still removes the player immediately.
 - A client that hears nothing from the host for 2 s shows "The host is not responding... please wait".
 

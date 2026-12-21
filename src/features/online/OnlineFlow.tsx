@@ -97,6 +97,9 @@ export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
   const clientRef = useRef<HostClient | null>(null);
   const [client, setClient] = useState<HostClient | null>(null);
   const lastErrorRef = useRef<string | null>(null);
+  const lastErrorCodeRef = useRef<string | null>(null);
+  // Why a joined session ended, for the "Disconnected" screen; `retry` offers a guest another go.
+  const [endInfo, setEndInfo] = useState<{ title: string; retry: boolean } | null>(null);
   const leavingRef = useRef(false);
   const [backend, setBackend] = useState<Backend>('checking');
   // Web mode only: the room running in this tab (host) or the link to the matchmaking service (guest).
@@ -140,6 +143,19 @@ export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
     return () => window.clearInterval(id);
   }, [stage]);
 
+  // A browser-hosted room lives in this tab: closing or reloading it ends the match for everyone.
+  const hostingInTab = backend === 'web' && mode === 'host' && (stage === 'lobby' || stage === 'playing');
+  useEffect(() => {
+    if (!hostingInTab) return;
+    /**
+     * Asks the browser to confirm before the tab goes away.
+     * @param e The unload event.
+     */
+    const warn = (e: BeforeUnloadEvent): void => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hostingInTab]);
+
   // Leaving the screen (or the page) always closes the connection.
   useEffect(
     () => () => {
@@ -175,6 +191,8 @@ export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
     setMessage(null);
     savePlayerName(clean);
     lastErrorRef.current = null;
+    lastErrorCodeRef.current = null;
+    setEndInfo(null);
     setStage('connecting');
     let created: HostClient;
     try {
@@ -213,6 +231,7 @@ export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
         setStage((s) => (m.phase === 'playing' ? 'playing' : s === 'connecting' ? 'lobby' : s));
       } else if (m.t === 'error') {
         lastErrorRef.current = m.message;
+        lastErrorCodeRef.current = m.code;
       }
     });
     created.onClose((c) => {
@@ -229,6 +248,13 @@ export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
               ? 'The room was closed.'
               : 'The connection to the host was lost.');
       setMessage(reason);
+      const code = lastErrorCodeRef.current;
+      const lost = code === null && c.code !== 1000;
+      setEndInfo({
+        title: code === 'host_left' ? 'The host left' : code === 'session_expired' ? 'Your seat was given away' : lost ? 'Connection lost' : 'Room closed',
+        // Only a plain drop is worth retrying: a closed room or a lost seat will not come back.
+        retry: lost && mode === 'join',
+      });
       // Refusals before joining go back to the form; losing a joined room ends the session.
       setStage((s) => (s === 'connecting' ? 'form' : 'ended'));
     });
@@ -279,12 +305,26 @@ export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
   if (stage === 'ended') {
     return (
       <main className="flex h-full flex-col items-center justify-center overflow-y-auto bg-ink-950 px-4">
-        <Panel striped title="Disconnected" className="slam-in w-full max-w-md">
+        <Panel striped title={endInfo?.title ?? 'Disconnected'} className="slam-in w-full max-w-md">
           <div className="flex flex-col items-center gap-4 p-5 short:gap-2 short:p-3">
             <p role="alert" className="text-center font-stat text-xl text-bone">
               {message ?? 'The connection ended.'}
             </p>
-            <Button autoFocus variant="primary" onClick={leave}>
+            {endInfo?.retry && (
+              <Button
+                autoFocus
+                variant="primary"
+                onClick={() => {
+                  // The old matchmaking link is dead with the connection; start from a fresh one.
+                  guestLinkRef.current?.destroy();
+                  guestLinkRef.current = null;
+                  void connect();
+                }}
+              >
+                Try to rejoin
+              </Button>
+            )}
+            <Button autoFocus={!endInfo?.retry} variant={endInfo?.retry ? 'secondary' : 'primary'} onClick={leave}>
               Back to menu
             </Button>
           </div>

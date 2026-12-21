@@ -1,11 +1,11 @@
 import { MAX_FRAME_DELTA, WEAPONS, WEAPON_ORDER, type WeaponId } from '../../../shared/config/game';
-import { NET } from '../../../shared/config/net';
 import { HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
 import type { ServerMessage } from '../../../shared/protocol/messages';
 import type { BuildCommand, GameEvent, InputSnapshot } from '../../../shared/state/types';
 import type { HostClient } from '../../net/hostClient';
 import { audio } from '../../services/audio/audioEngine';
 import { buildHudSnapshot } from './hudSnapshot';
+import { PresenceTracker, readNetHud } from './netStatus';
 import { RemoteWorld } from './remoteWorld';
 import { applyTouchInput } from './touchInput';
 import type { GameSession, GameView, HudSnapshot, SessionDebug, TouchSource } from './types';
@@ -27,8 +27,8 @@ export class RemoteSession implements GameSession {
   private readonly world = new RemoteWorld();
   private readonly listeners = new Set<(s: HudSnapshot) => void>();
   private readonly names: Map<number, string>;
-  /** Id of the host player (from the lobby), so the notice can say "the host". */
-  private hostId = 0;
+  /** Tracks who is idle, dropped or gone, for the "waiting for" notice and the join / leave notes. */
+  private readonly presence: PresenceTracker;
   private pendingEvents: GameEvent[] = [];
   private pendingSelect: WeaponId | null = null;
   private pendingBuild: BuildCommand | null = null;
@@ -59,6 +59,7 @@ export class RemoteSession implements GameSession {
     initialNames: ReadonlyMap<number, string>,
   ) {
     this.names = new Map(initialNames);
+    this.presence = new PresenceTracker(localId, initialNames);
     view.setLocalPlayer?.(localId);
     view.setPlayerNames?.(this.names);
   }
@@ -143,6 +144,7 @@ export class RemoteSession implements GameSession {
     if (m.t === 'snap') {
       const before = this.world.state.tick;
       const events = this.world.apply(m, performance.now());
+      this.presence.onAway(this.world.awayIds, performance.now());
       // The tick going backwards means the host started a new match: clear old blood and scorch marks.
       if (this.world.state.tick < before) this.view.reset();
       for (const e of events) {
@@ -158,8 +160,8 @@ export class RemoteSession implements GameSession {
       this.names.clear();
       for (const p of m.players) {
         this.names.set(p.id, p.name);
-        if (p.isHost) this.hostId = p.id;
       }
+      this.presence.onLobby(m.players, performance.now());
       this.view.setPlayerNames?.(this.names);
       this.hudTimer = HUD_SNAPSHOT_INTERVAL;
     }
@@ -191,7 +193,12 @@ export class RemoteSession implements GameSession {
     this.hudTimer += dt;
     if (this.hudTimer >= HUD_SNAPSHOT_INTERVAL) {
       this.hudTimer = 0;
-      const snap = buildHudSnapshot(this.world.state, this.localId, (id) => this.nameOf(id), this.notice, this.linkState(), this.awayPlayer());
+      const snap = buildHudSnapshot(this.world.state, this.localId, (id) => this.nameOf(id), this.notice, {
+        net: this.netHud(now),
+        waitingFor: this.presence.waitingFor(now),
+        presence: this.presence.currentNotes(now),
+        presenceOf: (id) => this.presence.presenceOf(id),
+      });
       for (const cb of this.listeners) cb(snap);
     }
   };
@@ -230,18 +237,18 @@ export class RemoteSession implements GameSession {
     this.pendingBuild = null;
   }
 
-  /** State of this screen's own connection: reconnecting, silent for too long, or fine. */
-  private linkState(): HudSnapshot['link'] {
-    if (this.client.reconnecting) return 'reconnecting';
-    return performance.now() - this.client.lastMessageAt > NET.stallAfterMs ? 'stalled' : 'ok';
-  }
-
-  /** The teammate to wait for, if anyone is away: the host first, because the others cannot do without them. */
-  private awayPlayer(): HudSnapshot['waitingFor'] {
-    const away = [...this.world.awayIds].filter((id) => id !== this.localId);
-    if (away.length === 0) return null;
-    const id = away.includes(this.hostId) ? this.hostId : away[0];
-    return { name: this.nameOf(id), isHost: id === this.hostId };
+  /**
+   * State of this screen's own connection for the signal badge and the connection notice.
+   * @param now Frame timestamp in ms.
+   */
+  private netHud(now: number): HudSnapshot['net'] {
+    return readNetHud({
+      latencyMs: this.client.latencyMs,
+      silentMs: now - this.client.lastMessageAt,
+      reconnecting: this.client.reconnecting,
+      reconnectSecondsLeft: this.client.reconnectSecondsLeft,
+      browserOnline: typeof navigator === 'undefined' || navigator.onLine,
+    });
   }
 
   /**

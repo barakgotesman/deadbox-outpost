@@ -96,6 +96,12 @@ export class HostClient {
     return !this.closed && this.ws.isOpen;
   }
 
+  /** Whole seconds before a reconnect attempt gives up (0 while connected). */
+  get reconnectSecondsLeft(): number {
+    if (this.outageStartedAt === null) return 0;
+    return Math.max(0, Math.ceil((NET.reconnectWindowMs - (performance.now() - this.outageStartedAt)) / 1000));
+  }
+
   /** True while the connection is down and the client is trying to get back in. */
   get reconnecting(): boolean {
     return !this.closed && this.outageStartedAt !== null;

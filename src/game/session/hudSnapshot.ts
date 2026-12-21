@@ -1,7 +1,22 @@
 import { BARREL_BUILD, BUILD_ORDER, DEFENCE, STRUCTURES } from '../../../shared/config/defence';
 import { COMBO, PLAYER, WEAPONS, WEAPON_ORDER, type WeaponId } from '../../../shared/config/game';
 import type { GameState, Player } from '../../../shared/state/types';
+import { LOCAL_NET } from './netStatus';
 import type { DefenceHud, HudSnapshot, ScoreRow } from './types';
+
+/** Online-only extras for the HUD snapshot; a local game passes none. */
+export interface HudExtras {
+  /** This screen's own link to the host. */
+  net?: HudSnapshot['net'];
+  /** Teammate who is away, or null. */
+  waitingFor?: HudSnapshot['waitingFor'];
+  /** Recent join / leave notes. */
+  presence?: HudSnapshot['presence'];
+  /** Scoreboard status of a teammate (idle or dropped). */
+  presenceOf?: (id: number) => ScoreRow['presence'];
+  /** Defence: enemies hit the base recently (drives the warning). */
+  baseUnderAttack?: boolean;
+}
 
 /**
  * Ammo label for a weapon.
@@ -66,18 +81,14 @@ export function spectateTarget(state: GameState, localId: number): Player | null
  * @param localId Id of the player this screen belongs to.
  * @param nameOf Display name of a player id.
  * @param notice Banner text to show, or null.
- * @param link Network state of this screen's own connection (always fine in a local game).
- * @param waitingFor Teammate who is away, or null.
- * @param baseUnderAttack Defence: enemies hit the base recently (drives the warning).
+ * @param extras Online-only and Defence-only extras.
  */
 export function buildHudSnapshot(
   state: GameState,
   localId: number,
   nameOf: (id: number) => string,
   notice: string | null,
-  link: HudSnapshot['link'] = 'ok',
-  waitingFor: HudSnapshot['waitingFor'] = null,
-  baseUnderAttack = false,
+  extras: HudExtras = {},
 ): HudSnapshot {
   const me = state.players.find((p) => p.id === localId) ?? state.players[0];
   const localAlive = me.hp > 0;
@@ -95,11 +106,12 @@ export function buildHudSnapshot(
       alive: p.hp > 0,
       connected: p.connected,
       isLocal: p.id === me.id,
+      presence: extras.presenceOf?.(p.id) ?? 'here',
     }));
   return {
     mode: state.mode,
     money: me.money,
-    defence: defenceHud(state, me, baseUnderAttack),
+    defence: defenceHud(state, me, extras.baseUnderAttack ?? false),
     score: me.score,
     kills: me.kills,
     multiplier: me.combo.multiplier,
@@ -127,7 +139,8 @@ export function buildHudSnapshot(
     bleedSeconds: me.downed ? Math.ceil(me.bleed) : 0,
     reviveProgress: me.downed ? me.reviveProgress : 0,
     scoreboard,
-    waitingFor,
-    link,
+    waitingFor: extras.waitingFor ?? null,
+    net: extras.net ?? LOCAL_NET,
+    presence: extras.presence ?? [],
   };
 }

@@ -9,7 +9,8 @@ import { GameRenderer } from '../../game/rendering/GameRenderer';
 import { LocalSession } from '../../game/session/LocalSession';
 import type { BuildTool, GameSession, HudSnapshot } from '../../game/session/types';
 import { GameOver } from '../game-over/GameOver';
-import { ConnectionNotice, DangerVignette, Hud, PlayerLabel, UnlockNotice } from '../hud/Hud';
+import { DangerVignette, Hud, PlayerLabel, UnlockNotice } from '../hud/Hud';
+import { ConnectionBadge, ConnectionNotice, PresenceFeed } from '../hud/ConnectionStatus';
 import { Scoreboard, SpectatorBanner } from '../hud/Scoreboard';
 import { WeaponBar } from '../hud/WeaponBar';
 import { BUILD_HOTKEYS, BuildBar } from '../hud/BuildBar';
@@ -285,7 +286,8 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
       {isTouch && <TouchControls input={touch} />}
       {snap?.notice && <UnlockNotice text={snap.notice} />}
       {snap && !snap.localAlive && !snap.gameOver && snap.spectating && <SpectatorBanner name={snap.spectating} bleedSeconds={snap.bleedSeconds} reviveProgress={snap.reviveProgress} />}
-      {online && snap && !snap.gameOver && <ConnectionNotice link={snap.link} waitingFor={snap.waitingFor} />}
+      {online && snap && !snap.gameOver && <ConnectionNotice net={snap.net} waitingFor={snap.waitingFor} />}
+      {online && snap && !snap.gameOver && <PresenceFeed notes={snap.presence} />}
       {!snap?.gameOver && !userPaused && (
         <div className="absolute left-3 top-3 z-20 flex gap-2">
           <button
@@ -296,6 +298,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
             II
           </button>
           <MuteButton />
+          {online && snap && <ConnectionBadge net={snap.net} />}
           {canFullscreen() && (
             <button
               aria-label="Toggle fullscreen"

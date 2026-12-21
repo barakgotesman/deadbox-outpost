@@ -13,9 +13,16 @@ function Row({ row }: { row: ScoreRow }) {
   return (
     <li className={`flex items-center gap-2 ${row.alive ? '' : 'opacity-60'} ${row.isLocal ? 'text-hazard' : 'text-bone'}`}>
       <span className="h-3 w-3 shrink-0 border-2 border-black" style={{ background: color }} aria-hidden="true" />
-      <span className="w-20 truncate font-extrabold uppercase tracking-wide">{row.name}</span>
+      <span className="w-20 truncate font-extrabold uppercase tracking-wide" title={row.name}>
+        {row.name}
+      </span>
       <span className="w-20 text-right font-extrabold tabular-nums">{String(row.score).padStart(7, '0')}</span>
-      {row.alive ? (
+      {row.presence !== 'here' ? (
+        // A teammate who is idle or dropped says so in words; the host is holding their seat.
+        <span className={`w-12 font-extrabold uppercase tracking-wider ${row.presence === 'lost' ? 'animate-pulse text-blood motion-reduce:animate-none' : 'text-ember'}`}>
+          {row.presence === 'lost' ? 'lost' : 'away'}
+        </span>
+      ) : row.alive ? (
         <span className="h-2.5 w-12 overflow-hidden border-2 border-black bg-ink-950" role="img" aria-label={`${pct}% health`}>
           <span className={pct > 35 ? 'block h-full bg-lime' : 'block h-full bg-blood'} style={{ width: `${pct}%` }} />
         </span>

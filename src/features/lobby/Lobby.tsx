@@ -7,6 +7,8 @@ import { Button } from '../../components/Button';
 import { Panel } from '../../components/Panel';
 import { PLAYER_COLORS } from '../../../shared/config/render';
 import type { LobbyMessage } from '../../../shared/protocol/messages';
+import { pingQuality } from '../../game/session/netStatus';
+import { ConnectionBadge } from '../hud/ConnectionStatus';
 
 /** Props for {@link Lobby}. */
 interface LobbyProps {
@@ -221,7 +223,7 @@ export function Lobby({ lobby, localId, isHost, latencyMs, initialMode, initialD
                 </p>
               )}
               <Button onClick={onLeave}>Leave room</Button>
-              {latencyMs > 0 && <span className="font-stat text-base text-bone-dim">Ping {Math.round(latencyMs)} ms</span>}
+              <ConnectionBadge net={{ pingMs: latencyMs, quality: pingQuality(latencyMs), state: 'ok', giveUpSeconds: 0, silentSeconds: 0 }} />
             </div>
           </section>
         </div>

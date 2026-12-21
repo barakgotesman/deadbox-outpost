@@ -80,6 +80,8 @@ export interface ScoreRow {
   alive: boolean;
   connected: boolean;
   isLocal: boolean;
+  /** `away` while their tab is idle or hidden, `lost` while their connection is down and the host holds their seat. */
+  presence: 'here' | 'away' | 'lost';
 }
 
 /** One entry of the build menu: a structure, its price, and whether this player can afford it. */
@@ -146,10 +148,48 @@ export interface HudSnapshot {
   reviveProgress: number;
   /** Every player's score line, in id order. */
   scoreboard: ScoreRow[];
-  /** Someone who is not here right now (minimized, reconnecting), or null. LAN matches only. */
-  waitingFor: { name: string; isHost: boolean } | null;
-  /** This player's own link to the host: fine, reconnecting after a drop, or silent for a while. */
-  link: 'ok' | 'reconnecting' | 'stalled';
+  /** Someone who is not here right now (minimized, reconnecting), or null. Online matches only. */
+  waitingFor: WaitingFor | null;
+  /** This player's own link to the host (always fine in a local game). */
+  net: NetHud;
+  /** Recent join / leave / reconnect notes, oldest first. Online matches only. */
+  presence: PresenceNote[];
+}
+
+/** Rough quality of a connection, from its round-trip time. */
+export type LinkQuality = 'unknown' | 'good' | 'fair' | 'poor';
+
+/** A teammate this screen is waiting for. */
+export interface WaitingFor {
+  name: string;
+  isHost: boolean;
+  /** True when their connection dropped (the host holds their seat); false when they are just idle or minimized. */
+  dropped: boolean;
+  /** Whole seconds since they went away. */
+  seconds: number;
+  /** For a dropped player: whole seconds before the host gives their seat away. */
+  graceSeconds: number;
+}
+
+/** This screen's own connection to the host, for the signal badge and the "connection lost" notice. */
+export interface NetHud {
+  /** Latest round-trip time in ms (0 while unknown or in a local game). */
+  pingMs: number;
+  quality: LinkQuality;
+  /** Fine, browser offline, reconnecting after a drop, or connected but hearing nothing from the host. */
+  state: 'ok' | 'offline' | 'reconnecting' | 'stalled';
+  /** While offline or reconnecting: whole seconds before this screen gives up. */
+  giveUpSeconds: number;
+  /** While stalled: whole seconds since the last message from the host. */
+  silentSeconds: number;
+}
+
+/** A short "Ana joined" style line shown briefly in the HUD. */
+export interface PresenceNote {
+  /** Unique and increasing: used as the React key so each note animates in once. */
+  id: number;
+  text: string;
+  tone: 'good' | 'bad' | 'info';
 }
 
 /** Live loop diagnostics for the dev overlay. */

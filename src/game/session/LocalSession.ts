@@ -274,7 +274,7 @@ export class LocalSession implements GameSession {
   private emit(): void {
     // The local player is always player 0 in a local session.
     const underAttack = this.state.time - this.lastBaseHit < BASE_ALERT_SECONDS;
-    const snap = buildHudSnapshot(this.state, 0, () => 'You', this.notice, 'ok', null, underAttack);
+    const snap = buildHudSnapshot(this.state, 0, () => 'You', this.notice, { baseUnderAttack: underAttack });
     for (const cb of this.listeners) cb(snap);
   }
 }
