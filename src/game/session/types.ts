@@ -143,6 +143,8 @@ export interface HudSnapshot {
   localId: number;
   /** False while this player is down. */
   localAlive: boolean;
+  /** True while this player is down and waiting for a teammate to revive them (the camera stays on their body). */
+  localDowned: boolean;
   /** Name of the player being watched while this player is down, or null. */
   spectating: string | null;
   /** Whole seconds a downed local player has left to bleed out (0 when not waiting for a revive). */

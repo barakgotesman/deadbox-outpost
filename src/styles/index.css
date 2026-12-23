@@ -101,6 +101,13 @@ input { caret-color: var(--color-hazard); }
 }
 .punch { animation: punch 180ms cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: right center; }
 
+/* The border icon of a teammate who is down: it pulses so it reads as "needs help". */
+@keyframes marker-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.18); }
+}
+.edge-marker-downed { animation: marker-pulse 0.9s ease-in-out infinite; }
+
 /* Low health: the screen edge breathes red. */
 @keyframes danger-pulse {
   0%, 100% { opacity: 0.35; }
@@ -116,6 +123,6 @@ input { caret-color: var(--color-hazard); }
 .march { animation: march 11s ease-in-out infinite alternate; }
 
 @media (prefers-reduced-motion: reduce) {
-  .slam-in, .punch, .danger-pulse { animation: none; }
+  .slam-in, .punch, .danger-pulse, .edge-marker-downed { animation: none; }
   .march { animation: none !important; }
 }

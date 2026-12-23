@@ -11,6 +11,7 @@ import { GameOver } from '../game-over/GameOver';
 import { BuildBar } from '../hud/BuildBar';
 import { ConnectionNotice, PresenceFeed } from '../hud/ConnectionStatus';
 import { DefenceHud } from '../hud/DefenceHud';
+import { DownedPill } from '../hud/DownedPill';
 import { DangerVignette, Hud, PlayerLabel, UnlockNotice } from '../hud/Hud';
 import { Scoreboard, SpectatorBanner } from '../hud/Scoreboard';
 import { WeaponBar } from '../hud/WeaponBar';
@@ -124,6 +125,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
       {isTouch && <TouchControls input={touch} />}
       {snap?.notice && <UnlockNotice text={snap.notice} />}
       {snap && !snap.localAlive && !snap.gameOver && snap.spectating && <SpectatorBanner name={snap.spectating} bleedSeconds={snap.bleedSeconds} reviveProgress={snap.reviveProgress} />}
+      {snap?.localDowned && !snap.gameOver && <DownedPill bleedSeconds={snap.bleedSeconds} reviveProgress={snap.reviveProgress} />}
       {online && snap && !snap.gameOver && <ConnectionNotice net={snap.net} waitingFor={snap.waitingFor} />}
       {online && snap && !snap.gameOver && <PresenceFeed notes={snap.presence} />}
       {!gameOver && !userPaused && <GameChrome net={online && snap ? snap.net : null} onPause={pauseNow} onToggleFullscreen={toggleFullscreen} />}

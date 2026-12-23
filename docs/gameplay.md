@@ -23,6 +23,8 @@ Single-player is the same simulation with one player. Saving and Continue apply 
 - A living teammate standing within the revive zone (`REVIVE.radius`) for `REVIVE.durationSec` (3 s) stands them back up with 70% HP. There is no button; walking into the zone is the action. Progress drains when the teammate leaves.
 - Each player gets **one** revive per run (`REVIVE.perPlayer`). Going down again, or bleeding out, is final.
 - A downed player bleeds out slowly (`REVIVE.bleedOutSec`, paused while being revived). Bleeding out forfeits the second chance.
+- **Camera and tags (from playtest feedback):** while downed, the camera stays on your own body; it only follows a teammate once you are out for good. A slim "Down" tag shows the bleed-out seconds (or "Reviving" with a bar); the big banner is gone.
+- **Edge markers:** a teammate who is out of view gets a round icon on the border of the screen, pointing at them, with the distance in metres. A downed teammate's icon is an orange pulsing "+", so you can see who needs a revive and how far away they are.
 - Single-player is unchanged: 0 HP ends the run. The run still ends as soon as nobody is standing.
 
 ## Away players and reconnecting (LAN)

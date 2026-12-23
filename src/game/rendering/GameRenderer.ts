@@ -38,7 +38,9 @@ import { PickupView } from './pickups';
 import { ProjectileView } from './projectiles';
 import { Disposables } from './disposables';
 import { BlobShadows, BloodDecals, Particles, Tracers } from './effects';
+import { followTarget } from './cameraTarget';
 import { DamageArcs } from './damageArcs';
+import { EdgeMarkers, type MarkerTarget } from './edgeMarkers';
 import { FloatingTexts, HurtFlash } from './overlayFx';
 import { InputController, type InputAction } from './input';
 import { buildWorld, type World } from './world';
@@ -81,6 +83,8 @@ export class GameRenderer {
   private floats: FloatingTexts | null = null;
   private hurt: HurtFlash | null = null;
   private arcs: DamageArcs | null = null;
+  /** Icons on the screen border pointing at teammates who are out of view. */
+  private markers: EdgeMarkers | null = null;
   private crowd: ZombieCrowd | null = null;
   private projectiles: ProjectileView | null = null;
   private pickups: PickupView | null = null;
@@ -177,6 +181,7 @@ export class GameRenderer {
       this.floats = new FloatingTexts(this.fxLayer);
       this.hurt = new HurtFlash(this.fxLayer);
       this.arcs = new DamageArcs(this.fxLayer);
+      this.markers = new EdgeMarkers(this.fxLayer);
       this.nameTags = new NameTags(this.fxLayer);
     }
     this.crowd = new ZombieCrowd(this.scene, this.disposables, this.shadows);
@@ -438,9 +443,10 @@ export class GameRenderer {
     if (!paused) this.time += dt;
     this.lastState = state;
 
-    // The camera follows the local player; once they are down it follows the first player still up.
+    // The camera follows the local player, also while down (so it stays on their body); only a player who is
+    // out for good follows the first teammate still up.
     const local = state.players.find((pl) => pl.id === this.localId) ?? state.players[0];
-    const p = local.hp > 0 ? local : (state.players.find((pl) => pl.hp > 0) ?? local);
+    const p = followTarget(state, this.localId);
     const px = p.prevX + (p.x - p.prevX) * alpha;
     const pz = p.prevZ + (p.z - p.prevZ) * alpha;
 
@@ -461,6 +467,7 @@ export class GameRenderer {
 
     shadows.begin();
     const tags: TagTarget[] = [];
+    const markerTargets: MarkerTarget[] = [];
     for (const pl of state.players) {
       const rig = this.rigFor(pl.id);
       const alive = pl.hp > 0;
@@ -482,9 +489,11 @@ export class GameRenderer {
         // A downed player's bar shows the bleed-out time left instead of health.
         const hp = alive ? pl.hp / PLAYER.maxHp : pl.bleed / REVIVE.bleedOutSec;
         tags.push({ id: pl.id, ...this.toScreen(x, alive ? 2.3 : 1.2, z), hp, alive: true, downed: !alive });
+        markerTargets.push({ id: pl.id, ...this.toScreen(x, 1, z), downed: !alive, distance: Math.hypot(x - px, z - pz) });
       }
     }
     this.nameTags?.update(tags, this.names);
+    if (this.markers && this.container) this.markers.update(markerTargets, this.container.clientWidth, this.container.clientHeight, this.names);
     crowd.update(state.zombies, alpha, this.time, px, pz);
     this.barrelView?.update(state.barrels, shadows, this.time);
     this.projectiles?.update(state.projectiles, alpha, this.time);
@@ -588,6 +597,8 @@ export class GameRenderer {
     this.hurt?.dispose();
     this.arcs?.dispose();
     this.arcs = null;
+    this.markers?.dispose();
+    this.markers = null;
     this.nameTags?.dispose();
     this.nameTags = null;
     this.rigs.clear();

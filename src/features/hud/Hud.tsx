@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useRef } from 'react';
 import type { HudSnapshot } from '../../game/session/types';
 import { prefersReducedMotion } from '../../utils/motion';
+import { splitNotice } from './noticeText';
 
 /** Number of segments in the combo window bar. */
 const COMBO_SEGMENTS = 10;
@@ -107,17 +108,20 @@ export const PlayerLabel = forwardRef<HTMLDivElement, { snap: HudSnapshot | null
 });
 
 /**
- * Centre callout shown briefly when something is unlocked: it lands like a crate dropped on the field.
+ * A small box near the top of the screen shown briefly when something is unlocked or a wave starts. It is
+ * deliberately compact (two short lines) so it never hides the fight.
  * @param props Banner text.
  */
 export function UnlockNotice({ text }: { text: string }) {
+  const { title, detail } = splitNotice(text);
   return (
     <div
       key={text}
       role="status"
-      className="slam-in pointer-events-none absolute left-1/2 top-1/4 z-20 max-w-[90vw] -translate-x-1/2 border-[3px] border-black bg-ember px-6 py-3 text-center font-display text-[clamp(1.25rem,3.4vw,2rem)] uppercase leading-tight text-ink-950 shadow-crate-lg"
+      className="slam-in pointer-events-none absolute left-1/2 top-16 z-20 w-max max-w-[min(20rem,86vw)] -translate-x-1/2 border-[3px] border-black bg-ember px-4 py-1.5 text-center uppercase leading-tight text-ink-950 shadow-crate short:top-10 short:px-3 short:py-1"
     >
-      {text}
+      <div className="font-display text-[clamp(0.95rem,2.2vw,1.2rem)]">{title}</div>
+      {detail && <div className="font-stat text-xs font-bold normal-case tracking-wide">{detail}</div>}
     </div>
   );
 }

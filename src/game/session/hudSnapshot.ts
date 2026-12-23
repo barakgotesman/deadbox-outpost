@@ -92,7 +92,8 @@ export function buildHudSnapshot(
 ): HudSnapshot {
   const me = state.players.find((p) => p.id === localId) ?? state.players[0];
   const localAlive = me.hp > 0;
-  const watched = localAlive ? null : spectateTarget(state, me.id);
+  // A downed player stays on their own body; only one who is out for good watches a teammate.
+  const watched = localAlive || me.downed ? null : spectateTarget(state, me.id);
   const scoreboard: ScoreRow[] = state.players
     // Empty slots (never joined) are not shown; players who left stay listed with their score.
     .filter((p) => p.connected || p.score > 0 || p.kills > 0)
@@ -136,6 +137,7 @@ export function buildHudSnapshot(
     seconds: state.time,
     localId: me.id,
     localAlive,
+    localDowned: me.downed && !localAlive,
     spectating: watched ? nameOf(watched.id) : null,
     bleedSeconds: me.downed ? Math.ceil(me.bleed) : 0,
     reviveProgress: me.downed ? me.reviveProgress : 0,
