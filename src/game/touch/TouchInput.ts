@@ -36,6 +36,8 @@ export class TouchInput {
   private move: Stick | null = null;
   private aim: Stick | null = null;
   private onVisual: ((v: StickVisual) => void) | null = null;
+  /** When set, the next touch is a tap on the map (for pinging) instead of the start of a stick. */
+  private tapHandler: ((clientX: number, clientY: number) => void) | null = null;
 
   /**
    * Registers the drawing callback, called whenever a stick starts, moves or ends.
@@ -43,6 +45,14 @@ export class TouchInput {
    */
   setVisualListener(cb: ((v: StickVisual) => void) | null): void {
     this.onVisual = cb;
+  }
+
+  /**
+   * Makes the next touch a one-off tap instead of a stick: the handler gets its screen position and is then removed.
+   * @param cb Handler, or null to go back to sticks.
+   */
+  setTapHandler(cb: ((clientX: number, clientY: number) => void) | null): void {
+    this.tapHandler = cb;
   }
 
   /**
@@ -113,6 +123,13 @@ export class TouchInput {
   /** Starts the stick on the half of the screen that was touched, if that stick is free. */
   private readonly onDown = (e: PointerEvent): void => {
     if (!this.el) return;
+    if (this.tapHandler) {
+      const tap = this.tapHandler;
+      this.tapHandler = null;
+      tap(e.clientX, e.clientY);
+      e.preventDefault();
+      return;
+    }
     const p = this.local(e);
     const name: StickName = p.x < p.width / 2 ? 'move' : 'aim';
     if (this[name]) return;

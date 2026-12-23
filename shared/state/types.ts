@@ -1,6 +1,7 @@
 import type { BuildKind, StructureKind } from '../config/defence';
 import type { Difficulty } from '../config/difficulty';
 import type { EnemyKind, WeaponId } from '../config/game';
+import type { PingKind } from '../config/ping';
 import type { ComboState } from '../engine/combo';
 import type { Rng } from '../engine/rng';
 
@@ -17,6 +18,13 @@ export type BuildCommand =
   | { kind: 'repair'; id: number }
   | { kind: 'startWave' };
 
+/** A ping request: what kind, and the world point it marks. The simulation clamps the point and limits how often. */
+export interface PingCommand {
+  kind: PingKind;
+  x: number;
+  z: number;
+}
+
 /** Player intent for one tick. World-space values only (no Three.js or DOM types). */
 export interface InputSnapshot {
   /** Movement axes, each in [-1, 1]; clamped and normalised by the simulation. */
@@ -30,6 +38,8 @@ export interface InputSnapshot {
   selectWeapon: WeaponId | null;
   /** Defence only: build, sell, repair or call the next wave this tick; null or absent = nothing. */
   build?: BuildCommand | null;
+  /** Co-op: drop a marker for teammates this tick; null or absent = nothing. */
+  ping?: PingCommand | null;
 }
 
 /** Idle input. */
@@ -65,6 +75,8 @@ export interface Player {
   ammo: Record<WeaponId, number>;
   /** True while down (hp 0) and still revivable by a teammate. */
   downed: boolean;
+  /** Seconds until this player may ping again (absent = ready). */
+  pingCooldown?: number;
   /** Seconds left before a downed player bleeds out for good (0 when not downed). */
   bleed: number;
   /** Revive progress 0..1 while a teammate stands in the revive zone. */
@@ -210,6 +222,8 @@ export type GameEvent =
   | { type: 'heal'; player: number; x: number; z: number; amount: number }
   | { type: 'loot'; player: number; x: number; z: number; kind: Exclude<PickupKind, 'health'>; item: string; amount: number }
   /** A player took damage from the point (`fromX`, `fromZ`): the attacker, projectile or blast. */
+  /** A player dropped a marker for their teammates at a world point. */
+  | { type: 'ping'; player: number; kind: PingKind; x: number; z: number }
   | { type: 'playerHurt'; player: number; amount: number; fromX: number; fromZ: number }
   /** An enemy's melee hit landed (on a player, a structure or the base): drives its strike animation. */
   | { type: 'enemyHit'; zombie: number }

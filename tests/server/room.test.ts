@@ -283,6 +283,31 @@ describe('starting a match', () => {
     expect(classic.state?.structures).toEqual([]);
   });
 
+  it('delivers a guest ping to everyone once, limits spam, and clamps the point', () => {
+    const { room } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    a.say({ t: 'start' });
+    const ping = (x: number, z: number, kind = 'danger') => ({ t: 'input', seq: 1, moveX: 0, moveZ: 0, aimX: 0, aimZ: 0, fire: false, weapon: null, ping: { kind, x, z } });
+    b.say(ping(5, 6));
+    // A second ping in the same instant is inside the cooldown and is dropped.
+    ticks(room, 1);
+    b.say(ping(1, 1, 'help'));
+    ticks(room, 12);
+    const seen = (c: FakeConn) => c.ofType('snap').flatMap((m) => m.events).filter((e) => e.type === 'ping');
+    expect(seen(a)).toEqual([{ type: 'ping', player: 1, kind: 'danger', x: 5, z: 6 }]);
+    expect(seen(b)).toHaveLength(1);
+
+    // A point far outside the arena is pulled back to its edge, and an unknown kind is refused as a bad message.
+    ticks(room, 60);
+    b.say(ping(99999, -99999));
+    ticks(room, 12);
+    const far = seen(a).at(-1);
+    expect(far).toMatchObject({ player: 1, x: 40, z: -40 });
+    b.say(ping(1, 1, 'dance'));
+    expect(b.ofType('error').at(-1)?.code).toBe('bad_message');
+  });
+
   it('refuses newcomers once the match is running', () => {
     const { room } = makeRoom();
     const a = join(room, 'Ana');

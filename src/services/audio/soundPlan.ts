@@ -106,6 +106,9 @@ export function planSound(e: GameEvent, listener: Listener | null, localId: numb
       return { id: 'wave_start', gain: 1, pan: 0 };
     case 'waveClear':
       return { id: 'wave_clear', gain: 1, pan: 0 };
+    case 'ping':
+      // A teammate's ping is a clear two-note blip; your own is a quieter confirmation.
+      return { id: 'ping', gain: e.player === localId ? 0.5 : 1, pan: 0 };
     case 'respawn':
       return e.player === localId ? { id: 'revive', gain: 1, pan: 0 } : null;
     default:

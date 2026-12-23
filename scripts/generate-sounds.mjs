@@ -318,6 +318,8 @@ const sfx = {
   heal: () => normalize(arpeggio([72, 76, 79], 0.07, 0.07), 0.7),
   revive: () => normalize(arpeggio([60, 64, 67, 72], 0.1, 0.12), 0.75),
   unlock: () => normalize(arpeggio([69, 73, 76, 81, 85], 0.085, 0.1), 0.8),
+  // Co-op ping: a short, clean two-note blip that cuts through gunfire without being harsh.
+  ping: () => normalize(arpeggio([88, 93], 0.07, 0.11), 0.7),
   // Hammer on wood: two solid knocks and a ratchet click.
   build: () => {
     const b = buf(0.34);

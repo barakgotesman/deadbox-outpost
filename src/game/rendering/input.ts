@@ -18,6 +18,10 @@ export class InputController {
   private pressed = false;
   /** While true (building), number keys are left for the build menu instead of switching weapons. */
   blockWeaponKeys = false;
+  /** When the ping key (or middle button) went down, or null while it is up. */
+  private pingDownAt: number | null = null;
+  /** How long (ms) the ping key was held, set on release and cleared when read. */
+  private pingReleasedAfter: number | null = null;
   /** Called on hotkey presses. */
   onAction: ((action: InputAction) => void) | null = null;
 
@@ -31,6 +35,7 @@ export class InputController {
     if (e.repeat) return;
     this.keys.add(e.code);
     if (e.code === 'KeyT') this.onAction?.('stress');
+    if (e.code === 'KeyQ') this.pingDownAt = performance.now();
     // Digit1..n pick weapon slots in WEAPON_ORDER.
     const slot = /^Digit(\d)$/.exec(e.code);
     if (slot && !this.blockWeaponKeys) this.pendingSelect = WEAPON_ORDER[Number(slot[1]) - 1] ?? null;
@@ -38,6 +43,7 @@ export class InputController {
   /** Releases a key. */
   private readonly onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code);
+    if (e.code === 'KeyQ') this.endPing();
   };
   /** Records the pointer position. */
   private readonly onPointerMove = (e: PointerEvent): void => {
@@ -46,6 +52,11 @@ export class InputController {
   };
   /** Starts firing on left button and records the pointer position. */
   private readonly onPointerDown = (e: PointerEvent): void => {
+    if (e.button === 1) {
+      // The middle button pings too; stop the browser's auto-scroll from taking it.
+      this.pingDownAt = performance.now();
+      e.preventDefault();
+    }
     if (e.button === 0) {
       this.firing = true;
       this.pressed = true;
@@ -56,11 +67,14 @@ export class InputController {
   /** Stops firing when the left button is released. */
   private readonly onPointerUp = (e: PointerEvent): void => {
     if (e.button === 0) this.firing = false;
+    if (e.button === 1) this.endPing();
   };
   /** Clears held input when focus is lost so keys never get stuck. */
   private readonly onBlur = (): void => {
     this.keys.clear();
     this.firing = false;
+    // Losing focus cancels a ping in progress.
+    this.pingDownAt = null;
   };
   /** Suppresses the browser context menu over the game. */
   private readonly onContextMenu = (e: Event): void => {
@@ -121,6 +135,31 @@ export class InputController {
   consumeRightClick(): boolean {
     const r = this.rightClicked;
     this.rightClicked = false;
+    return r;
+  }
+
+  /** Records that the ping key or button was released (does nothing if it was not down). */
+  private endPing(): void {
+    if (this.pingDownAt === null) return;
+    this.pingReleasedAfter = performance.now() - this.pingDownAt;
+    this.pingDownAt = null;
+  }
+
+  /**
+   * How long the ping key or button has been held.
+   * @returns Milliseconds, or null while it is up.
+   */
+  pingHeldMs(): number | null {
+    return this.pingDownAt === null ? null : performance.now() - this.pingDownAt;
+  }
+
+  /**
+   * Whether the ping key or button was released since the last call; clears the flag.
+   * @returns How long it was held (ms), or null if there was no release.
+   */
+  consumePingRelease(): number | null {
+    const r = this.pingReleasedAfter;
+    this.pingReleasedAfter = null;
     return r;
   }
 

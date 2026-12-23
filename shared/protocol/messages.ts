@@ -3,6 +3,7 @@ import { BUILD_ORDER, type BuildKind } from '../config/defence';
 import { DIFFICULTY_ORDER, type Difficulty } from '../config/difficulty';
 import { ENEMIES, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../config/game';
 import { NET } from '../config/net';
+import { PING_KINDS } from '../config/ping';
 
 const finite = z.number().finite();
 const weaponId = z.enum(WEAPON_ORDER as [WeaponId, ...WeaponId[]]);
@@ -43,6 +44,9 @@ export const helloSchema = z.object({
 /** Host-only: start the match from the lobby, optionally choosing mode and difficulty (kept from the last match if absent). */
 export const startSchema = z.object({ t: z.literal('start'), mode: modeSchema.optional(), difficulty: difficultySchema.optional() });
 
+/** A ping request inside an input message. */
+const pingCommandSchema = z.object({ kind: z.enum(PING_KINDS), x: finite, z: finite });
+
 /** One tick of player intent. Values are clamped by the host; a client never sends positions. */
 export const inputSchema = z.object({
   t: z.literal('input'),
@@ -56,6 +60,8 @@ export const inputSchema = z.object({
   weapon: weaponId.nullable(),
   /** Defence only: place, sell, repair or call the next wave (one-shot). */
   build: buildCommandSchema.nullable().optional(),
+  /** Co-op: drop a marker for teammates (one-shot; the host limits how often). */
+  ping: pingCommandSchema.nullable().optional(),
 });
 
 /** Latency probe; the host echoes `ts` back. */
@@ -169,6 +175,7 @@ export const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('barrelHit'), x: finite, z: finite, dirX: finite, dirZ: finite }),
   z.object({ type: z.literal('heal'), player: z.number().int(), x: finite, z: finite, amount: finite }),
   z.object({ type: z.literal('loot'), player: z.number().int(), x: finite, z: finite, kind: z.enum(['ammo', 'cash', 'build']), item: z.string().max(16), amount: finite }),
+  z.object({ type: z.literal('ping'), player: z.number().int(), kind: z.enum(PING_KINDS), x: finite, z: finite }),
   z.object({ type: z.literal('playerHurt'), player: z.number().int(), amount: finite, fromX: finite, fromZ: finite }),
   z.object({ type: z.literal('enemyHit'), zombie: z.number().int() }),
   z.object({ type: z.literal('revive'), player: z.number().int(), x: finite, z: finite }),

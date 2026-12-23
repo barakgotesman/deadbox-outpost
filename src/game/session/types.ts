@@ -2,7 +2,7 @@ import type { BuildKind } from '../../../shared/config/defence';
 import type { Difficulty } from '../../../shared/config/difficulty';
 import type { WeaponId } from '../../../shared/config/game';
 import type { PlaceFailure } from '../../../shared/engine/structures';
-import type { BuildCommand, GameEvent, GameMode, GameState, InputSnapshot } from '../../../shared/state/types';
+import type { BuildCommand, GameEvent, GameMode, GameState, InputSnapshot, PingCommand } from '../../../shared/state/types';
 import type { TouchReading } from '../touch/touchReading';
 
 /** What the player is doing with the build controls: placing a structure, repairing, selling, or nothing (null). */
@@ -220,6 +220,8 @@ export interface GameSession {
   selectWeapon(id: WeaponId): void;
   /** Defence: queues a build, sell, repair or start-wave command for the next tick (ignored in Classic and online). */
   build(cmd: BuildCommand): void;
+  /** Co-op: sends a ping from the touch button (the keyboard path goes through the view's input). Online sessions only. */
+  ping?(cmd: PingCommand): void;
   /** Saves the run so it can be continued after a reload. Local sessions only; online matches have nothing to save. */
   persist?(): void;
   /** Starts a new run: locally immediately, online by asking the host (host only). */

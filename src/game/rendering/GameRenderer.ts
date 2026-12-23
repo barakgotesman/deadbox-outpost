@@ -18,7 +18,8 @@ import { CROWD_CAPACITY, LIGHTING, PLAYER_COLORS, SHADOW, TORCH } from '../../..
 import { resolveAim } from '../../../shared/engine/aim';
 import { OBSTACLES } from '../../../shared/engine/arena';
 import type { Circle } from '../../../shared/engine/collision';
-import type { GameEvent, GameState, InputSnapshot, Player, Barrel } from '../../../shared/state/types';
+import { PING } from '../../../shared/config/ping';
+import type { GameEvent, GameState, InputSnapshot, Player, Barrel, PingCommand } from '../../../shared/state/types';
 import { AimGuide } from './aimGuide';
 import { BaseView } from './baseView';
 import { BuildGhost, RocketTrails } from './buildGhost';
@@ -41,6 +42,8 @@ import { BlobShadows, BloodDecals, Particles, Tracers } from './effects';
 import { followTarget } from './cameraTarget';
 import { DamageArcs } from './damageArcs';
 import { EdgeMarkers, type MarkerTarget } from './edgeMarkers';
+import { PingMarkers } from './pingMarkers';
+import { PingWheel } from './pingWheel';
 import { FloatingTexts, HurtFlash } from './overlayFx';
 import { InputController, type InputAction } from './input';
 import { buildWorld, type World } from './world';
@@ -85,6 +88,12 @@ export class GameRenderer {
   private arcs: DamageArcs | null = null;
   /** Icons on the screen border pointing at teammates who are out of view. */
   private markers: EdgeMarkers | null = null;
+  /** Teammates' pings, and the wheel for choosing a ping type (desktop). */
+  private pings: PingMarkers | null = null;
+  private wheel: PingWheel | null = null;
+  /** World point the wheel was opened on; the ping goes there however far the pointer moves to choose. */
+  private wheelX = 0;
+  private wheelZ = 0;
   private crowd: ZombieCrowd | null = null;
   private projectiles: ProjectileView | null = null;
   private pickups: PickupView | null = null;
@@ -182,6 +191,8 @@ export class GameRenderer {
       this.hurt = new HurtFlash(this.fxLayer);
       this.arcs = new DamageArcs(this.fxLayer);
       this.markers = new EdgeMarkers(this.fxLayer);
+      this.pings = new PingMarkers(this.fxLayer);
+      this.wheel = new PingWheel(this.fxLayer);
       this.nameTags = new NameTags(this.fxLayer);
     }
     this.crowd = new ZombieCrowd(this.scene, this.disposables, this.shadows);
@@ -206,6 +217,7 @@ export class GameRenderer {
       floats: this.floats,
       hurt: this.hurt,
       arcs: this.arcs,
+      pings: this.pings,
       crowd: this.crowd,
       rig: this.rig,
       rigs: this.rigs,
@@ -372,6 +384,7 @@ export class GameRenderer {
     this.decals?.clear();
     this.crowd?.clear();
     this.arcs?.clear();
+    this.pings?.clear();
     this.eventFx?.reset();
     this.particles?.clear();
     this.explosions?.clear();
@@ -414,6 +427,7 @@ export class GameRenderer {
     }
     if (this.build.active && input.consumeRightClick()) this.onBuildCancel?.();
     const building = this.build.active !== null;
+    const ping = this.pingInput(input, rect);
     // A click shorter than one frame still counts as a press, so building never misses a fast click.
     const pressed = input.consumePress();
     const build = building ? this.build.command(input.isFiring || pressed, pressed, this.time) : null;
@@ -423,10 +437,43 @@ export class GameRenderer {
       aimX: this.aimX,
       aimZ: this.aimZ,
       // While building, the mouse button places things instead of shooting.
-      fire: building ? false : input.isFiring,
+      fire: building || this.wheel?.isOpen ? false : input.isFiring,
       selectWeapon: input.takeSelectedWeapon(),
       build,
+      ping,
     };
+  }
+
+  /**
+   * Turns the ping key into a ping: a quick tap marks the spot under the pointer, holding it opens the type wheel
+   * and releasing sends the choice at the spot the wheel was opened on. Only co-op matches use it.
+   * @param input The device state.
+   * @param rect The canvas rectangle in client px.
+   * @returns The ping to send this frame, or null.
+   */
+  private pingInput(input: InputController, rect: DOMRect): PingCommand | null {
+    const players = this.lastState?.players ?? [];
+    const coop = players.filter((pl) => pl.connected).length > 1;
+    const held = input.pingHeldMs();
+    const wheel = this.wheel;
+    if (coop && wheel && held !== null && held >= PING.holdSec * 1000 && !wheel.isOpen) {
+      const p = input.pointer;
+      wheel.show(p.x - rect.left, p.y - rect.top, p.x, p.y);
+      this.wheelX = this.aimX;
+      this.wheelZ = this.aimZ;
+    }
+    if (wheel?.isOpen) wheel.aim(input.pointer.x, input.pointer.y);
+    const released = input.consumePingRelease();
+    if (released === null) return null;
+    if (wheel?.isOpen) {
+      const kind = wheel.close();
+      return coop && kind ? { kind, x: this.wheelX, z: this.wheelZ } : null;
+    }
+    if (!coop) return null;
+    // A player who is down calls for help by default.
+    const me = players.find((pl) => pl.id === this.localId);
+    const kind = me && me.hp <= 0 && me.downed ? 'help' : 'here';
+    return { kind, x: this.aimX, z: this.aimZ };
   }
 
   /**
@@ -493,7 +540,12 @@ export class GameRenderer {
       }
     }
     this.nameTags?.update(tags, this.names);
-    if (this.markers && this.container) this.markers.update(markerTargets, this.container.clientWidth, this.container.clientHeight, this.names);
+    if (this.container) {
+      const w = this.container.clientWidth;
+      const h = this.container.clientHeight;
+      this.markers?.update(markerTargets, w, h, this.names);
+      this.pings?.update(this.time, (x, y, z) => this.toScreen(x, y, z), w, h);
+    }
     crowd.update(state.zombies, alpha, this.time, px, pz);
     this.barrelView?.update(state.barrels, shadows, this.time);
     this.projectiles?.update(state.projectiles, alpha, this.time);
@@ -599,6 +651,10 @@ export class GameRenderer {
     this.arcs = null;
     this.markers?.dispose();
     this.markers = null;
+    this.pings?.dispose();
+    this.pings = null;
+    this.wheel?.dispose();
+    this.wheel = null;
     this.nameTags?.dispose();
     this.nameTags = null;
     this.rigs.clear();

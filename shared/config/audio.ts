@@ -21,7 +21,8 @@ export type SfxId =
   | 'rocket'
   | 'wave_start'
   | 'wave_clear'
-  | 'overheat';
+  | 'overheat'
+  | 'ping';
 
 /** Music tracks; each maps to `public/audio/music_<id>.wav`. */
 export type MusicId = 'menu' | 'battle';
@@ -62,6 +63,7 @@ export const SFX: Readonly<Record<SfxId, SfxDef>> = {
   wave_start: { volume: 0.85, cooldownMs: 1500, pitchJitter: 0, positional: false },
   wave_clear: { volume: 0.8, cooldownMs: 1500, pitchJitter: 0, positional: false },
   overheat: { volume: 0.55, cooldownMs: 200, pitchJitter: 0.08, positional: true },
+  ping: { volume: 0.6, cooldownMs: 300, pitchJitter: 0, positional: false },
 };
 
 /** Global audio tuning. */

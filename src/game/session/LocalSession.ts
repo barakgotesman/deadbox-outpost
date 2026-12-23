@@ -207,7 +207,7 @@ export class LocalSession implements GameSession {
     if (fresh.selectWeapon) this.pendingSelect = fresh.selectWeapon;
     // A click-to-build from the renderer is a one-shot too: hold it until a tick runs, and never replay it.
     if (fresh.build) this.pendingBuild = fresh.build;
-    this.sendInput({ ...fresh, build: null });
+    this.sendInput({ ...fresh, build: null, ping: null });
     if (this.view.consumeStressRequest()) debugSpawn(this.state, DEBUG_STRESS_COUNT, CROWD_CAPACITY);
 
     // Dev flag `?money`: nothing ever costs anything, so the build menu can be tried freely.

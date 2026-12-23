@@ -26,6 +26,7 @@ import { applyLoot, canUseLoot, rollLoot } from '../engine/loot';
 import { pickupInterval } from '../engine/pickups';
 import { pushOutOfCircle, rayCircle, resolveStatic, type Vec2 } from '../engine/collision';
 import { registerKill, tickCombo } from '../engine/combo';
+import { applyPing } from '../engine/pings';
 import { nextFloat, nextRange } from '../engine/rng';
 import { SpatialGrid } from '../engine/spatialGrid';
 import { applyBuild } from '../engine/structures';
@@ -112,6 +113,7 @@ export function step(state: GameState, input: InputSnapshot | readonly InputSnap
     movePlayer(state, state.players[i], inp, dt);
     aimAndFire(state, state.players[i], inp, dt);
     if (inp.build) applyBuild(state, state.players[i], inp.build);
+    applyPing(state, state.players[i], inp.ping, dt);
   }
   const defence = state.mode === 'defence';
   // Classic keeps a time-based horde target; Defence sends numbered waves with build breaks between them.

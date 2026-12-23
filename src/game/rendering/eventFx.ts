@@ -9,6 +9,8 @@ import { ZombieCrowd } from './enemyCrowd';
 import { BloodDecals, Particles, Tracers } from './effects';
 import { ExplosionFx } from './explosions';
 import { lootText } from './lootText';
+import { PING } from '../../../shared/config/ping';
+import { PingMarkers } from './pingMarkers';
 import { MultiKillTracker } from './multiKill';
 import { FloatingTexts, HurtFlash } from './overlayFx';
 import { SmokeFx } from './smokeFx';
@@ -35,6 +37,8 @@ export interface EventEffectsDeps {
   hurt: HurtFlash | null;
   /** Red arcs pointing at what hurt the local player. */
   arcs: DamageArcs | null;
+  /** Teammates' pings (null without an overlay layer). */
+  pings: PingMarkers | null;
   /** The horde: told which enemies were shot, swung, or died. */
   crowd: ZombieCrowd;
   rig: CameraRig;
@@ -69,7 +73,7 @@ export class EventEffects {
    * @param e Event.
    */
   apply(e: GameEvent): void {
-    const { decals, tracers, particles, explosions, smoke, rocketTrails, floats, hurt, arcs, crowd, rig, rigs, focus, toScreen } = this.d;
+    const { decals, tracers, particles, explosions, smoke, rocketTrails, floats, hurt, arcs, pings, crowd, rig, rigs, focus, toScreen } = this.d;
     switch (e.type) {
       case 'shot': {
         // Tracers start at the muzzle (the simulation spawns the shot there) at the barrel height.
@@ -110,6 +114,11 @@ export class EventEffects {
       }
       case 'enemyHit':
         crowd.noteAttack(e.zombie);
+        break;
+      case 'ping':
+        pings?.add(e.player, e.kind, e.x, e.z);
+        // A phone buzzes briefly when a teammate (not you) pings.
+        if (e.player !== focus.localId() && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(PING.vibrateMs);
         break;
       case 'barrelHit':
         // A few orange sparks where the bullet struck.

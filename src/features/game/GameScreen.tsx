@@ -17,6 +17,8 @@ import { Scoreboard, SpectatorBanner } from '../hud/Scoreboard';
 import { WeaponBar } from '../hud/WeaponBar';
 import { PauseMenu } from '../pause/PauseMenu';
 import { BuildTray } from '../touch/BuildTray';
+import { PingButton } from '../touch/PingButton';
+import { usePingMode } from '../touch/usePingMode';
 import { TouchControls } from '../touch/TouchControls';
 import { BuildButton, GameChrome } from './GameChrome';
 import { useBuildHotkeys } from './useBuildHotkeys';
@@ -71,6 +73,9 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
   // Menus, game over and being dead switch building off without forgetting the chosen tool.
   const dead = snap ? !snap.localAlive : false;
   const activeTool: BuildTool = userPaused || paused || gameOver || dead ? null : tool;
+  // Touch pinging: only online with teammates, while this player is up or down and nothing covers the game.
+  const pingEnabled = isTouch && online && !!snap && snap.scoreboard.length > 1 && !gameOver && (snap.localAlive || snap.localDowned) && !userPaused && !paused && activeTool === null;
+  const pingMode = usePingMode(touch, rendererRef, sessionRef, pingEnabled);
   useBuildHotkeys({ activeTool, toolRef, setTool, snapRef, sessionRef, rendererRef, userPaused });
 
   // Switch between mouse/keyboard and touch control without rebuilding the renderer.
@@ -123,6 +128,7 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
       )}
       {snap?.defence && !isTouch && activeTool === null && !snap.gameOver && snap.localAlive && <BuildButton onClick={() => setTool('barricade')} />}
       {isTouch && <TouchControls input={touch} />}
+      {pingEnabled && snap && <PingButton mode={pingMode} downed={snap.localDowned} />}
       {snap?.notice && <UnlockNotice text={snap.notice} />}
       {snap && !snap.localAlive && !snap.gameOver && snap.spectating && <SpectatorBanner name={snap.spectating} bleedSeconds={snap.bleedSeconds} reviveProgress={snap.reviveProgress} />}
       {snap?.localDowned && !snap.gameOver && <DownedPill bleedSeconds={snap.bleedSeconds} reviveProgress={snap.reviveProgress} />}

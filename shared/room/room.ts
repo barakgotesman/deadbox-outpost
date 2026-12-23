@@ -12,7 +12,7 @@ import {
 import { encodeSnapshot } from '../protocol/snapshot';
 import { createState } from '../state/createState';
 import { step } from '../state/step';
-import { EMPTY_INPUT, type BuildCommand, type GameEvent, type GameMode, type GameState, type InputSnapshot } from '../state/types';
+import { EMPTY_INPUT, type BuildCommand, type GameEvent, type GameMode, type GameState, type InputSnapshot, type PingCommand } from '../state/types';
 import { TokenBucket } from './rateLimit';
 
 /** What the room needs from a transport: send text and close. A WebSocket in production, a fake in tests. */
@@ -54,6 +54,8 @@ interface Member {
   pendingSelect: WeaponId | null;
   /** Defence command waiting for the next tick (a one-shot like `pendingSelect`; the simulation validates it). */
   pendingBuild: BuildCommand | null;
+  /** Ping waiting for the next tick (a one-shot; the simulation clamps it and limits how often). */
+  pendingPing: PingCommand | null;
   /** Secret the browser presents to reclaim this slot after a dropped connection. */
   token: string;
   /** Clock time (ms) of the last input message; a long silence means the tab is minimized or frozen. */
@@ -255,6 +257,8 @@ export class Room {
         if (msg.weapon) member.pendingSelect = msg.weapon;
         // Build commands only mean something in Defence; the simulation checks range, money and space.
         if (msg.build && this.state?.mode === 'defence') member.pendingBuild = msg.build;
+        // A ping is only meaningful in a running match; the simulation clamps its point and limits how often.
+        if (msg.ping && this.state) member.pendingPing = msg.ping;
         break;
       case 'leave':
         this.drop(cs, true);
@@ -292,6 +296,7 @@ export class Room {
       input: { ...EMPTY_INPUT },
       pendingSelect: null,
       pendingBuild: null,
+      pendingPing: null,
       token: this.makeToken(),
       lastInputAt: this.now(),
       dropAt: null,
@@ -318,6 +323,7 @@ export class Room {
     member.input = { ...EMPTY_INPUT };
     member.pendingSelect = null;
     member.pendingBuild = null;
+    member.pendingPing = null;
     cs.member = member;
     this.send(cs.conn, { t: 'welcome', v: NET.protocolVersion, playerId: member.slot, isHost: member.isHost, roomCode: this.code, token: member.token });
     this.broadcastLobby();
@@ -371,6 +377,7 @@ export class Room {
       m.input = { ...EMPTY_INPUT };
       m.pendingSelect = null;
       m.pendingBuild = null;
+      m.pendingPing = null;
       m.lastInputAt = this.now();
     }
     this.broadcastLobby();
@@ -396,11 +403,13 @@ export class Room {
       if (away.has(p.id)) {
         m.pendingSelect = null;
         m.pendingBuild = null;
+        m.pendingPing = null;
         return { ...EMPTY_INPUT, aimX: p.x + p.dirX, aimZ: p.z + p.dirZ };
       }
-      const input = { ...m.input, selectWeapon: m.pendingSelect, build: m.pendingBuild };
+      const input = { ...m.input, selectWeapon: m.pendingSelect, build: m.pendingBuild, ping: m.pendingPing };
       m.pendingSelect = null;
       m.pendingBuild = null;
+      m.pendingPing = null;
       return input;
     });
     step(state, inputs, dt);

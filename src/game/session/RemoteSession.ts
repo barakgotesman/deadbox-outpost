@@ -1,7 +1,7 @@
 import { MAX_FRAME_DELTA, WEAPONS, WEAPON_ORDER, type WeaponId } from '../../../shared/config/game';
 import { HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
 import type { ServerMessage } from '../../../shared/protocol/messages';
-import type { BuildCommand, GameEvent, InputSnapshot } from '../../../shared/state/types';
+import type { BuildCommand, GameEvent, InputSnapshot, PingCommand } from '../../../shared/state/types';
 import type { HostClient } from '../../net/hostClient';
 import { readAdaptiveInput } from '../../services/audio/adaptiveAudio';
 import { audio } from '../../services/audio/audioEngine';
@@ -33,6 +33,8 @@ export class RemoteSession implements GameSession {
   private pendingEvents: GameEvent[] = [];
   private pendingSelect: WeaponId | null = null;
   private pendingBuild: BuildCommand | null = null;
+  /** A ping waiting to go out with the next input message (a one-shot like `pendingBuild`). */
+  private pendingPing: PingCommand | null = null;
   private unsubscribe: (() => void) | null = null;
   private rafId = 0;
   private running = false;
@@ -120,6 +122,15 @@ export class RemoteSession implements GameSession {
    */
   build(cmd: BuildCommand): void {
     this.pendingBuild = cmd;
+  }
+
+  /**
+   * Queues a ping (from the touch button) to go out with the next input message. The host clamps the point and
+   * limits how often a player can ping.
+   * @param cmd The ping.
+   */
+  ping(cmd: PingCommand): void {
+    this.pendingPing = cmd;
   }
 
   /**
@@ -215,12 +226,13 @@ export class RemoteSession implements GameSession {
     if (base.selectWeapon) this.pendingSelect = base.selectWeapon;
     // A click-to-build from the renderer is a one-shot: held until it is sent, never repeated.
     if (base.build) this.pendingBuild = base.build;
+    if (base.ping) this.pendingPing = base.ping;
     const me = this.world.state.players.find((p) => p.id === this.localId);
     let input = base;
     if (this.paused || !me) input = NEUTRAL;
     else if (this.touch) input = applyTouchInput(this.touch.read(), base, me, this.world.state.zombies);
 
-    const urgent = input.fire !== this.lastFire || this.pendingSelect !== null || this.pendingBuild !== null;
+    const urgent = input.fire !== this.lastFire || this.pendingSelect !== null || this.pendingBuild !== null || this.pendingPing !== null;
     if (!urgent && now - this.lastSentAt < SEND_INTERVAL_MS) return;
     this.lastSentAt = now;
     this.lastFire = input.fire;
@@ -234,9 +246,11 @@ export class RemoteSession implements GameSession {
       fire: input.fire,
       weapon: this.pendingSelect,
       build: this.pendingBuild,
+      ping: this.pendingPing,
     });
     this.pendingSelect = null;
     this.pendingBuild = null;
+    this.pendingPing = null;
   }
 
   /**

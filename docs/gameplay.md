@@ -27,6 +27,21 @@ Single-player is the same simulation with one player. Saving and Continue apply 
 - **Edge markers:** a teammate who is out of view gets a round icon on the border of the screen, pointing at them, with the distance in metres. A downed teammate's icon is an orange pulsing "+", so you can see who needs a revive and how far away they are.
 - Single-player is unchanged: 0 HP ends the run. The run still ends as soon as nobody is standing.
 
+## Quick pings (co-op, from playtest feedback)
+
+A player can drop a short-lived marker for their teammates. Pings do nothing in single-player.
+
+| Rule | Decision |
+|---|---|
+| Kinds | **Look here** (default), **Danger**, **Help** (the default for a downed player). |
+| Life | 6 s, fading in the last second. One ping per player at a time: a new one replaces the old. |
+| Limit | 0.8 s between a player's pings (`PING.cooldownSec`). The host clamps the point to the arena. A player who is down can ping; one who is out for good cannot. |
+| Desktop | **Q** or the **middle mouse button**: a quick tap pings the spot under the cursor; hold it for a quarter of a second and a three-choice wheel opens at the cursor (move toward a choice and release; release near the centre to cancel). Firing is blocked while the wheel is open. |
+| Touch | A **Ping** button above the aim label: press it, optionally pick a kind, then tap the map (it cancels itself after 4 s). |
+| Display | A pulsing ring and icon at the spot, or the same icon on the screen border pointing at it when it is out of view. A teammate's ping also plays a short blip and buzzes a phone. |
+
+It is carried by the `ping` field of the `input` message and the `ping` event (protocol v6); it changes no game state except the sender's cooldown. Rules are in `shared/engine/pings.ts`, tuning in `shared/config/ping.ts`.
+
 ## Away players and reconnecting (LAN)
 
 - A player who sends no input for `NET.awayAfterMs` (1.5 s, e.g. the window is minimized) is **away**: their held keys are released, they stand still, and everyone else sees "<name / The host> is not here... please wait". The match keeps running; it is not paused (pause vs. continue is still an open product decision).
