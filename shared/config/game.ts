@@ -80,8 +80,11 @@ export const PLAYER = {
   maxHp: 100,
   /** Fraction of walking speed lost per kg of the held gun's `weight`. */
   slowPerKg: 0.03,
-  /** Heavy guns never slow the player below this fraction of full speed. */
-  minSpeedFactor: 0.5,
+  /**
+   * Heavy guns never slow the player below this fraction of full speed. Kept high enough that even the heaviest
+   * gun still outruns the fastest Sprinter on the base tuning (see tests/state/enemies.test.ts).
+   */
+  minSpeedFactor: 0.8,
   /** How fast recoil push dies out (1/s); higher = a shorter, sharper shove. */
   recoilDecay: 10,
 } as const;
@@ -309,8 +312,8 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     label: 'Sprinter',
     radius: 0.38,
     hp: 2,
-    speed: 4.4,
-    speedVariance: 0.5,
+    speed: 4.0,
+    speedVariance: 0.4,
     contactDamage: 8,
     attackCooldown: 0.7,
     attackReach: 0.15,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_HALF_SIZE, ENEMIES, SPAWN, TICK_DT } from '../../shared/config/game';
+import { ARENA_HALF_SIZE, ENEMIES, PLAYER, SPAWN, TICK_DT } from '../../shared/config/game';
 import { createState } from '../../shared/state/createState';
 import { step } from '../../shared/state/step';
 import { EMPTY_INPUT, type GameState } from '../../shared/state/types';
@@ -24,6 +24,12 @@ function spawnedKinds(s: GameState, ticks: number): string[] {
 }
 
 describe('enemy kinds', () => {
+  it('the slowest-geared player still outruns the fastest runner on the base tuning', () => {
+    // Regression: a minigun carrier used to be slower than most Sprinters and could not escape or kite them.
+    const slowestPlayer = PLAYER.speed * PLAYER.minSpeedFactor;
+    expect(slowestPlayer).toBeGreaterThan(ENEMIES.runner.speed + ENEMIES.runner.speedVariance);
+  });
+
   it('runners are faster, more fragile and worth more than walkers', () => {
     expect(ENEMIES.runner.speed).toBeGreaterThan(ENEMIES.walker.speed);
     expect(ENEMIES.runner.hp).toBeLessThan(ENEMIES.walker.hp);
