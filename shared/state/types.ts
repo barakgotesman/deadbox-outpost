@@ -147,7 +147,7 @@ export interface Structure {
   cooldown: number;
   /** Turrets: facing as a yaw (0 = +Z), pointing at the last target. */
   angle: number;
-  /** Turrets: 0 (cool) to 1 (overheated). Rises with every shot; falls only while idle or overheated. */
+  /** Turrets: 0 (cool) to 1 (overheated). Rises with every shot; falls only while idle or overheated. A mine: 1 once armed (lights its beacon). */
   heat: number;
   /** Turrets: true from the moment heat hits 1 until it has cooled to the resume level; it cannot fire meanwhile. */
   overheated: boolean;
@@ -251,6 +251,8 @@ export interface GameState {
   base: BaseState | null;
   /** Defence: structures players built (and the starting ones). Empty in Classic. */
   structures: Structure[];
+  /** Defence: floor traps (spikes and mines). Not solid and never attacked, so they live apart from `structures`. */
+  traps: Structure[];
   /** Defence: wave progress; null in Classic. */
   wave: WaveState | null;
   tick: number;

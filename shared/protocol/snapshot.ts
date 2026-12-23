@@ -1,5 +1,5 @@
 import { ENEMY_KIND_ORDER, type SnapshotMessage } from './messages';
-import type { GameEvent, GameState } from '../state/types';
+import type { GameEvent, GameState, Structure } from '../state/types';
 
 /**
  * Rounds to centimetres: smaller messages, and far more precision than anyone can see.
@@ -7,6 +7,14 @@ import type { GameEvent, GameState } from '../state/types';
  */
 function r2(v: number): number {
   return Math.round(v * 100) / 100;
+}
+
+/**
+ * Encodes one structure or trap for a snapshot. Turret cooldown is not sent: clients only draw the facing and the heat.
+ * @param st The structure.
+ */
+function encodeStructure(st: Structure): SnapshotMessage['structures'][number] {
+  return { id: st.id, kind: st.kind, x: r2(st.x), z: r2(st.z), radius: st.radius, hp: r2(st.hp), owner: st.owner, angle: r2(st.angle), heat: r2(st.heat), overheated: st.overheated };
 }
 
 /**
@@ -26,18 +34,8 @@ export function encodeSnapshot(state: GameState, events: readonly GameEvent[], a
     base: state.base ? { x: state.base.x, z: state.base.z, radius: state.base.radius, hp: r2(state.base.hp), maxHp: state.base.maxHp } : null,
     wave: state.wave ? { number: state.wave.number, phase: state.wave.phase, timer: r2(state.wave.timer), toSpawn: state.wave.toSpawn, spawnTimer: r2(state.wave.spawnTimer) } : null,
     // Turret cooldown is not sent: clients only draw the facing and the heat.
-    structures: state.structures.map((st) => ({
-      id: st.id,
-      kind: st.kind,
-      x: r2(st.x),
-      z: r2(st.z),
-      radius: st.radius,
-      hp: r2(st.hp),
-      owner: st.owner,
-      angle: r2(st.angle),
-      heat: r2(st.heat),
-      overheated: st.overheated,
-    })),
+    structures: state.structures.map(encodeStructure),
+    traps: state.traps.map(encodeStructure),
     players: state.players.map((p) => ({
       id: p.id,
       connected: p.connected,

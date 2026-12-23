@@ -1,19 +1,37 @@
 import type { EnemyKind } from './game';
 
-/** Things a player can build in Defence mode. */
-export type StructureKind = 'barricade' | 'mgTurret' | 'rocketTurret';
+/** Solid things a player can build in Defence mode (they block enemies and can be attacked). */
+export type SolidKind = 'barricade' | 'mgTurret' | 'rocketTurret';
+
+/** Floor traps: enemies walk over them, nobody is blocked, and enemies do not attack them. */
+export type TrapKind = 'spikes' | 'mine';
+
+/** Everything with a model and a price in the structure list: solid buildings and floor traps. */
+export type StructureKind = SolidKind | TrapKind;
+
+/** Every trap kind. */
+export const TRAP_ORDER: readonly TrapKind[] = ['spikes', 'mine'];
+
+/**
+ * Whether a kind is a floor trap (kept in `state.traps`, not `state.structures`).
+ * @param kind A structure kind.
+ * @returns True for spikes and mines.
+ */
+export function isTrapKind(kind: StructureKind | 'barrel'): kind is TrapKind {
+  return kind === 'spikes' || kind === 'mine';
+}
 
 /** Anything the build bar can place: a structure, or an explosive barrel (which lives in `state.barrels`). */
 export type BuildKind = StructureKind | 'barrel';
 
 /** Every placeable kind in build-bar order, barrel last. */
-export const BUILD_ORDER: readonly BuildKind[] = ['barricade', 'mgTurret', 'rocketTurret', 'barrel'];
+export const BUILD_ORDER: readonly BuildKind[] = ['barricade', 'mgTurret', 'rocketTurret', 'barrel', 'spikes', 'mine'];
 
 /** Barrel purchase rules. Its blast and hit points come from `BARRELS` in `game.ts`. */
 export const BARREL_BUILD = { label: 'BARREL', cost: 40, radius: 0.5 } as const;
 
 /** Every buildable structure kind, in build-bar order. */
-export const STRUCTURE_ORDER: readonly StructureKind[] = ['barricade', 'mgTurret', 'rocketTurret'];
+export const STRUCTURE_ORDER: readonly StructureKind[] = ['barricade', 'mgTurret', 'rocketTurret', 'spikes', 'mine'];
 
 /** Stats of one buildable structure. All values are first-guess tuning, kept here so balance is data. */
 export interface StructureDef {
@@ -49,7 +67,37 @@ export const STRUCTURES: Readonly<Record<StructureKind, StructureDef>> = {
   barricade: { label: 'BARRICADE', cost: 25, hp: 250, radius: 1.0, range: 0, fireInterval: 0, damage: 0, spread: 0, knockback: 0, blastRadius: 0, heatPerShot: 0, coolPerSecond: 0, resumeHeat: 0 },
   mgTurret: { label: 'MG TURRET', cost: 100, hp: 120, radius: 0.8, range: 16, fireInterval: 0.12, damage: 1, spread: 0.06, knockback: 0.1, blastRadius: 0, heatPerShot: 0.04, coolPerSecond: 0.25, resumeHeat: 0.35 },
   rocketTurret: { label: 'ROCKET TURRET', cost: 250, hp: 150, radius: 0.85, range: 22, fireInterval: 2.2, damage: 9, spread: 0, knockback: 2.5, blastRadius: 4, heatPerShot: 0.34, coolPerSecond: 0.12, resumeHeat: 0.2 },
+  // Traps: `hp` is the durability of spikes (it wears down as they hurt enemies); a mine has 1 and is used up when it goes off.
+  spikes: { label: 'SPIKES', cost: 20, hp: 90, radius: 0.85, range: 0, fireInterval: 0, damage: 0, spread: 0, knockback: 0, blastRadius: 0, heatPerShot: 0, coolPerSecond: 0, resumeHeat: 0 },
+  mine: { label: 'MINE', cost: 45, hp: 1, radius: 0.5, range: 0, fireInterval: 0, damage: 0, spread: 0, knockback: 0, blastRadius: 0, heatPerShot: 0, coolPerSecond: 0, resumeHeat: 0 },
 };
+
+/**
+ * How the two floor traps behave. Both are built in lines to funnel and punish a crowd. Spikes hurt and slow every
+ * enemy standing on them and wear out doing it; a mine arms after a moment, then blows up under the first enemy
+ * that comes near. Kills by traps pay the owner money but give no score, combo or unlock (like turret kills).
+ */
+export const TRAPS = {
+  spikes: {
+    /** Damage per second to each enemy standing on the plate. */
+    damagePerSecond: 7,
+    /** Fraction of walking speed an enemy keeps while on spikes. */
+    slowFactor: 0.55,
+    /** Durability lost per point of damage dealt (the plate's `hp` is its durability). */
+    wearPerDamage: 1,
+  },
+  mine: {
+    /** Seconds after placement before it can go off (so it cannot be placed on top of an enemy to cheese a kill). */
+    armSeconds: 1.2,
+    /** An armed mine goes off when an enemy's centre comes this close (m). */
+    triggerRadius: 1.2,
+    /** Blast radius (m), damage at the centre, share of the damage left at the edge, and shove at the centre (m). */
+    blastRadius: 3.4,
+    damage: 10,
+    minFraction: 0.45,
+    knockback: 2.2,
+  },
+} as const;
 
 /** Where a starting structure goes: a cell of the build grid (multiples of `DEFENCE.gridSize`). */
 export interface StartStructure {
@@ -72,6 +120,8 @@ export const DEFENCE = {
   maxBoughtBarrels: 20,
   /** Most structures that can stand at once (keeps the renderer's pools and the save small). */
   maxStructures: 120,
+  /** Most floor traps (spikes and mines) at once; they are counted apart from the solid structures. */
+  maxTraps: 60,
   /** Fraction of a structure's cost refunded when its owner sells it. */
   sellRefund: 0.6,
   /** Money per hit point repaired. Only structures can be repaired; the base cannot. */

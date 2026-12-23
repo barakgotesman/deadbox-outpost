@@ -1,4 +1,4 @@
-import { DEFENCE, STRUCTURES, type StructureKind } from '../../../shared/config/defence';
+import { DEFENCE, STRUCTURES, type StructureKind, isTrapKind } from '../../../shared/config/defence';
 import { BARRELS, PLAYER, type EnemyKind } from '../../../shared/config/game';
 import { createState } from '../../../shared/state/createState';
 import { debugAddZombie } from '../../../shared/state/debug';
@@ -67,7 +67,8 @@ function emptyArena(): GameState {
  */
 function place(s: GameState, kind: StructureKind, x: number, z: number): void {
   const def = STRUCTURES[kind];
-  s.structures.push({ id: s.nextId++, kind, x, z, radius: def.radius, hp: def.hp, owner: 0, cooldown: 0, angle: 0, heat: 0, overheated: false });
+  // Floor traps live in their own list, and a mine starts armed so the clip needs no waiting.
+  (isTrapKind(kind) ? s.traps : s.structures).push({ id: s.nextId++, kind, x, z, radius: def.radius, hp: def.hp, owner: 0, cooldown: 0, angle: 0, heat: 0, overheated: false });
 }
 
 /**
@@ -263,6 +264,45 @@ export const DEMOS: Readonly<Record<DemoId, () => DemoRun>> = {
         // Tight clumps of walkers: one rocket takes out the whole clump.
         if (groups < 3 && t >= groups * 5.5) {
           for (let i = 0; i < 7; i++) debugAddZombie(state, 'walker', SPAWN_X + 4 + (i % 3) * 0.9, -1.5 + Math.floor(i / 3) * 0.9);
+          groups++;
+        }
+        return shooter(state, 0, false);
+      },
+    };
+  },
+
+  spikes: () => {
+    const state = emptyArena();
+    // Two columns of spike plates across the three lanes the walkers use: a line that funnels and punishes.
+    for (const x of [4.5, 6.3]) for (const z of [-1.8, 0, 1.8]) place(state, 'spikes', x, z);
+    let spawned = 0;
+    return {
+      state,
+      seconds: 18,
+      zoom: 0.55,
+      tick(t) {
+        // The player holds fire: the spikes wear the shamblers down as they cross, and they crawl while they do.
+        if (spawned < 8 && t >= spawned * 1.3) {
+          debugAddZombie(state, 'walker', SPAWN_X, ((spawned % 3) - 1) * 1.8);
+          spawned++;
+        }
+        return shooter(state, 0, false);
+      },
+    };
+  },
+
+  mine: () => {
+    const state = emptyArena();
+    // A line of mines down the middle lane: each goes off under the first enemy of a clump and takes the clump with it.
+    for (const x of [3.6, 7.2, 10.8]) place(state, 'mine', x, 0);
+    let groups = 0;
+    return {
+      state,
+      seconds: 18,
+      zoom: 0.62,
+      tick(t) {
+        if (groups < 3 && t >= 1 + groups * 5) {
+          for (let i = 0; i < 5; i++) debugAddZombie(state, 'walker', SPAWN_X + (i % 2) * 0.9, -0.9 + Math.floor(i / 2) * 0.9);
           groups++;
         }
         return shooter(state, 0, false);

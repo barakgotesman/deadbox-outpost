@@ -75,6 +75,14 @@ export const STRUCTURE_GUIDE: Readonly<Record<StructureKind | 'base', EnemyGuide
     tagline: 'Slow, heavy and good against crowds.',
     tips: 'Launches rockets that explode on a group, great against packed hordes and big enemies. It only has a few rockets before it must reload, so back it up with machine guns.',
   },
+  spikes: {
+    tagline: 'A floor trap that hurts and slows.',
+    tips: 'Enemies walk straight over it and take damage every second they stand on it, and they crawl while they do. Lay plates in a line across their path to funnel and wear down a crowd. The plates wear out as they work, and you can repair or replace them. Kills pay you money.',
+  },
+  mine: {
+    tagline: 'One big bang under the first enemy.',
+    tips: 'Arms about a second after you place it, then goes off under the first enemy that comes near and hurts everything around it. It is used up when it explodes, so place a line of them where a crowd bunches up. Your own team is never hurt. Kills pay you money.',
+  },
   base: {
     tagline: 'Your outpost.',
     tips: 'Zombies march on it from every side and attack anything in their way. Keep them off it with barricades and turrets. It cannot be repaired, so every hit counts; it only recovers a little between waves.',

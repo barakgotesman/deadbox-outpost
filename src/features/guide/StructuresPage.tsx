@@ -21,6 +21,8 @@ const DEMO_CAPTION: Readonly<Record<StructureKind, string>> = {
   barricade: 'Shamblers pile up against a row of barricades and chew on them; then the player shoots over the wall.',
   mgTurret: 'A machine-gun turret mows down a steady stream of shamblers on its own. Fire this fast can make it overheat and need to cool.',
   rocketTurret: 'A rocket turret fires at clumps of shamblers; each rocket explodes and takes out the whole group.',
+  spikes: 'Two columns of spike plates across the path of the shamblers: they take damage and crawl while they cross, with no one shooting.',
+  mine: 'A line of mines: each one goes off under the first shambler of a clump and takes the clump with it.',
 };
 
 const MAX_COST = maxOf((d) => d.cost);

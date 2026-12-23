@@ -114,7 +114,8 @@ export class BuildGhost {
     }
     model.visible = true;
     model.position.set(ghost.x, 0, ghost.z);
-    model.rotation.y = tool === 'barrel' || tool === 'barricade' ? 0 : aimYaw;
+    // Flat traps, barrels and barricades do not turn with the player; only turrets face where you aim.
+    model.rotation.y = tool === 'barrel' || tool === 'barricade' || tool === 'spikes' || tool === 'mine' ? 0 : aimYaw;
     this.blockMat.color.copy(ghost.valid ? VALID : INVALID);
     const range = tool === 'barrel' ? 0 : STRUCTURES[tool].range;
     this.rangeRing.visible = range > 0;

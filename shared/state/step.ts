@@ -27,6 +27,7 @@ import { pickupInterval } from '../engine/pickups';
 import { pushOutOfCircle, rayCircle, resolveStatic, type Vec2 } from '../engine/collision';
 import { registerKill, tickCombo } from '../engine/combo';
 import { applyPing } from '../engine/pings';
+import { trapSlow, updateTraps } from '../engine/traps';
 import { nextFloat, nextRange } from '../engine/rng';
 import { SpatialGrid } from '../engine/spatialGrid';
 import { applyBuild } from '../engine/structures';
@@ -120,6 +121,9 @@ export function step(state: GameState, input: InputSnapshot | readonly InputSnap
   if (defence) updateWave(state, dt);
   else spawnZombies(state);
   updateBarrels(state, dt);
+  // Traps act before the enemies move and die, so their kills are paid this tick. A mine's blast credits its owner
+  // money only (the `true` marks it as not the player's own shooting).
+  if (defence) updateTraps(state, dt, (x, z, radius, damage, minFraction, knockback, owner) => blastZombies(state, x, z, radius, damage, minFraction, knockback, owner, true));
   updateZombies(state, dt);
   if (defence) updateTurrets(state, dt);
   updateProjectiles(state, dt);
@@ -921,8 +925,10 @@ function updateZombies(state: GameState, dt: number): void {
       : dist > reach * 0.9
         ? 1
         : 0;
-    scratch.x = z.x + (dx * advance * z.speed + sx * z.speed) * dt;
-    scratch.z = z.z + (dz * advance * z.speed + sz * z.speed) * dt;
+    // Spikes slow an enemy standing on them (checked only when some exist).
+    const spd = state.traps.length > 0 ? z.speed * trapSlow(state.traps, z.x, z.z) : z.speed;
+    scratch.x = z.x + (dx * advance * spd + sx * spd) * dt;
+    scratch.z = z.z + (dz * advance * spd + sz * spd) * dt;
     resolveWorld(state, def.radius);
     z.x = scratch.x;
     z.z = scratch.z;
@@ -1187,6 +1193,8 @@ function updateWave(state: GameState, dt: number): void {
   const bonus = clearBonus(w.number, state.difficulty);
   for (const p of state.players) if (p.connected) p.money += bonus;
   for (const st of state.structures) st.hp = Math.min(STRUCTURES[st.kind].hp, st.hp + STRUCTURES[st.kind].hp * DEFENCE.waves.healFraction);
+  // Worn spike plates recover a little too.
+  for (const st of state.traps) st.hp = Math.min(STRUCTURES[st.kind].hp, st.hp + STRUCTURES[st.kind].hp * DEFENCE.waves.healFraction);
   if (state.base) state.base.hp = Math.min(state.base.maxHp, state.base.hp + state.base.maxHp * DEFENCE.waves.baseHealFraction);
   state.events.push({ type: 'waveClear', wave: w.number, bonus });
   w.number++;

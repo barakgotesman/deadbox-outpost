@@ -84,6 +84,7 @@ export function createState(seed: number, playerCount = 1, mode: GameMode = 'cla
     difficulty,
     base: defence ? { x: DEFENCE.base.x, z: DEFENCE.base.z, radius: DEFENCE.base.radius, hp: baseHp, maxHp: baseHp } : null,
     structures,
+    traps: [],
     wave: defence ? { number: 1, phase: 'build', timer: DEFENCE.waves.firstBreakSeconds * dc.breakTime, toSpawn: 0, spawnTimer: 0 } : null,
     tick: 0,
     time: 0,

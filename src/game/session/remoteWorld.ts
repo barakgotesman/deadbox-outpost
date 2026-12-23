@@ -20,6 +20,7 @@ export class RemoteWorld {
     difficulty: DEFAULT_DIFFICULTY,
     base: null,
     structures: [],
+    traps: [],
     wave: null,
     tick: 0,
     time: 0,
@@ -119,6 +120,7 @@ export class RemoteWorld {
     s.base = msg.base ? { ...msg.base } : null;
     s.wave = msg.wave ? { ...msg.wave } : null;
     s.structures = msg.structures.map((st): Structure => ({ ...st, cooldown: 0 }));
+    s.traps = msg.traps.map((st): Structure => ({ ...st, cooldown: 0 }));
 
     const zombies: Zombie[] = [];
     for (const [id, kindIndex, x, z, hp, charge] of msg.zombies) {

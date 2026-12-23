@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BUILD_ORDER, type BuildKind } from '../config/defence';
+import { BUILD_ORDER, STRUCTURE_ORDER, type BuildKind, type StructureKind } from '../config/defence';
 import { DIFFICULTY_ORDER, type Difficulty } from '../config/difficulty';
 import { ENEMIES, WEAPON_ORDER, type EnemyKind, type WeaponId } from '../config/game';
 import { NET } from '../config/net';
@@ -14,7 +14,7 @@ export const ENEMY_KIND_ORDER = Object.keys(ENEMIES) as EnemyKind[];
 const difficultySchema = z.enum(DIFFICULTY_ORDER as [Difficulty, ...Difficulty[]]);
 const modeSchema = z.enum(['classic', 'defence']);
 const buildKindSchema = z.enum(BUILD_ORDER as [BuildKind, ...BuildKind[]]);
-const structureKindSchema = z.enum(['barricade', 'mgTurret', 'rocketTurret']);
+const structureKindSchema = z.enum(STRUCTURE_ORDER as [StructureKind, ...StructureKind[]]);
 
 /** A one-shot Defence action; the simulation re-validates range, money, space and ownership. */
 export const buildCommandSchema = z.discriminatedUnion('kind', [
@@ -179,27 +179,41 @@ export const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('playerHurt'), player: z.number().int(), amount: finite, fromX: finite, fromZ: finite }),
   z.object({ type: z.literal('enemyHit'), zombie: z.number().int() }),
   z.object({ type: z.literal('revive'), player: z.number().int(), x: finite, z: finite }),
-  z.object({ type: z.literal('built'), player: z.number().int(), structure: z.enum(['barricade', 'mgTurret', 'rocketTurret', 'barrel']), x: finite, z: finite }),
+  z.object({ type: z.literal('built'), player: z.number().int(), structure: buildKindSchema, x: finite, z: finite }),
   z.object({ type: z.literal('sold'), player: z.number().int(), x: finite, z: finite, refund: finite }),
   z.object({ type: z.literal('repaired'), player: z.number().int(), x: finite, z: finite }),
   z.object({ type: z.literal('structureHit'), x: finite, z: finite, base: z.boolean() }),
-  z.object({ type: z.literal('structureDestroyed'), structure: z.enum(['barricade', 'mgTurret', 'rocketTurret', 'base']), x: finite, z: finite }),
+  z.object({ type: z.literal('structureDestroyed'), structure: z.union([structureKindSchema, z.literal('base')]), x: finite, z: finite }),
   z.object({
     type: z.literal('turretShot'),
-    structure: z.enum(['barricade', 'mgTurret', 'rocketTurret']),
+    structure: structureKindSchema,
     fromX: finite,
     fromZ: finite,
     toX: finite,
     toZ: finite,
     angle: finite,
   }),
-  z.object({ type: z.literal('turretOverheat'), structure: z.enum(['barricade', 'mgTurret', 'rocketTurret']), x: finite, z: finite }),
+  z.object({ type: z.literal('turretOverheat'), structure: structureKindSchema, x: finite, z: finite }),
   z.object({ type: z.literal('rocket'), fromX: finite, fromZ: finite, toX: finite, toZ: finite }),
   z.object({ type: z.literal('waveStart'), wave: z.number().int() }),
   z.object({ type: z.literal('waveClear'), wave: z.number().int(), bonus: finite }),
   z.object({ type: z.literal('respawn'), player: z.number().int(), x: finite, z: finite }),
   z.object({ type: z.literal('gameOver') }),
 ]);
+
+/** One structure or trap in a snapshot. */
+const snapStructureSchema = z.object({
+  id: z.number().int(),
+  kind: structureKindSchema,
+  x: finite,
+  z: finite,
+  radius: finite,
+  hp: finite,
+  owner: z.number().int(),
+  angle: finite,
+  heat: finite,
+  overheated: z.boolean(),
+});
 
 /**
  * Full authoritative state of the world. Enemies and projectiles are positional tuples to keep the
@@ -216,22 +230,9 @@ export const snapshotSchema = z.object({
   /** Defence: the base house, wave progress and the structures built so far (null / empty in Classic). */
   base: z.object({ x: finite, z: finite, radius: finite, hp: finite, maxHp: finite }).nullable(),
   wave: z.object({ number: z.number().int(), phase: z.enum(['build', 'combat']), timer: finite, toSpawn: z.number().int(), spawnTimer: finite }).nullable(),
-  structures: z
-    .array(
-      z.object({
-        id: z.number().int(),
-        kind: structureKindSchema,
-        x: finite,
-        z: finite,
-        radius: finite,
-        hp: finite,
-        owner: z.number().int(),
-        angle: finite,
-        heat: finite,
-        overheated: z.boolean(),
-      }),
-    )
-    .max(300),
+  structures: z.array(snapStructureSchema).max(300),
+  /** Defence: floor traps (spikes and mines); same shape as a structure. */
+  traps: z.array(snapStructureSchema).max(150),
   players: z.array(snapPlayerSchema).max(NET.maxPlayers),
   zombies: z.array(z.tuple([z.number().int(), z.number().int().min(0), finite, finite, finite, finite])).max(400),
   projectiles: z.array(z.tuple([z.number().int(), finite, finite, finite, finite, finite])).max(200),

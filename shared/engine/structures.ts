@@ -1,4 +1,4 @@
-import { BARREL_BUILD, DEFENCE, STRUCTURES, type BuildKind } from '../config/defence';
+import { BARREL_BUILD, DEFENCE, STRUCTURES, TRAPS, isTrapKind, type BuildKind } from '../config/defence';
 import { ARENA_HALF_SIZE, BARRELS, PLAYER } from '../config/game';
 import type { BuildCommand, GameState, Player, Structure } from '../state/types';
 import { OBSTACLES } from './arena';
@@ -35,9 +35,9 @@ export function canPlace(state: GameState, player: Player, kind: BuildKind, x: n
   if (!def) return { ok: false, reason: 'unknown' };
   if (state.mode !== 'defence' || !state.base) return { ok: false, reason: 'mode' };
   if (player.hp <= 0) return { ok: false, reason: 'dead' };
-  if (isBarrel ? boughtBarrels(state) >= DEFENCE.maxBoughtBarrels : state.structures.length >= DEFENCE.maxStructures) {
-    return { ok: false, reason: 'limit' };
-  }
+  const trap = isTrapKind(kind);
+  const full = isBarrel ? boughtBarrels(state) >= DEFENCE.maxBoughtBarrels : trap ? state.traps.length >= DEFENCE.maxTraps : state.structures.length >= DEFENCE.maxStructures;
+  if (full) return { ok: false, reason: 'limit' };
   if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'invalid' };
   const sx = snapToGrid(x);
   const sz = snapToGrid(z);
@@ -50,9 +50,12 @@ export function canPlace(state: GameState, player: Player, kind: BuildKind, x: n
   for (const b of state.barrels) if (b.fuse !== -2 && Math.hypot(sx - b.x, sz - b.z) < b.radius + def.radius) return { ok: false, reason: 'blocked' };
   // One structure per grid cell. Neighbours are allowed to overlap slightly, which is how a row of barricades seals.
   for (const s of state.structures) if (Math.hypot(sx - s.x, sz - s.z) < DEFENCE.gridSize * 0.9) return { ok: false, reason: 'blocked' };
-  // Nobody may be standing where it would appear.
-  for (const p of state.players) {
-    if (p.hp > 0 && Math.hypot(sx - p.x, sz - p.z) < PLAYER.radius + def.radius) return { ok: false, reason: 'blocked' };
+  for (const s of state.traps) if (Math.hypot(sx - s.x, sz - s.z) < DEFENCE.gridSize * 0.9) return { ok: false, reason: 'blocked' };
+  // Nobody may be standing where something solid would appear. A floor trap is flat and walked over, so it is fine.
+  if (!trap) {
+    for (const p of state.players) {
+      if (p.hp > 0 && Math.hypot(sx - p.x, sz - p.z) < PLAYER.radius + def.radius) return { ok: false, reason: 'blocked' };
+    }
   }
   // Free placements won from loot are spent before any money.
   const free = (player.buildStock?.[kind] ?? 0) > 0;
@@ -91,7 +94,7 @@ export function applyBuild(state: GameState, player: Player, cmd: BuildCommand):
         return;
       }
       const def = STRUCTURES[cmd.structure];
-      state.structures.push({
+      const placed = {
         id: state.nextId++,
         kind: cmd.structure,
         x: r.x,
@@ -99,22 +102,24 @@ export function applyBuild(state: GameState, player: Player, cmd: BuildCommand):
         radius: def.radius,
         hp: def.hp,
         owner: player.id,
-        // A new turret takes a moment to spin up before its first shot.
-        cooldown: 0.6,
+        // A new turret takes a moment to spin up before its first shot; a new mine takes a moment to arm.
+        cooldown: cmd.structure === 'mine' ? TRAPS.mine.armSeconds : 0.6,
         angle: 0,
         heat: 0,
         overheated: false,
-      });
+      };
+      (isTrapKind(cmd.structure) ? state.traps : state.structures).push(placed);
       state.events.push({ type: 'built', player: player.id, structure: cmd.structure, x: r.x, z: r.z });
       return;
     }
     case 'sell': {
-      const s = state.structures.find((o) => o.id === cmd.id);
+      const list = state.structures.some((o) => o.id === cmd.id) ? state.structures : state.traps;
+      const s = list.find((o) => o.id === cmd.id);
       // Only the builder can sell, and only when standing close.
       if (!s || s.owner !== player.id || !withinReach(player, s)) return;
       const refund = Math.floor(STRUCTURES[s.kind].cost * DEFENCE.sellRefund);
       player.money += refund;
-      state.structures.splice(state.structures.indexOf(s), 1);
+      list.splice(list.indexOf(s), 1);
       state.events.push({ type: 'sold', player: player.id, x: s.x, z: s.z, refund });
       return;
     }
@@ -149,7 +154,7 @@ function withinReach(player: Player, c: { x: number; z: number; radius: number }
  * @param id Structure id (anything that is not a structure, including the base, is ignored).
  */
 function repair(state: GameState, player: Player, id: number): void {
-  const target: Structure | undefined = state.structures.find((o) => o.id === id);
+  const target: Structure | undefined = state.structures.find((o) => o.id === id) ?? state.traps.find((o) => o.id === id);
   if (!target || !withinReach(player, target)) return;
   const maxHp = STRUCTURES[target.kind].hp;
   const missing = maxHp - target.hp;

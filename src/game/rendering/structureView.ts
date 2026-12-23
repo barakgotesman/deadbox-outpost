@@ -129,11 +129,12 @@ export class StructureView {
   /**
    * Writes every instance for this frame and emits smoke for damaged structures.
    * @param structures Simulation structures.
+   * @param traps Floor traps (spikes and mines), drawn the same way but flat, with no shadow.
    * @param shadows Soft building shadows (begin/end owned by the caller).
    * @param time Render time in seconds (for the build pop).
    * @param dt Frame delta in seconds (for turret turning and smoke rates).
    */
-  update(structures: readonly Structure[], shadows: StructureShadows, time: number, dt: number): void {
+  update(structures: readonly Structure[], traps: readonly Structure[], shadows: StructureShadows, time: number, dt: number): void {
     const counts = new Map<StructureKind, number>();
     const crackCounts = new Map<StructureKind, number[]>();
     for (const kind of STRUCTURE_ORDER) {
@@ -141,15 +142,19 @@ export class StructureView {
       crackCounts.set(kind, [0, 0, 0]);
     }
     const live = new Set<number>();
-    for (const st of structures) {
-      live.add(st.id);
-      const index = counts.get(st.kind) ?? 0;
-      if (index >= CAPACITY) continue;
-      counts.set(st.kind, index + 1);
-      this.drawOne(st, index, crackCounts.get(st.kind) ?? [0, 0, 0], time, dt);
-      // Barricades are wide and low; turrets are a narrow tower. Both throw a soft shadow away from the sun.
-      const wide = st.kind === 'barricade';
-      shadows.add(st.x, st.z, wide ? 1.8 : 1.1, wide ? 1.6 : 1.1, STRUCTURE_TOP[st.kind]);
+    for (const list of [structures, traps]) {
+      for (const st of list) {
+        live.add(st.id);
+        const index = counts.get(st.kind) ?? 0;
+        if (index >= CAPACITY) continue;
+        counts.set(st.kind, index + 1);
+        this.drawOne(st, index, crackCounts.get(st.kind) ?? [0, 0, 0], time, dt);
+        // Barricades are wide and low; turrets are a narrow tower. Both throw a soft shadow away from the sun.
+        // A floor trap is flat and casts none.
+        if (list === traps) continue;
+        const wide = st.kind === 'barricade';
+        shadows.add(st.x, st.z, wide ? 1.8 : 1.1, wide ? 1.6 : 1.1, STRUCTURE_TOP[st.kind]);
+      }
     }
     for (const kind of STRUCTURE_ORDER) {
       for (const l of this.layers.get(kind) ?? []) {
@@ -184,6 +189,7 @@ export class StructureView {
    */
   private drawOne(st: Structure, index: number, crackCount: number[], time: number, dt: number): void {
     const def = STRUCTURES[st.kind];
+    // Spikes wear down like damage (they smoke and crack as they run out); a mine is either whole or gone.
     const damage = Math.max(0, Math.min(1, 1 - st.hp / def.hp));
     // Newly built structures pop in; ones that were already standing when the view started just appear.
     let born = this.born.get(st.id);
@@ -243,7 +249,8 @@ export class StructureView {
    * @param dt Frame delta in seconds.
    */
   private emitSteam(st: Structure, head: number, dt: number): void {
-    if (st.kind === 'barricade' || st.heat < 0.6) return;
+    // Only turrets steam (a mine's `heat` just means it is armed).
+    if ((st.kind !== 'mgTurret' && st.kind !== 'rocketTurret') || st.heat < 0.6) return;
     const rate = st.overheated ? 9 : 2;
     if (Math.random() >= rate * dt) return;
     const reach = st.kind === 'mgTurret' ? 1.2 : 1.5;

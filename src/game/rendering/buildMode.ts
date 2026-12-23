@@ -81,7 +81,7 @@ export class BuildMode {
     if (tool === 'repair' || tool === 'sell') {
       this.info = null;
       let best = FOCUS_REACH;
-      for (const st of state.structures) {
+      for (const st of [...state.structures, ...state.traps]) {
         if (tool === 'sell' && st.owner !== local.id) continue;
         const d = Math.hypot(st.x - at.x, st.z - at.z) - st.radius;
         if (d < best) {

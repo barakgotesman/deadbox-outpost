@@ -75,6 +75,23 @@ export const STRUCTURE_PARTS: Readonly<Record<StructureKind, readonly StructPart
     { size: [0.06, 0.55, 0.06], pos: [-0.4, 2.8, -0.3], color: 0x2a2c2e, head: true },
     { size: [0.4, 0.06, 0.3], pos: [-0.4, 3.08, -0.3], color: 0xb8bcc0, head: true },
   ],
+  // Spikes: a low steel plate with a hazard edge and five bright spikes. Flat enough that enemies and bullets pass over it.
+  spikes: [
+    { size: [1.6, 0.1, 1.6], pos: [0, 0.05, 0], color: 0x3a3d40 },
+    { size: [1.7, 0.06, 0.14], pos: [0, 0.11, 0.78], color: 0xe0b020 },
+    { size: [1.7, 0.06, 0.14], pos: [0, 0.11, -0.78], color: 0xe0b020 },
+    { size: [0.2, 0.42, 0.2], pos: [-0.42, 0.31, -0.42], color: 0xc9ced3 },
+    { size: [0.2, 0.42, 0.2], pos: [0.42, 0.31, -0.42], color: 0xc9ced3 },
+    { size: [0.2, 0.42, 0.2], pos: [-0.42, 0.31, 0.42], color: 0xc9ced3 },
+    { size: [0.2, 0.42, 0.2], pos: [0.42, 0.31, 0.42], color: 0xc9ced3 },
+    { size: [0.24, 0.55, 0.24], pos: [0, 0.37, 0], color: 0xe3e7ea },
+  ],
+  // Mine: a flat dark disc with a plate and a red beacon that glows once it is armed (the `hot` part).
+  mine: [
+    { size: [0.9, 0.14, 0.9], pos: [0, 0.07, 0], color: 0x3b4036 },
+    { size: [0.56, 0.08, 0.56], pos: [0, 0.18, 0], color: 0x5a604f },
+    { size: [0.18, 0.1, 0.18], pos: [0, 0.27, 0], color: 0x4a1410, hot: true },
+  ],
 };
 
 /** Box layout of a bought barrel (matches the map barrels: red drum, yellow band, dark lid). Not a structure: it lives in `state.barrels`. */
@@ -85,7 +102,7 @@ export const BARREL_PARTS: readonly StructPart[] = [
 ];
 
 /** Height (m) of the top of each structure; smoke rises from here. */
-export const STRUCTURE_TOP: Readonly<Record<StructureKind, number>> = { barricade: 0.9, mgTurret: 2.0, rocketTurret: 2.75 };
+export const STRUCTURE_TOP: Readonly<Record<StructureKind, number>> = { barricade: 0.9, mgTurret: 2.0, rocketTurret: 2.75, spikes: 0.6, mine: 0.3 };
 
 /**
  * The base: a fortified survival shelter, centred on the base position with the door toward +Z. Weathered concrete

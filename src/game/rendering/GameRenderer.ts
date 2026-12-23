@@ -520,7 +520,7 @@ export class GameRenderer {
       const alive = pl.hp > 0;
       // A downed player stays on the field, curled up, until revived or bled out.
       rig.setVisible(alive || pl.downed);
-      rig.setDowned(pl.downed && !alive, pl.reviveProgress);
+      rig.setDowned(pl.downed && !alive, pl.reviveProgress, pl.bleed / REVIVE.bleedOutSec);
       if (!alive && !pl.downed) {
         if (pl.id !== this.localId) tags.push({ id: pl.id, sx: 0, sy: 0, hp: 0, alive: false });
         continue;
@@ -554,7 +554,7 @@ export class GameRenderer {
     const soft = this.structureShadows;
     if (soft && this.structureView && this.baseView) {
       soft.begin();
-      this.structureView.update(state.structures, soft, this.time, dt);
+      this.structureView.update(state.structures, state.traps, soft, this.time, dt);
       this.baseView.update(state.base, soft, dt);
       soft.end();
     }

@@ -53,7 +53,7 @@ function play(id: DemoId): Outcome {
 
 describe('Field guide demo clips', () => {
   it('has a clip for every enemy and every Defence building', () => {
-    expect([...DEMO_IDS].sort()).toEqual(['barrel', 'barricade', 'base', 'flicker', 'heavy', 'lobber', 'mgTurret', 'rocketTurret', 'runner', 'walker'].sort());
+    expect([...DEMO_IDS].sort()).toEqual(['barrel', 'barricade', 'base', 'flicker', 'heavy', 'lobber', 'mgTurret', 'mine', 'rocketTurret', 'runner', 'spikes', 'walker'].sort());
   });
 
   it.each(DEMO_IDS)('%s plays through without ending the run or throwing', (id) => {

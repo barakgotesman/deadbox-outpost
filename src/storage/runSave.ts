@@ -18,6 +18,8 @@ const enemyKind = z.enum(Object.keys(ENEMIES) as [EnemyKind, ...EnemyKind[]]);
 const structureKind = z.enum(STRUCTURE_ORDER as [StructureKind, ...StructureKind[]]);
 /** Upper bound on saved structures; rejects absurd or tampered payloads. */
 const MAX_SAVED_STRUCTURES = 200;
+/** Upper bound on saved floor traps. */
+const MAX_SAVED_TRAPS = 100;
 
 /** Zod schema of a saved run; mirrors `GameState` minus transient events. */
 const runSchema = z.object({
@@ -32,6 +34,10 @@ const runSchema = z.object({
     structures: z
       .array(z.object({ id: num, kind: structureKind, x: num, z: num, radius: num, hp: num, owner: num, cooldown: num.default(0), angle: num.default(0), heat: num.default(0), overheated: z.boolean().default(false) }))
       .max(MAX_SAVED_STRUCTURES)
+      .default([]),
+    traps: z
+      .array(z.object({ id: num, kind: structureKind, x: num, z: num, radius: num, hp: num, owner: num, cooldown: num.default(0), angle: num.default(0), heat: num.default(0), overheated: z.boolean().default(false) }))
+      .max(MAX_SAVED_TRAPS)
       .default([]),
     wave: z
       .object({ number: num, phase: z.enum(['build', 'combat']), timer: num, toSpawn: num, spawnTimer: num })

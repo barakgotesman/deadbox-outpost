@@ -77,7 +77,7 @@ function ToolCard({ option, selected, onPick }: ToolCardProps) {
     <button
       onClick={onPick}
       aria-pressed={selected}
-      className={`flex h-[78px] w-[84px] flex-col items-center justify-center border-[3px] px-1 shadow-crate active:translate-y-0.5 ${
+      className={`flex h-[78px] w-[72px] flex-col items-center justify-center border-[3px] px-1 shadow-crate active:translate-y-0.5 ${
         selected ? 'border-hazard bg-ink-800' : 'border-black bg-ink-900/95'
       }`}
     >

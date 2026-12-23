@@ -3,7 +3,7 @@ import { COOP } from './game';
 /** Network tuning shared by the host and the browser client. */
 export const NET = {
   /** Bump when the message contract changes; mismatched clients get a clear error. */
-  protocolVersion: 6,
+  protocolVersion: 7,
   maxPlayers: COOP.maxPlayers,
   /** Longest display name (characters). */
   nameMaxLength: 16,

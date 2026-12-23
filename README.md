@@ -51,7 +51,7 @@ Press **Play** and choose **Play alone**, **Host a game** or **Join a game**. Ho
 
 ## Defence mode
 
-Pick **Defence** from the mode dialog when starting a new game. Waves of zombies march on the outpost in the middle of the map; if it falls, the run is over. Kills pay money (yours alone), and you spend it on barricades, machine-gun turrets, rocket turrets and explosive barrels, anywhere on the map within reach of your character (desktop: `X` enters build mode and `Z` returns to guns, `1`-`4` pick a building, `V` sells; phone: the Build button and a drag-to-place tray). Turrets overheat and need to cool, buildings show damage as cracks and smoke (no health bars), and the base cannot be repaired. All numbers live in `shared/config/defence.ts`. Defence is single-player for now; LAN co-op for it is the next step (design in `docs/protocol.md`).
+Pick **Defence** from the mode dialog when starting a new game. Waves of zombies march on the outpost in the middle of the map; if it falls, the run is over. Kills pay money (yours alone), and you spend it on barricades, machine-gun turrets, rocket turrets, explosive barrels and floor traps (spikes and mines), anywhere on the map within reach of your character (desktop: `X` enters build mode and `Z` returns to guns, `1`-`6` pick a building, `V` sells; phone: the Build button and a drag-to-place tray). Turrets overheat and need to cool, buildings show damage as cracks and smoke (no health bars), and the base cannot be repaired. All numbers live in `shared/config/defence.ts`. Defence is single-player for now; LAN co-op for it is the next step (design in `docs/protocol.md`).
 
 ## Developer URL flags
 

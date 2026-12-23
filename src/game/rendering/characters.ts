@@ -9,6 +9,10 @@ import {
   type Scene,
 } from 'three';
 import { REVIVE, WEAPONS, type WeaponId } from '../../../shared/config/game';
+import { reviveLook } from './reviveRing';
+
+/** Height (m) of the revive zone above the ground: clear of the terrain and the blood decals so nothing flickers through it. */
+const ZONE_LIFT = 0.1;
 import type { PlayerColors } from '../../../shared/config/render';
 import type { Disposables } from './disposables';
 import { createWeaponModels, type WeaponModel } from './weaponModels';
@@ -25,11 +29,15 @@ export class PlayerRig {
   private readonly flash: Mesh;
   private flashTime = 0;
   /** Ground marker of the revive zone: outline, progress fill and rising "+" motes (shown only while downed). */
+  private readonly zonePad: Mesh;
+  private readonly zoneOutline: Mesh;
   private readonly zoneRing: Mesh;
   private readonly zoneFill: Mesh;
   private readonly motes: Mesh[] = [];
   private downed = false;
   private reviveProgress = 0;
+  /** Share of the bleed-out time still left, 0..1 (drives the ring colour). */
+  private bleedFraction = 1;
 
   /**
    * @param scene Scene to add the rig to.
@@ -100,21 +108,34 @@ export class PlayerRig {
     scene.add(this.group, ring);
     this.ring = ring;
 
-    // Revive zone: a green outline the size of the real zone, a disc that fills as the revive progresses,
-    // and a few "+" motes that float up while a teammate is healing.
+    // Revive zone, the size of the real one. It has to read on bright grass, so it is a dark pad (the area), a thick
+    // bright ring (amber, red when time is short, green while reviving), a black outline for contrast, and a bright
+    // disc that fills as the revive progresses. Lifted clear of the ground and the blood decals.
+    this.zonePad = new Mesh(
+      d.track(new CircleGeometry(REVIVE.radius, 48).rotateX(-Math.PI / 2)),
+      d.track(new MeshBasicMaterial({ color: 0x0b0f0a, transparent: true, opacity: 0.38, depthWrite: false })),
+    );
+    this.zoneOutline = new Mesh(
+      d.track(new RingGeometry(REVIVE.radius + 0.02, REVIVE.radius + 0.16, 48).rotateX(-Math.PI / 2)),
+      d.track(new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false })),
+    );
     this.zoneRing = new Mesh(
-      d.track(new RingGeometry(REVIVE.radius - 0.08, REVIVE.radius, 40).rotateX(-Math.PI / 2)),
-      d.track(new MeshBasicMaterial({ color: 0x7dff9a, transparent: true, opacity: 0.8, depthWrite: false })),
+      d.track(new RingGeometry(REVIVE.radius - 0.24, REVIVE.radius, 48).rotateX(-Math.PI / 2)),
+      d.track(new MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.9, depthWrite: false })),
     );
     this.zoneFill = new Mesh(
-      d.track(new CircleGeometry(REVIVE.radius, 40).rotateX(-Math.PI / 2)),
-      d.track(new MeshBasicMaterial({ color: 0x4dff7a, transparent: true, opacity: 0.35, depthWrite: false })),
+      d.track(new CircleGeometry(REVIVE.radius - 0.24, 48).rotateX(-Math.PI / 2)),
+      d.track(new MeshBasicMaterial({ color: 0xc8ffd2, transparent: true, opacity: 0.5, depthWrite: false })),
     );
-    this.zoneRing.position.y = 0.05;
-    this.zoneFill.position.y = 0.045;
-    this.zoneRing.visible = false;
-    this.zoneFill.visible = false;
-    scene.add(this.zoneRing, this.zoneFill);
+    this.zonePad.position.y = ZONE_LIFT;
+    this.zoneFill.position.y = ZONE_LIFT + 0.005;
+    this.zoneOutline.position.y = ZONE_LIFT + 0.01;
+    this.zoneRing.position.y = ZONE_LIFT + 0.015;
+    for (const m of [this.zonePad, this.zoneOutline, this.zoneRing, this.zoneFill]) {
+      m.visible = false;
+      m.renderOrder = 2;
+    }
+    scene.add(this.zonePad, this.zoneOutline, this.zoneRing, this.zoneFill);
     const moteGeo = d.track(new BoxGeometry(0.14, 0.14, 0.14));
     const moteMat = d.track(new MeshBasicMaterial({ color: 0xb6ffc8 }));
     for (let i = 0; i < 4; i++) {
@@ -143,10 +164,14 @@ export class PlayerRig {
    * Switches between standing and the curled-up "downed" pose, and drives the revive-zone marker.
    * @param downed True while the player is down and waiting for a revive.
    * @param progress Revive progress 0..1 (fills the zone and starts the healing motes when above 0).
+   * @param bleedFraction Share of the bleed-out time still left, 0..1 (the ring turns red when it runs low).
    */
-  setDowned(downed: boolean, progress: number): void {
+  setDowned(downed: boolean, progress: number, bleedFraction = 1): void {
     this.downed = downed;
     this.reviveProgress = progress;
+    this.bleedFraction = bleedFraction;
+    this.zonePad.visible = downed;
+    this.zoneOutline.visible = downed;
     this.zoneRing.visible = downed;
     this.zoneFill.visible = downed && progress > 0;
     if (!downed || progress <= 0) for (const m of this.motes) m.visible = false;
@@ -220,9 +245,14 @@ export class PlayerRig {
    */
   private updateRevivePose(x: number, z: number, time: number): void {
     if (!this.downed) return;
-    this.zoneRing.position.set(x, 0.05, z);
-    this.zoneFill.position.set(x, 0.045, z);
-    (this.zoneRing.material as MeshBasicMaterial).opacity = 0.55 + Math.sin(time * 5) * 0.25;
+    this.zonePad.position.set(x, ZONE_LIFT, z);
+    this.zoneFill.position.set(x, ZONE_LIFT + 0.005, z);
+    this.zoneOutline.position.set(x, ZONE_LIFT + 0.01, z);
+    this.zoneRing.position.set(x, ZONE_LIFT + 0.015, z);
+    const look = reviveLook(this.reviveProgress, this.bleedFraction, time);
+    const mat = this.zoneRing.material as MeshBasicMaterial;
+    mat.color.setHex(look.color);
+    mat.opacity = look.opacity;
     this.zoneFill.scale.setScalar(Math.max(0.001, this.reviveProgress));
     if (this.reviveProgress <= 0) return;
     // Each mote rises from the player's body, offset in phase so there is always one in the air.

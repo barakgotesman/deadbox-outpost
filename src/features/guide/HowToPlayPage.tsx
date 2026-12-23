@@ -1,4 +1,4 @@
-import { DEFENCE, STRUCTURES } from '../../../shared/config/defence';
+import { DEFENCE, STRUCTURES, TRAPS } from '../../../shared/config/defence';
 import { AUTO_AIM, BARRELS, COMBO, PICKUPS, PLAYER, REVIVE, UNLOCKS, WEAPONS } from '../../../shared/config/game';
 import { useDeviceMode } from '../../hooks/useDeviceMode';
 import { Key, Section, type GuideDevice } from './GuideBits';
@@ -94,10 +94,12 @@ function Building({ device }: DeviceProps) {
         <Key>1</Key>
         <Key>2</Key>
         <Key>3</Key>
-        <Key>4</Key>: choose a barricade, machine-gun turret, rocket turret or explosive barrel. A green preview follows the mouse; it turns red where it cannot go.
+        <Key>4</Key>
+        <Key>5</Key>
+        <Key>6</Key>: choose a barricade, machine-gun turret, rocket turret, explosive barrel, spike trap or mine. A green preview follows the mouse; it turns red where it cannot go.
       </li>
       <li>
-        <Key>Left button</Key>: place it anywhere on the map within reach of your character. Free placements won from loot are used first. Hold and drag to lay a whole row of barricades.
+        <Key>Left button</Key>: place it anywhere on the map within reach of your character. Free placements won from loot are used first. Hold and drag to lay a whole row of barricades, spikes or mines.
       </li>
       <li>
         <Key>R</Key>: repair tool. <Key>V</Key>: sell tool. Click the building you point at.
@@ -214,6 +216,11 @@ export function HowToPlayPage() {
             Turrets overheat. A machine gun fires about {Math.ceil(1 / STRUCTURES.mgTurret.heatPerShot)} shots, then goes quiet and steams while it cools; a rocket turret
             fires {Math.ceil(1 / STRUCTURES.rocketTurret.heatPerShot)} rockets and then has to reload. Several turrets cover for each other.
           </li>
+          <li>
+            <b>Traps</b> are flat and walked over, so they never block you or the enemies. <b>Spikes</b> (${STRUCTURES.spikes.cost}) hurt and slow every enemy standing on them
+            and wear out as they work. A <b>mine</b> (${STRUCTURES.mine.cost}) arms after {TRAPS.mine.armSeconds} seconds, then goes off under the first enemy that comes near and hurts the
+            whole crowd; it is used up. Lay them in a line across the path to funnel and wear down a horde. Your team is never hurt by them, and their kills pay you money.
+          </li>
           <li>Buildings show damage as cracks, soot and smoke instead of health bars. You can repair them for money, but the base cannot be repaired.</li>
         </ul>
       </Section>
@@ -222,6 +229,10 @@ export function HowToPlayPage() {
         <p>
           On the same Wi-Fi or network, up to four players can fight the same horde, on any mix of computers and phones. If a teammate goes down, a friend can stand
           next to them for {REVIVE.durationSec} seconds to bring them back once per run. See <b>Game modes</b> for the rules.
+        </p>
+        <p className="text-bone-dim">
+          A teammate who is out of view gets an icon on the edge of your screen pointing at them. <b>Ping</b> to point things out: tap <Key>Q</Key> (or the middle mouse
+          button) to mark the spot under your cursor, hold it to choose Look here, Danger or Help. On a phone, press the <b>Ping</b> button, then tap the map.
         </p>
       </Section>
     </>

@@ -39,7 +39,7 @@ export function ModesPage() {
             too, but only your own shooting builds your combo and unlocks guns.
           </li>
           <li>
-            <b>Build:</b> barricade ${STRUCTURES.barricade.cost}, machine-gun turret ${STRUCTURES.mgTurret.cost}, rocket turret ${STRUCTURES.rocketTurret.cost}, explosive barrel ${BARREL_BUILD.cost}. Place them anywhere on the map within {DEFENCE.buildReach} m of your
+            <b>Build:</b> barricade ${STRUCTURES.barricade.cost}, machine-gun turret ${STRUCTURES.mgTurret.cost}, rocket turret ${STRUCTURES.rocketTurret.cost}, explosive barrel ${BARREL_BUILD.cost}, spikes ${STRUCTURES.spikes.cost}, mine ${STRUCTURES.mine.cost}. Place them anywhere on the map within {DEFENCE.buildReach} m of your
             character (press <b>X</b> for build mode, <b>Z</b> for guns). Zombies sometimes drop free placements. You can repair or sell structures. See the <b>Structures</b> page for details.
           </li>
           <li>
