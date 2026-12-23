@@ -9,6 +9,6 @@ Everything else in the game (models, textures, HUD art, title scene) is original
 
 ## Audio
 
-All sound effects and both music loops in `public/audio/` are original and procedural. They are synthesized (noise, oscillators, envelopes) by `scripts/generate-sounds.mjs` with a seeded random generator, so `npm run generate:sounds` reproduces them byte for byte. No third-party audio is used.
+All sound effects, the heartbeat and the music loops in `public/audio/` are original and procedural. The battle music is three layers of equal length (`music_battle_calm`, `_pulse`, `_peak`) that play in sync and are mixed by how many enemies are close (`src/services/audio/adaptiveAudio.ts`); `heartbeat.wav` loops while health is low. They are synthesized (noise, oscillators, envelopes) by `scripts/generate-sounds.mjs` with a seeded random generator, so `npm run generate:sounds` reproduces them byte for byte. No third-party audio is used.
 
 Playback uses [howler.js](https://howlerjs.com/) (MIT licence, no attribution required), wrapped by `src/services/audio/`.

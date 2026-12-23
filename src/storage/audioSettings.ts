@@ -10,6 +10,8 @@ const audioSchema = z.object({
   sfx: z.number().min(0).max(1),
   music: z.number().min(0).max(1),
   muted: z.boolean(),
+  // Added with the low-health audio; older saves keep it on.
+  lowHealthFx: z.boolean().default(true),
 });
 
 /** Player-chosen audio levels. */
@@ -20,6 +22,8 @@ export interface AudioSettings {
   music: number;
   /** Everything silent, without losing the volume levels. */
   muted: boolean;
+  /** Heartbeat and muffled sound at low health (and after a big hit). Off for players who find it uncomfortable. */
+  lowHealthFx: boolean;
 }
 
 /**
@@ -32,8 +36,8 @@ export function loadAudioSettings(): AudioSettings {
     if (!raw) return { ...AUDIO.defaults };
     const parsed = audioSchema.safeParse(JSON.parse(raw));
     if (!parsed.success) return { ...AUDIO.defaults };
-    const { sfx, music, muted } = parsed.data;
-    return { sfx, music, muted };
+    const { sfx, music, muted, lowHealthFx } = parsed.data;
+    return { sfx, music, muted, lowHealthFx };
   } catch (e) {
     console.warn('Could not read the audio settings', e);
     return { ...AUDIO.defaults };

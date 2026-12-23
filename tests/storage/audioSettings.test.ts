@@ -25,8 +25,13 @@ describe('audio settings', () => {
   });
 
   it('round-trips saved settings', () => {
-    saveAudioSettings({ sfx: 0.2, music: 0.9, muted: true });
-    expect(loadAudioSettings()).toEqual({ sfx: 0.2, music: 0.9, muted: true });
+    saveAudioSettings({ sfx: 0.2, music: 0.9, muted: true, lowHealthFx: false });
+    expect(loadAudioSettings()).toEqual({ sfx: 0.2, music: 0.9, muted: true, lowHealthFx: false });
+  });
+
+  it('keeps the low-health effects on for saves made before the setting existed', () => {
+    store.set(KEY, JSON.stringify({ version: 1, sfx: 0.3, music: 0.4, muted: false }));
+    expect(loadAudioSettings()).toEqual({ sfx: 0.3, music: 0.4, muted: false, lowHealthFx: true });
   });
 
   it('falls back to defaults for corrupt, out-of-range or wrong-version data', () => {

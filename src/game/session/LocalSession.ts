@@ -11,6 +11,7 @@ import { DEFAULT_DIFFICULTY, type Difficulty } from '../../../shared/config/diff
 import { CROWD_CAPACITY, DEBUG_STRESS_COUNT, HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
 import { STRUCTURES } from '../../../shared/config/defence';
 import { DEV_FLAGS, DEV_MONEY } from '../../dev/flags';
+import { readAdaptiveInput } from '../../services/audio/adaptiveAudio';
 import { audio } from '../../services/audio/audioEngine';
 import { saveRun } from '../../storage/runSave';
 import { buildHudSnapshot } from './hudSnapshot';
@@ -253,6 +254,7 @@ export class LocalSession implements GameSession {
 
     this.view.draw(this.state, this.accumulator / TICK_DT, this.pendingEvents, dt);
     audio.handleEvents(this.pendingEvents, this.state.players[0] ?? null, 0);
+    audio.updateAdaptive(readAdaptiveInput(this.state, 0), dt);
 
     this.hudTimer += dt;
     const over = this.pendingEvents.some((e) => e.type === 'gameOver');

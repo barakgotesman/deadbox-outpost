@@ -83,5 +83,46 @@ export const AUDIO = {
   /** Music fade in/out time in milliseconds. */
   musicFadeMs: 900,
   /** Defaults used before the player changes anything. */
-  defaults: { sfx: 0.8, music: 0.5, muted: false },
+  defaults: { sfx: 0.8, music: 0.5, muted: false, lowHealthFx: true },
+  /**
+   * Adaptive battle music: three layers (calm, pulse, peak) fade in as more enemies are close. The calm layer
+   * always plays; the others ramp between a "from" and a "to" intensity (0..1).
+   */
+  adaptive: {
+    /** Enemies closer than this (m) to the player count toward the music's intensity. */
+    radius: 25,
+    /** Crowd weight at which the music is at full intensity (a walker weighs 1). */
+    fullAtWeight: 40,
+    /** How much each kind adds to the crowd weight. */
+    kindWeight: { walker: 1, runner: 1.2, heavy: 3, flicker: 1.2, lobber: 1 },
+    /** Seconds for the intensity to rise (fast, so a horde is felt at once) and to fall (slow, so it never flickers). */
+    riseSeconds: 0.5,
+    fallSeconds: 3,
+    /** The pulse layer (drums) fades in between these intensities. */
+    pulse: { from: 0.12, to: 0.4 },
+    /** The peak layer (arpeggio, busy hats) fades in between these intensities. */
+    peak: { from: 0.5, to: 0.85 },
+    /** Ignore intensity changes smaller than this, so layer volumes are not rewritten every frame. */
+    minStep: 0.01,
+  },
+  /** Low-health audio: a heartbeat that quickens as health falls, and a low-pass filter that muffles the mix. */
+  lowHealth: {
+    /** Health fraction below which the effects start (matches the HUD danger vignette). */
+    threshold: 0.35,
+    /** Heartbeat loudness at the lowest health (before the effects volume). */
+    heartbeatGain: 0.9,
+    /** Heartbeat speed relative to its recording (70 bpm): at the threshold and at zero health. */
+    rateMin: 1,
+    rateMax: 1.5,
+    /** Low-pass cutoff (Hz) with no danger, and at zero health. */
+    cutoffOpen: 20000,
+    cutoffClosed: 900,
+    /** A single hit of at least this much damage briefly muffles the mix, like ringing ears. */
+    hitDamage: 25,
+    hitCutoff: 600,
+    hitSeconds: 0.4,
+    /** Seconds the filter takes to follow a change in danger, and to close on a big hit. */
+    followSeconds: 0.25,
+    hitFollowSeconds: 0.03,
+  },
 } as const;

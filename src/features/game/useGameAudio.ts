@@ -13,6 +13,9 @@ export function useGameAudio(matchOver: boolean, menuOpen: boolean): void {
     else audio.playMusic('battle');
   }, [matchOver]);
 
+  // Leaving the game starts the next one calm, with an open filter and no heartbeat.
+  useEffect(() => () => audio.resetAdaptive(), []);
+
   useEffect(() => {
     audio.setDucked(menuOpen);
     return () => audio.setDucked(false);

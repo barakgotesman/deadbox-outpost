@@ -488,14 +488,21 @@ function leadNote(note, len, attack, decay) {
 }
 
 /**
- * Battle loop: driving minor-key bass, kick/snare/hat, and a sparse arpeggio. 8 bars at 128 BPM.
- * @returns {Float32Array} Samples (the loop length is exact, tails wrap around).
+ * Battle music as three layers of the same length that play in sync: the game fades them in and out with how
+ * many enemies are close, so the music swells as a horde closes in. 8 bars at 128 BPM, A minor.
+ *  - calm: eighth-note bass under a soft pad (always playing)
+ *  - pulse: kick, snare and eighth hats (a crowd is near)
+ *  - peak: the arpeggio across every bar and busy sixteenth hats (a horde is on you)
+ * All three share one gain, so playing them together is as loud as the old single track.
+ * @returns {{calm: Float32Array, pulse: Float32Array, peak: Float32Array}} Samples (loop length is exact, tails wrap).
  */
-function battleMusic() {
+function battleLayers() {
   const bpm = 128;
   const beat = 60 / bpm;
   const bars = 8;
-  const out = buf(beat * 4 * bars);
+  const calm = buf(beat * 4 * bars);
+  const pulse = buf(beat * 4 * bars);
+  const peak = buf(beat * 4 * bars);
   // Chord roots per bar (A minor: Am Am F G, Am Am Dm E).
   const roots = [33, 33, 29, 31, 33, 33, 26, 28];
   const arp = [
@@ -508,26 +515,64 @@ function battleMusic() {
     [50, 53, 57, 53],
     [52, 56, 59, 56],
   ];
+  // Same creation order as before so the seeded noise (and every file made after this) stays identical.
   const k = kick();
   const s = snare();
   const h = hat();
   for (let bar = 0; bar < bars; bar++) {
     const t0 = bar * 4 * beat;
+    // A held chord under the bass: the calm layer is not just a bass line.
+    for (const n of arp[bar].slice(0, 3)) mix(calm, leadNote(n, beat * 4.2, beat, beat * 3), t0, 0.12, true);
     for (let e = 0; e < 8; e++) {
       const at = t0 + e * (beat / 2);
       // Eighth-note bass, octave jump on the off-beats for drive.
-      mix(out, bassNote(roots[bar] + (e % 2 ? 12 : 0), beat * 0.45, 700), at, 0.5, true);
-      mix(out, h, at, e % 2 ? 0.7 : 0.45, true);
+      mix(calm, bassNote(roots[bar] + (e % 2 ? 12 : 0), beat * 0.45, 700), at, 0.5, true);
+      mix(pulse, h, at, e % 2 ? 0.7 : 0.45, true);
     }
     for (let q = 0; q < 4; q++) {
       const at = t0 + q * beat;
-      if (q % 2 === 0) mix(out, k, at, 0.95, true);
-      else mix(out, s, at, 0.8, true);
-      // Arpeggio only in the second half of the loop to give it a build.
-      if (bar >= 4) mix(out, leadNote(arp[bar][q] + 12, beat * 0.9, 0.01, beat * 0.35), at, 0.22, true);
+      if (q % 2 === 0) mix(pulse, k, at, 0.95, true);
+      else mix(pulse, s, at, 0.8, true);
+      mix(peak, leadNote(arp[bar][q] + 12, beat * 0.9, 0.01, beat * 0.35), at, 0.45, true);
+      // Sixteenth hats on the "e" and "a" of each beat, so the top layer feels busier than the pulse.
+      mix(peak, h, at + beat * 0.25, 0.4, true);
+      mix(peak, h, at + beat * 0.75, 0.4, true);
     }
   }
-  return normalize(saturate(out, 1.2), 0.85);
+  // One common scale for the three layers, so their sum peaks at 0.85 and none clips.
+  const sum = new Float32Array(calm.length);
+  for (let i = 0; i < sum.length; i++) sum[i] = Math.abs(calm[i] + pulse[i] + peak[i]);
+  const scale = 0.85 / sum.reduce((m, v) => Math.max(m, v), 1e-6);
+  for (const layer of [calm, pulse, peak]) for (let i = 0; i < layer.length; i++) layer[i] *= scale;
+  return { calm, pulse, peak };
+}
+
+/**
+ * One heartbeat ("lub-dub") as a seamless loop at 70 beats per minute. Pure sine thumps, so it uses no random
+ * numbers. The game plays it faster and louder as health falls, and it stays audible through a low-pass filter.
+ * @returns {Float32Array} Samples.
+ */
+function heartbeat() {
+  const b = buf(60 / 70);
+  /**
+   * Adds one thump to the beat.
+   * @param {number} at Start in seconds.
+   * @param {number} f0 Start pitch in Hz.
+   * @param {number} f1 End pitch in Hz.
+   * @param {number} decay Decay time constant in seconds.
+   * @param {number} gain Loudness.
+   */
+  const thump = (at, f0, f1, decay, gain) => {
+    let phase = 0;
+    for (let i = Math.floor(at * SR); i < b.length; i++) {
+      const t = i / SR - at;
+      phase += (2 * Math.PI * (f1 + (f0 - f1) * env(t, 0.05))) / SR;
+      b[i] += Math.sin(phase) * env(t, decay) * gain * Math.min(1, t / 0.004);
+    }
+  };
+  thump(0, 62, 44, 0.075, 1);
+  thump(0.3, 72, 50, 0.06, 0.65);
+  return normalize(lowpass(b, 180), 0.9);
 }
 
 /**
@@ -566,5 +611,9 @@ mkdirSync(OUT, { recursive: true });
 SR = 44100;
 for (const [name, make] of Object.entries(sfx)) writeWav(name, make());
 SR = 22050;
-writeWav('music_battle', battleMusic());
+const layers = battleLayers();
+writeWav('music_battle_calm', layers.calm);
+writeWav('music_battle_pulse', layers.pulse);
+writeWav('music_battle_peak', layers.peak);
 writeWav('music_menu', menuMusic());
+writeWav('heartbeat', heartbeat());

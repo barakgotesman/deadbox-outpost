@@ -3,6 +3,7 @@ import { HUD_SNAPSHOT_INTERVAL } from '../../../shared/config/render';
 import type { ServerMessage } from '../../../shared/protocol/messages';
 import type { BuildCommand, GameEvent, InputSnapshot } from '../../../shared/state/types';
 import type { HostClient } from '../../net/hostClient';
+import { readAdaptiveInput } from '../../services/audio/adaptiveAudio';
 import { audio } from '../../services/audio/audioEngine';
 import { buildHudSnapshot } from './hudSnapshot';
 import { PresenceTracker, readNetHud } from './netStatus';
@@ -185,6 +186,7 @@ export class RemoteSession implements GameSession {
     this.pendingEvents = [];
     this.view.draw(this.world.state, this.world.alpha(performance.now()), events, dt);
     audio.handleEvents(events, this.world.state.players[this.localId] ?? null, this.localId);
+    audio.updateAdaptive(readAdaptiveInput(this.world.state, this.localId), dt);
 
     if (this.noticeTimer > 0) {
       this.noticeTimer -= dt;

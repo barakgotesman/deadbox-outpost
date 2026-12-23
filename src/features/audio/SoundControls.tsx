@@ -68,11 +68,21 @@ function VolumeSlider({ label, value, disabled, onChange }: VolumeSliderProps) {
  * Mute toggle plus separate effects and music volume sliders. Changes apply and save immediately.
  */
 export function SoundControls() {
-  const { sfx, music, muted } = useAudioSettings();
+  const { sfx, music, muted, lowHealthFx } = useAudioSettings();
   return (
     <div className="flex w-full flex-col gap-3" role="group" aria-label="Sound">
       <VolumeSlider label="Effects" value={sfx} disabled={muted} onChange={(v) => audio.setSettings({ sfx: v })} />
       <VolumeSlider label="Music" value={music} disabled={muted} onChange={(v) => audio.setSettings({ music: v })} />
+      <label className="flex cursor-pointer items-center gap-3 font-stat text-base text-bone">
+        <input
+          type="checkbox"
+          checked={lowHealthFx}
+          disabled={muted}
+          onChange={(e) => audio.setSettings({ lowHealthFx: e.target.checked })}
+          className="h-4 w-4 cursor-pointer accent-hazard disabled:cursor-not-allowed disabled:opacity-40"
+        />
+        <span>Low-health heartbeat and muffled sound</span>
+      </label>
       <MuteButton className="self-start" />
     </div>
   );
