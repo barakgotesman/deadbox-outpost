@@ -75,6 +75,22 @@ A second mode: hold a fortified survival outpost (the base) in the middle of the
 | Enemies | March on the base, or chase a player within 8 m; they attack whatever solid thing touches them (barricade, turret, base, player). |
 | Damage | Shown on the buildings (soot, cracks, smoke, flames), never as health bars. The base alone also has a gauge in the HUD. |
 
+## High scores (built at Barak's request; single-player only)
+
+A finished single-player run goes on a local board and the game-over screen shows its place with the board beside it.
+
+| Rule | Decision |
+|---|---|
+| Boards | One per **mode and difficulty** (8 in all), so scores of different levels never compete. This sidesteps the open question of a score bonus for harder levels. |
+| Ranking | Classic: score. Defence: wave reached, then score. An exact tie keeps the older run ahead. |
+| Size | Top 10 per board (`RECORDS.maxEntries`). A run below place 10 is dropped and the screen says "Not in the top 10". |
+| What counts | A run that ends (death, or the base falls). Quitting to the menu is not recorded. A run scoring 0 is not recorded. A saved run that is continued counts once, when it ends. |
+| Online | **Not recorded.** Difficulty scales with the player count, so a co-op score is not comparable to a solo one. Co-op keeps its per-player results table. |
+| Name | The saved profile name (`Player` if none). |
+| Storage | `localStorage` key `deadbox-outpost.records`, validated with Zod and versioned. Corrupt, tampered or outdated data reads as empty. It is a local, editable file, not a competitive leaderboard. |
+
+The menu's New game dialog shows the best run for the chosen mode and difficulty. Ranking is in `shared/engine/records.ts`, storage in `src/storage/highScores.ts`. Not built yet: a Records screen in the menu, and richer run statistics (best combo, kills by enemy kind, accuracy), which need new fields in the simulation state and, online, a protocol change.
+
 ## Loot (both modes; cash and building stock are Defence only)
 
 Every dead zombie (including turret kills) rolls `LOOT.chance[kind] * difficulty.dropRate` from the seeded RNG; heavies drop most. A drop is health, ammo (for an unlocked gun, `ammoFraction` of its max), cash, or free building placements, picked by `LOOT.weights`. Value scales with `difficulty.lootValue`. Drops last 20 s, at most 24 lie around (oldest recycled), they drift towards a player who can use them (health is ignored at full HP) and are collected on touch, emitting a `loot` event that shows floating text. Difficulty: Beginner drops 1.3x as often but worth 0.8x; Nightmare 0.55x as often but worth 1.7x. All values are first guesses.

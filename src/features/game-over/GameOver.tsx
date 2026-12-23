@@ -3,6 +3,8 @@ import { Panel } from '../../components/Panel';
 import { Stat } from '../../components/Stat';
 import { PLAYER_COLORS } from '../../../shared/config/render';
 import type { HudSnapshot } from '../../game/session/types';
+import { RunPlace } from './RunPlace';
+import { useRecordRun } from './useRecordRun';
 
 /** Props for {@link GameOver}. */
 interface GameOverProps {
@@ -15,12 +17,14 @@ interface GameOverProps {
 }
 
 /**
- * Game-over overlay with final stats. A co-op match shows every player ranked by score.
+ * Game-over overlay with final stats. A co-op match shows every player ranked by score; a single-player run
+ * is also put on its high-score board and shows its place.
  * @param props Snapshot and handlers.
  */
 export function GameOver({ snap, online = false, onRestart, onExit }: GameOverProps) {
   const ranked = [...snap.scoreboard].sort((a, b) => b.score - a.score);
   const team = snap.scoreboard.length > 1;
+  const result = useRecordRun(snap, online);
   return (
     <div role="dialog" aria-label="Game over" className="absolute inset-0 z-30 flex items-center justify-center bg-black/65 p-3">
       <Panel striped className="slam-in w-[min(94vw,32rem)]">
@@ -59,6 +63,7 @@ export function GameOver({ snap, online = false, onRestart, onExit }: GameOverPr
             </div>
           )}
           {team && <p className="font-stat text-lg text-bone-dim">Survived {Math.floor(snap.seconds)}s</p>}
+          {result && !online && <RunPlace mode={snap.mode} result={result} />}
           <div className="flex flex-wrap items-center justify-center gap-3">
             {onRestart ? (
               <Button autoFocus variant="primary" onClick={onRestart}>

@@ -5,6 +5,7 @@ import { Button } from '../../components/Button';
 import { Panel } from '../../components/Panel';
 import { Figure } from '../guide/Figure';
 import { ENEMY_VIEW, STRUCTURE_CAM, enemyBoxes, houseBoxes } from '../guide/figures';
+import { bestRunText, useBestRun } from './useBestRun';
 
 /** How the player wants to play: alone, hosting a room for friends, or joining a friend's room. */
 type PlayKind = 'solo' | 'host' | 'join';
@@ -90,6 +91,7 @@ export function SetupDialog({ replacesSave, lan, onPlaySolo, onOpenRoom, onJoinR
   const [kind, setKind] = useState<PlayKind>('solo');
   const [mode, setMode] = useState<GameMode>('classic');
   const [difficulty, setDifficulty] = useState<Difficulty>(DEFAULT_DIFFICULTY);
+  const best = useBestRun(mode, difficulty);
 
   const hostHint =
     lan === true ? 'Friends on your Wi-Fi open this computer’s address and enter your code.' : 'Friends open this site and enter your 4-letter code. Keep this tab open.';
@@ -161,6 +163,7 @@ export function SetupDialog({ replacesSave, lan, onPlaySolo, onOpenRoom, onJoinR
                 ))}
               </div>
               <p className="mt-1.5 font-stat text-sm leading-snug text-bone-dim short:hidden">{DIFFICULTY[difficulty].blurb}</p>
+              {kind === 'solo' && <p className="mt-1 font-stat text-sm font-semibold text-hazard">{bestRunText(mode, best)}</p>}
             </div>
           </>
         )}

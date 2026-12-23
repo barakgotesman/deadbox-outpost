@@ -1,4 +1,5 @@
 import type { BuildKind } from '../../../shared/config/defence';
+import type { Difficulty } from '../../../shared/config/difficulty';
 import type { WeaponId } from '../../../shared/config/game';
 import type { PlaceFailure } from '../../../shared/engine/structures';
 import type { BuildCommand, GameEvent, GameMode, GameState, InputSnapshot } from '../../../shared/state/types';
@@ -115,6 +116,8 @@ export interface DefenceHud {
 /** Small, throttled snapshot of state for the React HUD (never per-entity data). */
 export interface HudSnapshot {
   mode: GameMode;
+  /** Difficulty level of the run (decides which high-score board it belongs to). */
+  difficulty: Difficulty;
   /** This player's money (always 0 in Classic). */
   money: number;
   /** Defence HUD data, or null in Classic. */

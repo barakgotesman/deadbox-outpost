@@ -110,6 +110,7 @@ export function buildHudSnapshot(
     }));
   return {
     mode: state.mode,
+    difficulty: state.difficulty,
     money: me.money,
     defence: defenceHud(state, me, extras.baseUnderAttack ?? false),
     score: me.score,
