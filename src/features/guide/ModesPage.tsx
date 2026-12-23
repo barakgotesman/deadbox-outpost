@@ -58,8 +58,8 @@ export function ModesPage() {
           <Badge>Playable</Badge> <span className="text-bone-dim">Classic mode</span>
         </p>
         <p>
-          Up to {NET.maxPlayers} players on the same Wi-Fi or local network face the same horde. One player opens a room from the main menu (Co-op, then Open room) and
-          shares the room code; everyone else chooses Join a room and types it. The host starts the match from the lobby.
+          Up to {NET.maxPlayers} players on the same Wi-Fi or local network face the same horde. One player opens a room from the main menu (Play, then Host a game) and
+          shares the room code; everyone else chooses Join a game and types it. The host starts the match from the lobby.
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>

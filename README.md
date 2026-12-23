@@ -44,7 +44,7 @@ Touch devices are forced into landscape (a rotate prompt pauses the game in port
 
 ## Playing with friends
 
-Press **Play** and choose **Single player**, **Host a room** or **Join a room**; hosting and single player also pick the mode (Classic or Defence) and the difficulty.
+Press **Play** and choose **Play alone**, **Host a game** or **Join a game**. Hosting and playing alone then ask for the mode (Classic or Defence) and the difficulty; joining asks for the 4-letter code a friend gives you.
 
 - **On the deployed site:** the host's browser runs the game, nobody installs anything. The host opens a room and shares the 4-letter code (the lobby has **Copy code** and **Share link**; the link opens Join with the code filled in). Friends open the site, choose Join and enter the code. The host must keep the tab open. Rough internet needs: the host about 3 Mbit/s of upload for each friend (5 to be comfortable; a full horde of 300 zombies measured about 1.7 Mbit/s per friend), each friend about 3 Mbit/s of download and 1 Mbit/s of upload, and a ping below about 80 ms to feel smooth. Strict networks (some mobile data, school or work Wi-Fi) can block the direct connection.
 - **On your own network:** `npm run host` serves the game from one computer for everyone on the same Wi-Fi (see above).
