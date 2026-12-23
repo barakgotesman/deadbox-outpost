@@ -384,7 +384,7 @@ function applyRayHit(
     const shove = knockback * ENEMIES[zombie.kind].knockbackFactor;
     zombie.x += dx * shove;
     zombie.z += dz * shove;
-    state.events.push({ type: 'hit', x: toX, z: toZ, dirX: dx, dirZ: dz });
+    state.events.push({ type: 'hit', x: toX, z: toZ, dirX: dx, dirZ: dz, zombie: zombie.id });
   }
 }
 
@@ -660,7 +660,7 @@ function explode(state: GameState, b: Barrel): void {
     const f = 1 - pd / R;
     const dmg = Math.round(BARRELS.playerDamage * (BARRELS.playerMinFraction + (1 - BARRELS.playerMinFraction) * f));
     p.hp = Math.max(0, p.hp - dmg);
-    state.events.push({ type: 'playerHurt', player: p.id, amount: dmg });
+    state.events.push({ type: 'playerHurt', player: p.id, amount: dmg, fromX: b.x, fromZ: b.z });
     const nx = pd > 1e-4 ? pdx / pd : 1;
     const nz = pd > 1e-4 ? pdz / pd : 0;
     p.kickX += nx * BARRELS.playerKick * f;
@@ -834,7 +834,7 @@ function updateProjectiles(state: GameState, dt: number): void {
       const victim = state.players.find((p) => p.hp > 0 && Math.hypot(pr.x - p.x, pr.z - p.z) < PLAYER.radius + pr.radius);
       if (victim) {
         victim.hp = Math.max(0, victim.hp - pr.damage);
-        state.events.push({ type: 'playerHurt', player: victim.id, amount: pr.damage });
+        state.events.push({ type: 'playerHurt', player: victim.id, amount: pr.damage, fromX: pr.x, fromZ: pr.z });
         alive = false;
       }
     }
@@ -932,7 +932,8 @@ function updateZombies(state: GameState, dt: number): void {
         z.attackCooldown = def.attackCooldown;
         const damage = def.contactDamage * DIFFICULTY[state.difficulty].enemyDamage;
         player.hp = Math.max(0, player.hp - damage);
-        state.events.push({ type: 'playerHurt', player: player.id, amount: damage });
+        state.events.push({ type: 'playerHurt', player: player.id, amount: damage, fromX: z.x, fromZ: z.z });
+        state.events.push({ type: 'enemyHit', zombie: z.id });
       } else if (base) {
         // Anything solid touching the zombie is fair game: a wall in its way, a turret, or the house itself.
         attackSolid(state, z, def);
@@ -958,7 +959,7 @@ function updateZombies(state: GameState, dt: number): void {
       killer.kills++;
       killer.money += bounty;
       rollLoot(state, z.kind, z.x, z.z, killer);
-      state.events.push({ type: 'kill', player: killer.id, x: z.x, z: z.z, dirX: killer.dirX, dirZ: killer.dirZ, points: 0, multiplier: 1, money: bounty });
+      state.events.push({ type: 'kill', player: killer.id, x: z.x, z: z.z, dirX: killer.dirX, dirZ: killer.dirZ, points: 0, multiplier: 1, money: bounty, zombie: z.id, kind: z.kind });
       continue;
     }
     const mult = registerKill(killer.combo);
@@ -979,6 +980,8 @@ function updateZombies(state: GameState, dt: number): void {
       points,
       multiplier: mult,
       ...(defence ? { money: bounty } : {}),
+      zombie: z.id,
+      kind: z.kind,
     });
   }
   zombies.length = write;
@@ -1026,6 +1029,7 @@ function attackSolid(state: GameState, z: Zombie, def: EnemyDef): void {
   if (base && Math.hypot(z.x - base.x, z.z - base.z) - (def.radius + base.radius) <= bestGap) best = base;
   if (!best) return;
   z.attackCooldown = def.attackCooldown;
+  state.events.push({ type: 'enemyHit', zombie: z.id });
   best.hp -= def.contactDamage * DIFFICULTY[state.difficulty].enemyDamage * DEFENCE.structureDamageFactor;
   // The hit lands on the side facing the attacker.
   const d = Math.hypot(z.x - best.x, z.z - best.z) || 1;

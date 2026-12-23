@@ -45,8 +45,8 @@ describe('planSound', () => {
   });
 
   it('only plays personal cues for the local player', () => {
-    expect(planSound({ type: 'playerHurt', player: 0, amount: 1 }, here, 0)?.id).toBe('hurt');
-    expect(planSound({ type: 'playerHurt', player: 1, amount: 1 }, here, 0)).toBeNull();
+    expect(planSound({ type: 'playerHurt', player: 0, amount: 1, fromX: 0, fromZ: 0 }, here, 0)?.id).toBe('hurt');
+    expect(planSound({ type: 'playerHurt', player: 1, amount: 1, fromX: 0, fromZ: 0 }, here, 0)).toBeNull();
     expect(planSound({ type: 'unlock', player: 1, weapon: 'smg' }, here, 0)).toBeNull();
   });
 

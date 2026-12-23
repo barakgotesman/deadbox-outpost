@@ -38,6 +38,7 @@ import { PickupView } from './pickups';
 import { ProjectileView } from './projectiles';
 import { Disposables } from './disposables';
 import { BlobShadows, BloodDecals, Particles, Tracers } from './effects';
+import { DamageArcs } from './damageArcs';
 import { FloatingTexts, HurtFlash } from './overlayFx';
 import { InputController, type InputAction } from './input';
 import { buildWorld, type World } from './world';
@@ -79,6 +80,7 @@ export class GameRenderer {
   private particles: Particles | null = null;
   private floats: FloatingTexts | null = null;
   private hurt: HurtFlash | null = null;
+  private arcs: DamageArcs | null = null;
   private crowd: ZombieCrowd | null = null;
   private projectiles: ProjectileView | null = null;
   private pickups: PickupView | null = null;
@@ -174,6 +176,7 @@ export class GameRenderer {
     if (this.fxLayer) {
       this.floats = new FloatingTexts(this.fxLayer);
       this.hurt = new HurtFlash(this.fxLayer);
+      this.arcs = new DamageArcs(this.fxLayer);
       this.nameTags = new NameTags(this.fxLayer);
     }
     this.crowd = new ZombieCrowd(this.scene, this.disposables, this.shadows);
@@ -197,6 +200,8 @@ export class GameRenderer {
       rocketTrails: this.rocketTrails,
       floats: this.floats,
       hurt: this.hurt,
+      arcs: this.arcs,
+      crowd: this.crowd,
       rig: this.rig,
       rigs: this.rigs,
       focus: { localId: () => this.localId, x: () => this.lastPx, z: () => this.lastPz },
@@ -360,6 +365,9 @@ export class GameRenderer {
   /** Clears persistent effects (decals, particles) when a new run starts. */
   reset(): void {
     this.decals?.clear();
+    this.crowd?.clear();
+    this.arcs?.clear();
+    this.eventFx?.reset();
     this.particles?.clear();
     this.explosions?.clear();
     this.smoke?.clear();
@@ -497,6 +505,7 @@ export class GameRenderer {
     this.rocketTrails?.update(dt);
     this.floats?.update(dt);
     this.hurt?.update(dt);
+    this.arcs?.update(dt);
     this.positionLabel(px, pz);
     this.updateAim(local, px, pz, state.barrels, paused);
     if (this.buildGhost) this.build.update(state, local, { x: this.aimX, z: this.aimZ }, paused, this.buildGhost);
@@ -577,6 +586,8 @@ export class GameRenderer {
     this.input = null;
     this.floats?.dispose();
     this.hurt?.dispose();
+    this.arcs?.dispose();
+    this.arcs = null;
     this.nameTags?.dispose();
     this.nameTags = null;
     this.rigs.clear();

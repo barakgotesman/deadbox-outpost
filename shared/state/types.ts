@@ -200,14 +200,19 @@ export interface Projectile {
 export type GameEvent =
   | { type: 'shot'; player: number; weapon: WeaponId; fromX: number; fromZ: number; toX: number; toZ: number; first: boolean }
   | { type: 'unlock'; player: number; weapon: WeaponId }
-  | { type: 'hit'; x: number; z: number; dirX: number; dirZ: number }
-  | { type: 'kill'; player: number; x: number; z: number; dirX: number; dirZ: number; points: number; multiplier: number; money?: number }
+  /** A bullet struck an enemy; `zombie` lets the renderer flash that enemy. */
+  | { type: 'hit'; x: number; z: number; dirX: number; dirZ: number; zombie: number }
+  /** An enemy died; its id and kind let the renderer lay down a corpse. */
+  | { type: 'kill'; player: number; x: number; z: number; dirX: number; dirZ: number; points: number; multiplier: number; money?: number; zombie: number; kind: EnemyKind }
   | { type: 'blink'; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'explosion'; x: number; z: number; radius: number }
   | { type: 'barrelHit'; x: number; z: number; dirX: number; dirZ: number }
   | { type: 'heal'; player: number; x: number; z: number; amount: number }
   | { type: 'loot'; player: number; x: number; z: number; kind: Exclude<PickupKind, 'health'>; item: string; amount: number }
-  | { type: 'playerHurt'; player: number; amount: number }
+  /** A player took damage from the point (`fromX`, `fromZ`): the attacker, projectile or blast. */
+  | { type: 'playerHurt'; player: number; amount: number; fromX: number; fromZ: number }
+  /** An enemy's melee hit landed (on a player, a structure or the base): drives its strike animation. */
+  | { type: 'enemyHit'; zombie: number }
   | { type: 'revive'; player: number; x: number; z: number }
   | { type: 'built'; player: number; structure: BuildKind; x: number; z: number }
   | { type: 'sold'; player: number; x: number; z: number; refund: number }

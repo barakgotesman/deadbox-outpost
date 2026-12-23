@@ -6,6 +6,7 @@ import { NET } from '../config/net';
 
 const finite = z.number().finite();
 const weaponId = z.enum(WEAPON_ORDER as [WeaponId, ...WeaponId[]]);
+const enemyKindSchema = z.enum(Object.keys(ENEMIES) as [EnemyKind, ...EnemyKind[]]);
 /** Enemy kinds in a fixed order, so snapshots can send a small index instead of a string. */
 export const ENEMY_KIND_ORDER = Object.keys(ENEMIES) as EnemyKind[];
 
@@ -161,14 +162,15 @@ export const snapPlayerSchema = z.object({
 export const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('shot'), player: z.number().int(), weapon: weaponId, fromX: finite, fromZ: finite, toX: finite, toZ: finite, first: z.boolean() }),
   z.object({ type: z.literal('unlock'), player: z.number().int(), weapon: weaponId }),
-  z.object({ type: z.literal('hit'), x: finite, z: finite, dirX: finite, dirZ: finite }),
-  z.object({ type: z.literal('kill'), player: z.number().int(), x: finite, z: finite, dirX: finite, dirZ: finite, points: finite, multiplier: finite, money: finite.optional() }),
+  z.object({ type: z.literal('hit'), x: finite, z: finite, dirX: finite, dirZ: finite, zombie: z.number().int() }),
+  z.object({ type: z.literal('kill'), player: z.number().int(), x: finite, z: finite, dirX: finite, dirZ: finite, points: finite, multiplier: finite, money: finite.optional(), zombie: z.number().int(), kind: enemyKindSchema }),
   z.object({ type: z.literal('blink'), fromX: finite, fromZ: finite, toX: finite, toZ: finite }),
   z.object({ type: z.literal('explosion'), x: finite, z: finite, radius: finite }),
   z.object({ type: z.literal('barrelHit'), x: finite, z: finite, dirX: finite, dirZ: finite }),
   z.object({ type: z.literal('heal'), player: z.number().int(), x: finite, z: finite, amount: finite }),
   z.object({ type: z.literal('loot'), player: z.number().int(), x: finite, z: finite, kind: z.enum(['ammo', 'cash', 'build']), item: z.string().max(16), amount: finite }),
-  z.object({ type: z.literal('playerHurt'), player: z.number().int(), amount: finite }),
+  z.object({ type: z.literal('playerHurt'), player: z.number().int(), amount: finite, fromX: finite, fromZ: finite }),
+  z.object({ type: z.literal('enemyHit'), zombie: z.number().int() }),
   z.object({ type: z.literal('revive'), player: z.number().int(), x: finite, z: finite }),
   z.object({ type: z.literal('built'), player: z.number().int(), structure: z.enum(['barricade', 'mgTurret', 'rocketTurret', 'barrel']), x: finite, z: finite }),
   z.object({ type: z.literal('sold'), player: z.number().int(), x: finite, z: finite, refund: finite }),

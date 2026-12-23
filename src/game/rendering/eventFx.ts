@@ -4,9 +4,12 @@ import type { GameEvent } from '../../../shared/state/types';
 import { RocketTrails } from './buildGhost';
 import { CameraRig } from './cameras';
 import { PlayerRig } from './characters';
+import { DamageArcs } from './damageArcs';
+import { ZombieCrowd } from './enemyCrowd';
 import { BloodDecals, Particles, Tracers } from './effects';
 import { ExplosionFx } from './explosions';
 import { lootText } from './lootText';
+import { MultiKillTracker } from './multiKill';
 import { FloatingTexts, HurtFlash } from './overlayFx';
 import { SmokeFx } from './smokeFx';
 
@@ -30,6 +33,10 @@ export interface EventEffectsDeps {
   rocketTrails: RocketTrails;
   floats: FloatingTexts | null;
   hurt: HurtFlash | null;
+  /** Red arcs pointing at what hurt the local player. */
+  arcs: DamageArcs | null;
+  /** The horde: told which enemies were shot, swung, or died. */
+  crowd: ZombieCrowd;
   rig: CameraRig;
   /** Per-player character rigs (they kick when their player fires). */
   rigs: ReadonlyMap<number, PlayerRig>;
@@ -44,17 +51,25 @@ export interface EventEffectsDeps {
  * drives belong to the renderer.
  */
 export class EventEffects {
+  /** Counts the local player's kills that land close together, for the DOUBLE / TRIPLE callouts. */
+  private readonly multiKill = new MultiKillTracker();
+
   /**
    * @param d The views, camera rig and helpers the effects are drawn with.
    */
   constructor(private readonly d: EventEffectsDeps) {}
+
+  /** Forgets the current kill burst (a new run starts). */
+  reset(): void {
+    this.multiKill.reset();
+  }
 
   /**
    * Turns one gameplay event into visual effects.
    * @param e Event.
    */
   apply(e: GameEvent): void {
-    const { decals, tracers, particles, explosions, smoke, rocketTrails, floats, hurt, rig, rigs, focus, toScreen } = this.d;
+    const { decals, tracers, particles, explosions, smoke, rocketTrails, floats, hurt, arcs, crowd, rig, rigs, focus, toScreen } = this.d;
     switch (e.type) {
       case 'shot': {
         // Tracers start at the muzzle (the simulation spawns the shot there) at the barrel height.
@@ -67,6 +82,7 @@ export class EventEffects {
         break;
       }
       case 'hit':
+        crowd.noteHit(e.zombie);
         decals.add(e.x + e.dirX * 0.5, e.z + e.dirZ * 0.5, 0.5 + Math.random() * 0.5, Math.random() * 6.28, Math.random());
         particles.burst(e.x, e.z, e.dirX, e.dirZ, PARTICLES.perHit, 4);
         break;
@@ -85,9 +101,16 @@ export class EventEffects {
         }
         particles.burst(e.x, e.z, e.dirX, e.dirZ, PARTICLES.perKill, 6);
         rig.kick(SHAKE.kill);
-        if (e.player === focus.localId()) this.killText(e.x, e.z, e.points, e.multiplier, e.money);
+        crowd.addCorpse(e.zombie, e.kind, e.x, e.z, e.dirX, e.dirZ);
+        if (e.player === focus.localId()) {
+          this.killText(e.x, e.z, e.points, e.multiplier, e.money);
+          this.multiKillText();
+        }
         break;
       }
+      case 'enemyHit':
+        crowd.noteAttack(e.zombie);
+        break;
       case 'barrelHit':
         // A few orange sparks where the bullet struck.
         particles.burst(e.x, e.z, -e.dirX, -e.dirZ, 4, 5, true);
@@ -161,6 +184,12 @@ export class EventEffects {
         if (e.player !== focus.localId()) break;
         hurt?.trigger();
         rig.kick(SHAKE.hurt);
+        if (arcs) {
+          // Point at the attacker in screen space, so it is right whatever way the camera is turned.
+          const me = toScreen(focus.x(), 0, focus.z());
+          const src = toScreen(e.fromX, 0, e.fromZ);
+          arcs.trigger(src.sx - me.sx, src.sy - me.sy, e.amount);
+        }
         break;
       default:
         break;
@@ -195,6 +224,18 @@ export class EventEffects {
     const text = points === 0 ? `$${money ?? 0}` : money ? `${base}  $${money}` : base;
     const color = multiplier >= 4 ? '#ff6a3d' : multiplier >= 2 ? '#ffd23d' : '#ffffff';
     floats.spawn(sx, sy, text, color, 16 + Math.min(multiplier, 6) * 2);
+  }
+
+  /**
+   * Counts the local player's kill toward a burst and shows DOUBLE, TRIPLE or MASSACRE above them when it grows.
+   */
+  private multiKillText(): void {
+    const { floats, toScreen, focus } = this.d;
+    if (!floats) return;
+    const tier = this.multiKill.record(performance.now() / 1000);
+    if (!tier) return;
+    const { sx, sy } = toScreen(focus.x(), 3.2, focus.z());
+    floats.spawn(sx, sy, tier.label, tier.color, tier.size);
   }
 
   /**
