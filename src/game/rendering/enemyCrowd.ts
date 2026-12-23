@@ -9,12 +9,13 @@ import {
   Vector3,
   type Scene,
 } from 'three';
-import { CROWD_CAPACITY } from '../../../shared/config/render';
-import type { EnemyKind } from '../../../shared/config/game';
+import { ENEMY_STRIKE, CROWD_CAPACITY } from '../../../shared/config/render';
+import { ENEMIES, type EnemyKind } from '../../../shared/config/game';
 import type { Zombie } from '../../../shared/state/types';
 import type { Disposables } from './disposables';
 import type { BlobShadows } from './effects';
 import { ENEMY_RIGS, type Pose, type RigSpec } from './enemyRigs';
+import { applyStrike } from './enemyStrike';
 
 // Scratch objects shared by every crowd so the per-enemy hot path allocates nothing.
 const pos = new Vector3();
@@ -77,11 +78,18 @@ class KindCrowd {
    * @param yaw Facing angle.
    * @param time Render time in seconds.
    * @param shadows Shared blob shadows.
+   * @param near True when the watched player is close enough for a wind-up to show.
    */
-  add(z: Zombie, x: number, zz: number, yaw: number, time: number, shadows: BlobShadows): void {
+  add(z: Zombie, x: number, zz: number, yaw: number, time: number, shadows: BlobShadows, near: boolean): void {
     const { rig } = this;
     if (this.n >= rig.capacity) return;
     rig.animate(pose, time, z.id, z.telegraph);
+    // Melee strike: wind-up, then the impact the instant the simulation lands a hit. The lunge shifts the body along its facing.
+    const lunge = applyStrike(pose, ENEMIES[z.kind].attackCooldown, z.attackCooldown, near);
+    if (lunge !== 0) {
+      x += Math.sin(yaw) * lunge;
+      zz += Math.cos(yaw) * lunge;
+    }
     const hip = rig.hipY;
 
     // The upper body leans, sways and bobs about the hips; the legs only turn with the facing.
@@ -193,7 +201,8 @@ export class ZombieCrowd {
       const x = z.prevX + (z.x - z.prevX) * alpha;
       const zz = z.prevZ + (z.z - z.prevZ) * alpha;
       const yaw = Math.atan2(targetX - x, targetZ - zz);
-      this.crowds[z.kind].add(z, x, zz, yaw, time, this.shadows);
+      const near = Math.hypot(targetX - x, targetZ - zz) < ENEMY_STRIKE.windupRange;
+      this.crowds[z.kind].add(z, x, zz, yaw, time, this.shadows, near);
     }
     for (const c of this.all) c.end();
   }

@@ -170,3 +170,21 @@ export const STRUCTURE_VIEW = {
   rocketSeconds: 0.45,
   rocketPool: 8,
 } as const;
+
+/**
+ * Enemy melee strike animation (render only). The simulation sets an enemy's `attackCooldown` at the instant its hit
+ * lands, so the swing is drawn from that: a short wind-up just before the next hit, then the impact pose that eases
+ * back to the walk. Angles are radians, lengths metres.
+ */
+export const ENEMY_STRIKE = {
+  /** Seconds the impact pose takes to ease back to the walk after a hit lands. */
+  recoverSeconds: 0.35,
+  /** Seconds before the next hit during which the enemy raises its arms (only when a player is close). */
+  windupSeconds: 0.18,
+  /** Wind-up only shows within this distance (m) of the watched player; farther enemies have no one to swing at. */
+  windupRange: 1.5,
+  /** Pose at the moment the hit lands: arms thrown forward, body and head driven into the target. */
+  impact: { arms: -1.9, lean: 0.75, lunge: 0.3 },
+  /** Pose just before the hit: arms raised overhead, body drawn back. */
+  windup: { arms: -2.8, lean: -0.25, lunge: -0.08 },
+} as const;
