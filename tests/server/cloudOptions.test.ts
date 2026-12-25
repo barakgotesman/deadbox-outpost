@@ -10,6 +10,7 @@ describe('parseCloudEnv', () => {
       allowedOrigins: DEV_ORIGINS,
       maxRooms: NET.cloudMaxRooms,
       trustProxy: false,
+      allowLanOrigins: true,
       region: undefined,
     });
   });
@@ -27,6 +28,10 @@ describe('parseCloudEnv', () => {
     expect(o.maxRooms).toBe(4);
     expect(o.trustProxy).toBe(true);
     expect(o.region).toBe('Europe');
+  });
+
+  it('can turn off local network origins', () => {
+    expect(parseCloudEnv({ ALLOW_LAN_ORIGINS: '0' }).allowLanOrigins).toBe(false);
   });
 
   it('ignores invalid numbers', () => {

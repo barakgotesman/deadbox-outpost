@@ -60,6 +60,8 @@ The host's `start` message may carry `mode` (`classic` | `defence`) and `difficu
 | `POST /api/rooms` | Body `{ listed?: boolean }` (false = private, hidden from the list). `201 { code }`; `403` origin not allowed, `429` more than `NET.cloudCreatePerMinute` per address, `503` server full, `400` bad body. CORS for `ALLOWED_ORIGINS`. |
 | `WS /ws/<CODE>` | The game socket for that room. An unknown code is accepted and closed with `4404` (`NET.roomNotFoundCloseCode`). Upgrades from origins not in `ALLOWED_ORIGINS` are refused (403). |
 
+Origins are also accepted from the local network (localhost, `10.x`, `172.16-31.x`, `192.168.x`, `.local`) unless `ALLOW_LAN_ORIGINS=0`, because a LAN host's page has an address that cannot be listed in advance; this lets a page served by a LAN host open a cloud room. Origin checks are a browser safeguard, not authentication.
+
 An empty room (never joined, or everyone gone including the reconnect grace) is deleted after `NET.cloudRoomIdleMs`. Because the socket address names the room, a dropped player reconnects to the same room with their `resume` token, as on the LAN host.
 
 The page picks its backend once: a same-origin `GET /api/room` answer means a LAN host; otherwise, if `VITE_ROOM_SERVER_URL` is set and `/healthz` answers with the same protocol version, the game server; otherwise browser-hosted WebRTC rooms. A Browse rooms link with `&via=server` always uses the game server. `GET /api/room` on the LAN host also reports `hostName`, `mode` and `difficulty` (optional, for the room list).

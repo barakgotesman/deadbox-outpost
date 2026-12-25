@@ -12,6 +12,8 @@ export interface CloudOptions {
   maxRooms: number;
   /** True behind a platform proxy: the client address is read from `X-Forwarded-For`. */
   trustProxy: boolean;
+  /** True to also accept pages served from a local network address (a LAN host page opening a cloud room). */
+  allowLanOrigins: boolean;
   /** Optional label shown next to server rooms, such as "Europe". */
   region: string | undefined;
 }
@@ -53,6 +55,8 @@ export function parseCloudEnv(env: Readonly<Record<string, string | undefined>>)
     allowedOrigins: origins.length > 0 ? origins : DEV_ORIGINS,
     maxRooms: intInRange(env.MAX_ROOMS, NET.cloudMaxRooms, 1, 64),
     trustProxy: env.TRUST_PROXY === '1' || env.TRUST_PROXY === 'true',
+    // On by default: a LAN host's page has a local address that cannot be listed in advance.
+    allowLanOrigins: env.ALLOW_LAN_ORIGINS !== '0' && env.ALLOW_LAN_ORIGINS !== 'false',
     region: region ? region : undefined,
   };
 }

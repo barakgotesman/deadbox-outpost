@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { NET } from '../../shared/config/net';
 import { parseServerMessage, roomListSchema, serverHealthSchema, type ServerMessage } from '../../shared/protocol/messages';
-import { startRoomServer, type RoomServerHandle, type RoomServerOptions } from '../../server/roomServer';
+import { isLanOrigin, startRoomServer, type RoomServerHandle, type RoomServerOptions } from '../../server/roomServer';
 
 const cleanup: (() => Promise<void> | void)[] = [];
 
@@ -128,6 +128,21 @@ describe('cloud room server', () => {
     const intruder = connect(server, code, 'Eve', 'https://evil.example');
     // The upgrade is refused, so the socket never opens (1006: closed abnormally).
     expect(await intruder.closed).toBe(1006);
+  });
+
+  it('accepts a LAN host page only when local origins are allowed', async () => {
+    const strict = await start();
+    expect((await createRoom(strict, {}, 'http://192.168.1.20:3000')).status).toBe(403);
+    const lanFriendly = await start({ allowLanOrigins: true });
+    expect((await createRoom(lanFriendly, {}, 'http://192.168.1.20:3000')).status).toBe(201);
+    expect((await createRoom(lanFriendly, {}, 'https://evil.example')).status).toBe(403);
+  });
+
+  it('recognises local network origins', () => {
+    for (const o of ['http://localhost:3000', 'http://127.0.0.1:5173', 'http://10.0.0.5:3000', 'http://172.20.1.1', 'http://192.168.1.20:3000', 'http://deadbox.local']) {
+      expect(isLanOrigin(o)).toBe(true);
+    }
+    for (const o of ['https://example.com', 'http://172.32.0.1', 'http://8.8.8.8', 'file://x', 'not a url']) expect(isLanOrigin(o)).toBe(false);
   });
 
   it('says when it is full', async () => {

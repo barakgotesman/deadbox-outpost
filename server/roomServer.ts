@@ -17,6 +17,8 @@ export interface RoomServerOptions {
   maxRooms: number;
   /** True behind a platform proxy: the client address comes from `X-Forwarded-For`. */
   trustProxy: boolean;
+  /** True to also accept pages served from a local network address (a LAN host page); defaults to false. */
+  allowLanOrigins?: boolean;
   /** Optional label reported on `/healthz`. */
   region?: string;
   /** How long an empty room lives (ms); defaults to `NET.cloudRoomIdleMs`. */
@@ -38,6 +40,29 @@ export interface RoomServerHandle {
 const MAX_BODY_BYTES = 1024;
 /** Forget an address's creation bucket after this long without requests (ms), so the map cannot grow forever. */
 const BUCKET_TTL_MS = 10 * 60_000;
+
+/**
+ * True for a page origin on this computer or a private network (localhost, 127.x, 10.x, 172.16-31.x,
+ * 192.168.x, IPv6 loopback, `.local` names): the address a LAN host's page has.
+ * @param origin The `Origin` header.
+ * @returns Whether it is a local network origin.
+ */
+export function isLanOrigin(origin: string): boolean {
+  let host: string;
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+    host = url.hostname;
+  } catch {
+    return false;
+  }
+  if (host === 'localhost' || host === '[::1]' || host.endsWith('.local')) return true;
+  const ip = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host);
+  if (!ip) return false;
+  const a = Number(ip[1]);
+  const b = Number(ip[2]);
+  return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
 
 /** Matches a game socket path, `/ws/<CODE>`. */
 const WS_PATH = /^\/ws\/([A-Za-z0-9]{1,8})$/;
@@ -91,7 +116,8 @@ export async function startRoomServer(options: RoomServerOptions): Promise<RoomS
    * @param origin The `Origin` header.
    * @returns Whether it is allowed.
    */
-  const allowOrigin = (origin: string | undefined): boolean => origin === undefined || anyOrigin || options.allowedOrigins.includes(origin);
+  const allowOrigin = (origin: string | undefined): boolean =>
+    origin === undefined || anyOrigin || options.allowedOrigins.includes(origin) || (options.allowLanOrigins === true && isLanOrigin(origin));
 
   /**
    * CORS headers for a request from an allowed page origin.
