@@ -22,7 +22,7 @@ export function MenuRoute() {
         navigate('/play', { state: { fresh: true, mode, difficulty } });
       }}
       onContinue={() => navigate('/play')}
-      onOpenRoom={(mode, difficulty) => navigate('/room/host', { state: { mode, difficulty } })}
+      onOpenRoom={(mode, difficulty, roomKind) => navigate('/room/host', { state: { mode, difficulty, roomKind } })}
       onJoinRoom={() => navigate('/room/join')}
       onBrowseRooms={() => navigate('/rooms')}
       onGuide={() => navigate('/guide/how-to-play')}

@@ -7,6 +7,7 @@ import { SiteFooter } from '../../components/SiteFooter';
 import { DIFFICULTY, type Difficulty } from '../../../shared/config/difficulty';
 import type { GameMode } from '../../../shared/state/types';
 import { useRoomBackend } from '../../hooks/useRoomBackend';
+import { hostOptions, type RoomKind } from '../online/roomKind';
 import type { SavedRun } from '../../storage/runSave';
 import { needsHomeScreenInstall } from '../../utils/fullscreen';
 import { MenuBackdrop } from './MenuBackdrop';
@@ -20,7 +21,7 @@ interface StartScreenProps {
   onPlay: (mode: GameMode, difficulty: Difficulty) => void;
   onContinue: () => void;
   /** Open a room in the chosen mode and difficulty and become its host. */
-  onOpenRoom: (mode: GameMode, difficulty: Difficulty) => void;
+  onOpenRoom: (mode: GameMode, difficulty: Difficulty, roomKind: RoomKind) => void;
   /** Join a room somebody else opened. */
   onJoinRoom: () => void;
   /** Open the list of rooms to join. */
@@ -38,10 +39,9 @@ interface StartScreenProps {
  */
 export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, onBrowseRooms, onGuide }: StartScreenProps) {
   const [setupOpen, setSetupOpen] = useState(false);
-  // Only the wording of the "Host a room" hint depends on this, so a failed check is a normal answer.
-  const { backend } = useRoomBackend({ enabled: true, pollMs: 0 });
-  /** Where online rooms live for this page, null until the check answers. */
-  const place = backend === 'checking' ? null : backend;
+  // Which ways to host this page offers (cloud or peer-to-peer, and LAN); a failed check is a normal answer.
+  const { lan, cloud } = useRoomBackend({ enabled: true, pollMs: 0 });
+  const options = hostOptions(lan, cloud);
   useEffect(() => {
     audio.playMusic('menu');
   }, []);
@@ -97,7 +97,7 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
       {setupOpen && (
         <SetupDialog
           replacesSave={save !== null}
-          place={place}
+          hostOptions={options}
           onPlaySolo={onPlay}
           onOpenRoom={onOpenRoom}
           onJoinRoom={onJoinRoom}

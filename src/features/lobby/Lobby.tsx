@@ -7,6 +7,8 @@ import { Button } from '../../components/Button';
 import { TextButton } from '../../components/TextButton';
 import { Panel } from '../../components/Panel';
 import type { LobbyMessage } from '../../../shared/protocol/messages';
+import type { RoomKind } from '../online/roomKind';
+import { RoomKindNote } from '../online/RoomKindBadge';
 import { ChoiceRow } from './ChoiceRow';
 import { ShareButtons } from './ShareButtons';
 import { Slot } from './Slot';
@@ -19,6 +21,8 @@ interface LobbyProps {
   isHost: boolean;
   /** Round-trip time to the host in ms (0 while unknown). */
   latencyMs: number;
+  /** Where the room runs (LAN, cloud server or the host's tab), shown under the code. */
+  roomKind: RoomKind | null;
   /** Mode and difficulty to preselect for the host (from the setup dialog); defaults to what the room holds. */
   initialMode?: GameMode;
   initialDifficulty?: Difficulty;
@@ -42,7 +46,7 @@ const MODES: readonly { id: GameMode; label: string }[] = [
  * The room code and the seats sit side by side on wide and landscape-phone screens so nothing scrolls.
  * @param props Lobby state and handlers.
  */
-export function Lobby({ lobby, localId, isHost, latencyMs, initialMode, initialDifficulty, onStart, onLeave }: LobbyProps) {
+export function Lobby({ lobby, localId, isHost, latencyMs, roomKind, initialMode, initialDifficulty, onStart, onLeave }: LobbyProps) {
   useEffect(() => {
     audio.playMusic('menu');
   }, []);
@@ -73,6 +77,7 @@ export function Lobby({ lobby, localId, isHost, latencyMs, initialMode, initialD
             <p className="font-stat text-sm font-semibold uppercase tracking-widest text-bone-dim">Room code</p>
             <p className="font-display text-[clamp(2.25rem,7vw,3.75rem)] leading-none tracking-[0.2em] text-hazard short:text-4xl">{lobby.roomCode}</p>
             <ShareButtons code={lobby.roomCode} />
+            {roomKind && <RoomKindNote kind={roomKind} />}
             {lobby.joinUrls.length > 0 && (
               <div className="font-stat text-base text-bone-dim">
                 <p>Others on your network open:</p>

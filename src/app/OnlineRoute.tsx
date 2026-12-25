@@ -20,9 +20,10 @@ interface OnlineRouteProps {
  */
 function readSetup(state: unknown): RoomSetup | undefined {
   if (typeof state !== 'object' || state === null) return undefined;
-  const { mode, difficulty } = state as { mode?: unknown; difficulty?: unknown };
+  const { mode, difficulty, roomKind } = state as { mode?: unknown; difficulty?: unknown; roomKind?: unknown };
   const gameMode: GameMode = mode === 'defence' ? 'defence' : 'classic';
-  return { mode: gameMode, difficulty: parseDifficulty(difficulty) };
+  const kind = roomKind === 'lan' || roomKind === 'cloud' || roomKind === 'p2p' ? roomKind : undefined;
+  return { mode: gameMode, difficulty: parseDifficulty(difficulty), ...(kind ? { roomKind: kind } : {}) };
 }
 
 /**

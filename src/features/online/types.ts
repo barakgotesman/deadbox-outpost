@@ -1,5 +1,6 @@
 import type { Difficulty } from '../../../shared/config/difficulty';
 import type { GameMode } from '../../../shared/state/types';
+import type { RoomKind } from './roomKind';
 
 /** Whether this player opens the room (becomes the host) or joins an open one. */
 export type OnlineMode = 'host' | 'join';
@@ -8,6 +9,8 @@ export type OnlineMode = 'host' | 'join';
 export interface RoomSetup {
   mode: GameMode;
   difficulty: Difficulty;
+  /** Where the host chose to open the room; absent when the page was opened directly (the page default is used). */
+  roomKind?: RoomKind;
 }
 
 /** Where the player is in the online flow. */

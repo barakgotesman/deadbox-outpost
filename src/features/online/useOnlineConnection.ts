@@ -6,6 +6,7 @@ import { cloudServerBase } from '../../net/cloudRooms';
 import { connectRoom, type RoomConnection } from '../../net/connectRoom';
 import type { HostClient } from '../../net/hostClient';
 import { loadPlayerName, savePlayerName } from '../../storage/profile';
+import { backendOfKind, type RoomKind } from './roomKind';
 import { blocker, codeFromLink, describeClose, serverFromLink } from './roomRules';
 import type { EndInfo, OnlineMode, Stage } from './types';
 
@@ -45,6 +46,9 @@ export interface OnlineConnection {
   /** Game server rooms only: false opens a private room, hidden from Browse rooms. */
   listed: boolean;
   setListed: (listed: boolean) => void;
+  /** Join only, on a page with both a LAN host and the game server: which one the code is for. Null otherwise. */
+  joinKind: 'lan' | 'cloud' | null;
+  setJoinKind: (kind: 'lan' | 'cloud') => void;
   info: ReturnType<typeof useRoomBackend>['info'];
   lobby: LobbyMessage | null;
   /** This player's id and host flag, once the host welcomed them. */
@@ -69,9 +73,10 @@ export interface OnlineConnection {
  * a browser host and teardown. The screens only render what this returns.
  * @param mode Open or join.
  * @param onExit Called after leaving.
+ * @param hostKind Where the host chose to open the room (from the setup dialog); absent uses the page default.
  * @returns State and actions for the screens.
  */
-export function useOnlineConnection(mode: OnlineMode, onExit: () => void): OnlineConnection {
+export function useOnlineConnection(mode: OnlineMode, onExit: () => void, hostKind?: RoomKind): OnlineConnection {
   const [stage, setStage] = useState<Stage>('form');
   const [name, setName] = useState(() => loadPlayerName());
   // A shared link opens the join form with the code already filled in.
@@ -82,6 +87,7 @@ export function useOnlineConnection(mode: OnlineMode, onExit: () => void): Onlin
   const [latencyMs, setLatencyMs] = useState(0);
   const [endInfo, setEndInfo] = useState<EndInfo | null>(null);
   const [listed, setListed] = useState(true);
+  const [pickedJoinKind, setJoinKind] = useState<'lan' | 'cloud'>('lan');
   // A Browse rooms link to a game-server room joins there even when a LAN host served this page.
   const [viaServer] = useState(() => mode === 'join' && serverFromLink(window.location.search) && cloudServerBase() !== null);
   // The connection is kept in a ref (for cleanup and handlers) and in state (so render can use it).
@@ -94,7 +100,14 @@ export function useOnlineConnection(mode: OnlineMode, onExit: () => void): Onlin
   // While the form is open, keep checking the room so the buttons reflect reality.
   const detected = useRoomBackend({ enabled: stage === 'form' && !viaServer, pollMs: STATUS_POLL_MS });
   const { info, infoFailed } = detected;
-  const backend: Backend = viaServer ? 'cloud' : detected.backend;
+  // A guest on a LAN host's page can also reach the game server, so they say which one the code is for.
+  const joinKind = mode === 'join' && !viaServer && detected.lan === true && detected.cloud === true ? pickedJoinKind : null;
+  // Order: a Browse rooms link to the server, then the host's explicit choice, then the guest's choice, then the page default.
+  const backend: Backend = viaServer
+    ? 'cloud'
+    : mode === 'host' && hostKind
+      ? backendOfKind(hostKind)
+      : joinKind ?? detected.backend;
   const web = backend === 'web';
   // On the game server and in browser-hosted rooms the code finds the room; only a LAN host has one fixed room to check.
   const byCode = web || backend === 'cloud';
@@ -230,5 +243,5 @@ export function useOnlineConnection(mode: OnlineMode, onExit: () => void): Onlin
     void connect();
   };
 
-  return { stage, name, setName, roomCode, setRoomCode, message, blockedBy, needsCode, backend, listed, setListed, info, lobby, me, client, latencyMs, endInfo, connect, retry, leave };
+  return { stage, name, setName, roomCode, setRoomCode, message, blockedBy, needsCode, backend, listed, setListed, joinKind, setJoinKind, info, lobby, me, client, latencyMs, endInfo, connect, retry, leave };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextStepHint, optionsTitle, startLabel, WAYS_TO_PLAY } from '../../src/features/menu/setupCopy';
+import { optionsTitle, startLabel, unseenHint, unseenTabs, WAYS_TO_PLAY } from '../../src/features/menu/setupCopy';
 
 describe('setup copy', () => {
   it('offers the four ways to play, each with an explanation', () => {
@@ -13,15 +13,11 @@ describe('setup copy', () => {
     expect(optionsTitle('host')).toBe('Host a game');
   });
 
-  it('explains how friends join a hosted game, on a LAN host, the game server and the static site', () => {
-    expect(nextStepHint('host', 'lan', false)).toMatch(/Wi-Fi/);
-    expect(nextStepHint('host', 'cloud', false)).toMatch(/Browse rooms/);
-    expect(nextStepHint('host', 'web', false)).toMatch(/Keep this tab open/);
-    expect(nextStepHint('host', null, false)).toMatch(/Join a game/);
-  });
-
-  it('warns that a new solo game replaces a saved run', () => {
-    expect(nextStepHint('solo', null, true)).toMatch(/replaces your saved run/);
-    expect(nextStepHint('solo', null, false)).not.toMatch(/replaces/);
+  it('asks a host to look at every tab before creating the room', () => {
+    expect(unseenTabs('host', new Set(['room']))).toEqual(['mode', 'difficulty']);
+    expect(unseenTabs('host', new Set(['room', 'mode', 'difficulty']))).toEqual([]);
+    expect(unseenTabs('solo', new Set(['mode']))).toEqual([]);
+    expect(unseenHint(['mode', 'difficulty'])).toBe('Check Mode and Difficulty to continue.');
+    expect(unseenHint(['difficulty'])).toBe('Check Difficulty to continue.');
   });
 });

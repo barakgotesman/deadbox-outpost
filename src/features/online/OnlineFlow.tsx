@@ -5,6 +5,7 @@ import { Lobby } from '../lobby/Lobby';
 import { RotatePrompt } from '../touch/RotatePrompt';
 import { EndedScreen } from './EndedScreen';
 import { JoinForm } from './JoinForm';
+import { roomKindOf } from './roomKind';
 import { formStatus } from './roomRules';
 import type { OnlineMode, RoomSetup } from './types';
 import { useOnlineConnection } from './useOnlineConnection';
@@ -25,8 +26,9 @@ interface OnlineFlowProps {
  * @param props Mode, exit handler, pause flag and the host's setup.
  */
 export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
-  const conn = useOnlineConnection(mode, onExit);
+  const conn = useOnlineConnection(mode, onExit, setup?.roomKind);
   const { stage, lobby, me, client } = conn;
+  const kind = roomKindOf(conn.backend);
   const names = useMemo(() => new Map((lobby?.players ?? []).map((p) => [p.id, p.name])), [lobby]);
 
   if (stage === 'playing' && client && me) {
@@ -54,6 +56,7 @@ export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
         localId={me.playerId}
         isHost={me.isHost}
         latencyMs={conn.latencyMs}
+        roomKind={kind}
         onStart={(startMode, startDifficulty) => client?.send({ t: 'start', mode: startMode, difficulty: startDifficulty })}
         onLeave={conn.leave}
       />
@@ -70,7 +73,9 @@ export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
   return (
     <JoinForm
       mode={mode}
-      web={web}
+      kind={kind}
+      joinKind={conn.joinKind}
+      onJoinKind={conn.setJoinKind}
       cloud={cloud}
       listed={conn.listed}
       onListed={conn.setListed}

@@ -1,6 +1,7 @@
 import { Button } from '../../components/Button';
 import { Panel } from '../../components/Panel';
 import type { BrowsedRoom } from '../../net/roomBrowser';
+import { RoomKindBadge } from '../online/RoomKindBadge';
 import { joinPath, listNote, pingQuality, pingText, roomDetails, roomState, sortRooms, sourceSummary } from './browseRules';
 import { useRoomBrowser } from './useRoomBrowser';
 
@@ -28,8 +29,8 @@ function RoomRow({ room, onJoin }: { room: BrowsedRoom; onJoin: (path: string) =
   const details = roomDetails(room);
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 border-[3px] border-black bg-ink-800 px-3 py-2 shadow-crate">
-      <span className={`w-16 shrink-0 border-2 border-black px-1 text-center font-display text-xs uppercase text-ink-950 ${room.kind === 'lan' ? 'bg-bone' : 'bg-hazard'}`}>
-        {room.kind === 'lan' ? 'LAN' : 'Server'}
+      <span className="w-14 shrink-0">
+        <RoomKindBadge kind={room.kind === 'lan' ? 'lan' : 'cloud'} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-stat text-xl font-extrabold text-bone">

@@ -3,7 +3,8 @@ import type { Difficulty } from '../../../shared/config/difficulty';
 import type { GameMode } from '../../../shared/state/types';
 import { Panel } from '../../components/Panel';
 import { GameOptionsStep } from './GameOptions';
-import { optionsTitle, type RoomPlace } from './setupCopy';
+import type { HostOption, RoomKind } from '../online/roomKind';
+import { optionsTitle } from './setupCopy';
 import { useSetupFlow } from './useSetupFlow';
 import { WayToPlayStep } from './WayToPlay';
 
@@ -11,10 +12,10 @@ import { WayToPlayStep } from './WayToPlay';
 interface SetupDialogProps {
   /** True when starting a new run will replace a saved one (shown as a warning for solo play). */
   replacesSave: boolean;
-  /** Where online rooms live for this page (LAN host, game server or the host's tab), null while unknown. */
-  place: RoomPlace;
+  /** The ways this page can host a room (cloud or peer-to-peer, and LAN). */
+  hostOptions: readonly HostOption[];
   onPlaySolo: (mode: GameMode, difficulty: Difficulty) => void;
-  onOpenRoom: (mode: GameMode, difficulty: Difficulty) => void;
+  onOpenRoom: (mode: GameMode, difficulty: Difficulty, roomKind: RoomKind) => void;
   onJoinRoom: () => void;
   onBrowseRooms: () => void;
   onClose: () => void;
@@ -46,8 +47,8 @@ function MenuDialog({ label, onClose, children }: { label: string; onClose: () =
  * browse the room list (both leave the dialog at once). Then, for alone and host, the mode and difficulty and one start button.
  * @param props Handlers for each way to start, and what the page can do.
  */
-export function SetupDialog({ replacesSave, place, onPlaySolo, onOpenRoom, onJoinRoom, onBrowseRooms, onClose }: SetupDialogProps) {
-  const flow = useSetupFlow({ onPlaySolo, onOpenRoom, onJoinRoom, onBrowseRooms });
+export function SetupDialog({ replacesSave, hostOptions, onPlaySolo, onOpenRoom, onJoinRoom, onBrowseRooms, onClose }: SetupDialogProps) {
+  const flow = useSetupFlow({ onPlaySolo, onOpenRoom, onJoinRoom, onBrowseRooms }, hostOptions);
   if (flow.kind === null || flow.kind === 'join' || flow.kind === 'browse') {
     return (
       <MenuDialog label="New game" onClose={onClose}>
@@ -62,7 +63,12 @@ export function SetupDialog({ replacesSave, place, onPlaySolo, onOpenRoom, onJoi
         mode={flow.mode}
         difficulty={flow.difficulty}
         replacesSave={replacesSave}
-        place={place}
+        hostOptions={hostOptions}
+        roomKind={flow.roomKind}
+        onRoomKind={flow.setRoomKind}
+        tab={flow.tab}
+        seen={flow.seen}
+        onTab={flow.setTab}
         onMode={flow.setMode}
         onDifficulty={flow.setDifficulty}
         onStart={flow.start}

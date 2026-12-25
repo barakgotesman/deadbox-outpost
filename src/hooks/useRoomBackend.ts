@@ -2,29 +2,23 @@ import { useEffect, useState } from 'react';
 import type { RoomInfo } from '../../shared/protocol/messages';
 import { checkCloudServer, cloudServerBase } from '../net/cloudRooms';
 import { fetchRoomInfo } from '../net/hostClient';
+import { pickBackend, type Backend } from './backendRules';
+
+export type { Backend } from './backendRules';
 
 /**
- * How rooms are reached: `lan` when this page is served by a LAN host process (one room, found by its
- * address), `cloud` when this build knows a cloud room server and it answers (rooms live there, joined
- * by code), `web` otherwise: a plain static site where the host's own browser runs the room and friends
- * join by code over WebRTC. `checking` until the first answer.
+ * Asks the configured cloud room server whether it is up.
+ * @returns True when it answers healthy, false when it is missing or unreachable.
  */
-export type Backend = 'checking' | 'lan' | 'cloud' | 'web';
-
-/**
- * Decides the backend for a page that no LAN host serves: the cloud server if one is configured and
- * healthy, otherwise peer-to-peer rooms in the browser.
- * @returns `cloud` or `web`.
- */
-async function remoteBackend(): Promise<'cloud' | 'web'> {
+async function cloudIsUp(): Promise<boolean> {
   const base = cloudServerBase();
-  if (!base) return 'web';
+  if (!base) return false;
   try {
     await checkCloudServer(base);
-    return 'cloud';
+    return true;
   } catch (e) {
-    console.warn('Game server unavailable, using peer-to-peer rooms:', e instanceof Error ? e.message : e);
-    return 'web';
+    console.warn('Game server unavailable:', e instanceof Error ? e.message : e);
+    return false;
   }
 }
 
@@ -32,13 +26,18 @@ async function remoteBackend(): Promise<'cloud' | 'web'> {
 export interface RoomBackendOptions {
   /** Check only while true (the join form is open, or the title screen is showing). */
   enabled: boolean;
-  /** Milliseconds between checks; 0 checks once. */
+  /** Milliseconds between LAN host checks; 0 checks once. */
   pollMs: number;
 }
 
 /** What the page learned about where rooms live. */
 export interface RoomBackendState {
+  /** The default place for rooms (LAN first, then cloud, then peer-to-peer). */
   backend: Backend;
+  /** True when a LAN host serves this page, false when not, null while unknown. */
+  lan: boolean | null;
+  /** True when the cloud room server answers, false when it is missing or down, null while unknown. */
+  cloud: boolean | null;
   /** Latest room status from a LAN host, or null. */
   info: RoomInfo | null;
   /** True if the latest status request failed. */
@@ -46,27 +45,36 @@ export interface RoomBackendState {
 }
 
 /**
- * Finds out where rooms live: a LAN host process serving this page answers `/api/room`; a static site
- * does not, so rooms live on the configured cloud server or, failing that, in the browser. The first
- * answer decides the backend; a LAN host that stops answering later keeps showing the "no host" notice
- * instead of flipping to another backend.
+ * Finds out where rooms can live. A LAN host process serving this page answers `/api/room` (polled, so
+ * the buttons follow its room); the cloud room server is checked once. A LAN host that answered once
+ * and then stops keeps the page on LAN (showing the "no host" notice) instead of switching backends.
  * @param options Whether to check and how often.
- * @returns The backend and the latest room status.
+ * @returns The default backend, what is available, and the latest LAN room status.
  */
 export function useRoomBackend({ enabled, pollMs }: RoomBackendOptions): RoomBackendState {
-  const [backend, setBackend] = useState<Backend>('checking');
+  const [lan, setLan] = useState<boolean | null>(null);
+  const [cloud, setCloud] = useState<boolean | null>(null);
   const [info, setInfo] = useState<RoomInfo | null>(null);
   const [infoFailed, setInfoFailed] = useState(false);
-  // Once settled on a static site there is nothing left to ask. Depending on this flag (not on `backend`)
-  // keeps the effect from re-running when "checking" turns into "lan".
-  const settledOnWeb = backend === 'web' || backend === 'cloud';
+  // A static site has nothing more to say after its first miss, so polling stops there.
+  const noLanHost = lan === false;
 
   useEffect(() => {
-    if (!enabled || settledOnWeb) return;
+    if (!enabled || cloud !== null) return;
     let cancelled = false;
-    let decidingRemote = false;
+    void cloudIsUp().then((up) => {
+      if (!cancelled) setCloud(up);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, cloud]);
+
+  useEffect(() => {
+    if (!enabled || noLanHost) return;
+    let cancelled = false;
     let lanSeen = false;
-    /** Fetches the room status once and stores it. */
+    /** Fetches the LAN room status once and stores it. */
     const check = (): void => {
       fetchRoomInfo()
         .then((i) => {
@@ -74,17 +82,13 @@ export function useRoomBackend({ enabled, pollMs }: RoomBackendOptions): RoomBac
           lanSeen = true;
           setInfo(i);
           setInfoFailed(false);
-          setBackend('lan');
+          setLan(true);
         })
         .catch(() => {
           if (cancelled) return;
           setInfoFailed(true);
-          // A LAN host that stops answering stays `lan`; only the very first miss looks further.
-          if (decidingRemote || lanSeen) return;
-          decidingRemote = true;
-          void remoteBackend().then((b) => {
-            if (!cancelled) setBackend((prev) => (prev === 'checking' ? b : prev));
-          });
+          // A LAN host that stops answering stays a LAN host; only a first miss means "no LAN host here".
+          if (!lanSeen) setLan((prev) => (prev === null ? false : prev));
         });
     };
     check();
@@ -98,7 +102,7 @@ export function useRoomBackend({ enabled, pollMs }: RoomBackendOptions): RoomBac
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [enabled, settledOnWeb, pollMs]);
+  }, [enabled, noLanHost, pollMs]);
 
-  return { backend, info, infoFailed };
+  return { backend: pickBackend(lan, cloud), lan, cloud, info, infoFailed };
 }
