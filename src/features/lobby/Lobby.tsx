@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { DIFFICULTY, DIFFICULTY_ORDER, type Difficulty } from '../../../shared/config/difficulty';
+import { useEffect } from 'react';
+import type { Difficulty } from '../../../shared/config/difficulty';
 import type { GameMode } from '../../../shared/state/types';
 import { MuteButton } from '../audio/SoundControls';
 import { audio } from '../../services/audio/audioEngine';
@@ -9,9 +9,11 @@ import { Panel } from '../../components/Panel';
 import type { LobbyMessage } from '../../../shared/protocol/messages';
 import type { RoomKind } from '../online/roomKind';
 import { RoomKindNote } from '../online/RoomKindBadge';
-import { ChoiceRow } from './ChoiceRow';
+import { MatchSetupDialog } from './MatchSetupDialog';
+import { MatchSummary } from './MatchSummary';
 import { ShareButtons } from './ShareButtons';
 import { Slot } from './Slot';
+import { useMatchSetup } from './useMatchSetup';
 
 /** Props for {@link Lobby}. */
 interface LobbyProps {
@@ -31,15 +33,6 @@ interface LobbyProps {
   onLeave: () => void;
 }
 
-/** The four difficulty levels as selectable options. */
-const DIFFICULTY_CHOICES: readonly { id: Difficulty; label: string }[] = DIFFICULTY_ORDER.map((id) => ({ id, label: DIFFICULTY[id].label }));
-
-/** Labels for the two game modes. */
-const MODES: readonly { id: GameMode; label: string }[] = [
-  { id: 'classic', label: 'Classic' },
-  { id: 'defence', label: 'Defence' },
-];
-
 /**
  * Waiting room: the four seats with each player's ping, the room code and join links, and (for the host
  * only) the Start button. Leave room is a danger button in the title bar, away from Start.
@@ -51,8 +44,8 @@ export function Lobby({ lobby, localId, isHost, latencyMs, roomKind, initialMode
     audio.playMusic('menu');
   }, []);
   // The host's pick; it starts from what the room already holds (the last match's choice).
-  const [mode, setMode] = useState<GameMode>(initialMode ?? lobby.mode);
-  const [difficulty, setDifficulty] = useState<Difficulty>(initialDifficulty ?? lobby.difficulty);
+  const setup = useMatchSetup({ mode: initialMode ?? lobby.mode, difficulty: initialDifficulty ?? lobby.difficulty });
+  const { mode, difficulty } = setup.choice;
   const shownMode = isHost ? mode : lobby.mode;
   const shownDifficulty = isHost ? difficulty : lobby.difficulty;
   const seats = Array.from({ length: lobby.maxPlayers }, (_, i) => lobby.players.find((p) => p.id === i));
@@ -102,10 +95,7 @@ export function Lobby({ lobby, localId, isHost, latencyMs, roomKind, initialMode
                 <Slot key={i} index={i} player={p} isLocal={p?.id === localId} pingMs={p?.id === localId ? latencyMs : (p?.ping ?? 0)} />
               ))}
             </ul>
-            <div className="flex flex-col gap-1.5">
-              <ChoiceRow label="Mode" options={MODES} value={shownMode} onChange={isHost ? setMode : undefined} />
-              <ChoiceRow label="Level" options={DIFFICULTY_CHOICES} value={shownDifficulty} onChange={isHost ? setDifficulty : undefined} />
-            </div>
+            <MatchSummary mode={shownMode} difficulty={shownDifficulty} onEdit={isHost ? setup.openOn : undefined} />
             <div className="flex flex-wrap items-center gap-3 short:gap-2">
               {isHost ? (
                 <Button autoFocus variant="primary" onClick={() => onStart(mode, difficulty)}>
@@ -120,6 +110,7 @@ export function Lobby({ lobby, localId, isHost, latencyMs, roomKind, initialMode
           </section>
         </div>
       </Panel>
+      {isHost && setup.open && <MatchSetupDialog setup={setup} />}
     </main>
   );
 }
