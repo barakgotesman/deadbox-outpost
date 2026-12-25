@@ -8,7 +8,7 @@ Original browser top-down zombie-survival shooter. Read `CLAUDE.md` for the full
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Vite dev server (shows the dev perf overlay) |
+| `npm run dev` | Vite dev server (add `?debug` to the address for the perf overlay) |
 | `npm run build` | Typecheck + production build |
 | `npm run typecheck` | `tsc -b` (app, node and shared configs; `shared/` is compiled with no DOM or Node types) |
 | `npm run lint` | ESLint, including the folder boundary rules and the "every function has JSDoc" rule |
@@ -71,7 +71,7 @@ Pick **Defence** from the mode dialog when starting a new game. Waves of zombies
 
 ## Developer URL flags
 
-Only in `npm run dev`: add `?money` to the address (for example `http://localhost:5173/?money`) and every player always has plenty of money, so Defence building can be tested freely. `?hurt` starts a new Defence run with the base and structures damaged, to check the cracks and smoke. `?arsenal` unlocks every weapon (open `/play?arsenal` directly) and `?touch` forces the phone controls on a desktop.
+Only in `npm run dev`: add `?debug` to the address (for example `http://localhost:5173/?debug`) to show the performance overlay (FPS, draw calls, entity and pool counts) while playing; without it the game screen is clean. Add `?money` to the address (for example `http://localhost:5173/?money`) and every player always has plenty of money, so Defence building can be tested freely. `?hurt` starts a new Defence run with the base and structures damaged, to check the cracks and smoke. `?arsenal` unlocks every weapon (open `/play?arsenal` directly) and `?touch` forces the phone controls on a desktop.
 
 ## Pages and routes
 

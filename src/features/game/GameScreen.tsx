@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { TOUCH_UI } from '../../../shared/config/render';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
+import { DEV_FLAGS } from '../../dev/flags';
 import { PerfOverlay } from '../../dev/PerfOverlay';
 import type { GameRenderer } from '../../game/rendering/GameRenderer';
 import type { BuildTool, GameSession } from '../../game/session/types';
@@ -145,7 +146,8 @@ export function GameScreen({ createSession, onExit, paused, online = false, isHo
           }}
         />
       )}
-      {import.meta.env.DEV && <PerfOverlay sessionRef={sessionRef} rendererRef={rendererRef} />}
+      {/* Development builds only, and only when the page was opened with ?debug. */}
+      {import.meta.env.DEV && DEV_FLAGS.debug && <PerfOverlay sessionRef={sessionRef} rendererRef={rendererRef} />}
       {snap?.gameOver && (
         <GameOver
           snap={snap}
