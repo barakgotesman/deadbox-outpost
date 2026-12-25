@@ -41,6 +41,10 @@ export const NET = {
   stallAfterMs: 2000,
   /** Largest world coordinate accepted in an aim point (m); anything beyond is clamped. */
   maxAimCoordinate: 1000,
+  /** Largest round-trip time (ms) a player may report about themselves; the lobby shows it next to their name. */
+  maxReportedPingMs: 5000,
+  /** While waiting in the lobby, changed pings are sent to everyone at most this often (ms). */
+  lobbyPingBroadcastMs: 1000,
   /** Close code sent when no room answers to a code (private range; the browser shows "No room has this code"). */
   roomNotFoundCloseCode: 4404,
   /** Cloud room server: most rooms one process runs at once (a busy room costs about 1 ms per tick). */

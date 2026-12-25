@@ -16,7 +16,7 @@ One connection per player, JSON text only: a WebSocket at `/ws` on the LAN host'
 | `hello` | `v`, `name`, `roomCode?`, `resume?` | First message. Name is cleaned and made unique by the host. `resume` is the `token` from an earlier `welcome`: it asks for the old slot back after a dropped connection. |
 | `start` | `mode?`, `difficulty?` | Host only, from the lobby or after a finished match. Absent fields keep the room's last choice. |
 | `input` | `seq`, `moveX`, `moveZ`, `aimX`, `aimZ`, `fire`, `weapon`, `build?` | Held state: the host keeps the latest. `weapon` is a one-shot request, ignored if locked. `build` is a one-shot Defence command (`place`, `sell`, `repair` or `startWave`), ignored in Classic. |
-| `ping` | `ts` | Echoed back as `pong`. |
+| `ping` | `ts`, `rtt?` | Echoed back as `pong`. `rtt` is the round trip (ms) the client measured with earlier probes; the room clamps it to `NET.maxReportedPingMs` and shows it next to the player's name in the lobby (cosmetic only). Optional, so the protocol version is unchanged. |
 | `leave` | none | Polite disconnect. |
 
 ## Host to client
@@ -24,7 +24,7 @@ One connection per player, JSON text only: a WebSocket at `/ws` on the LAN host'
 | `t` | Meaning |
 |---|---|
 | `welcome` | Your `playerId` (0..3, also your id in the simulation), whether you are the host, the room code, and the session `token` that lets this browser reclaim its slot after a drop. |
-| `lobby` | Phase (`lobby`, `playing`, `over`), players, join URLs. Sent on every change. |
+| `lobby` | Phase (`lobby`, `playing`, `over`), players (each with an optional `ping` in ms, once they have reported one), join URLs. Sent on every change; changed pings are batched to at most one lobby message per `NET.lobbyPingBroadcastMs` while waiting in the lobby, none during a match. |
 | `snap` | Full authoritative snapshot, 20 per second: players, enemies, projectiles, barrels, pickups (health boxes and loot drops, with `kind`, `value`, `item`), in Defence also the `base`, `wave` and `structures`, each player's `away` flag (idle, minimized or reconnecting), plus the gameplay events since the last snapshot. |
 | `pong` | Latency probe reply. |
 | `error` | `code` is one of `version_mismatch`, `room_full`, `game_started`, `wrong_room`, `bad_message`, `not_host`, `not_joined`, `rate_limited`, `host_left`, `session_expired` (a resume token that is unknown or past the grace period). |

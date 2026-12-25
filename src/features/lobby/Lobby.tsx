@@ -79,9 +79,10 @@ export function Lobby({ lobby, localId, isHost, latencyMs, initialMode, initialD
             <h2 className="font-stat text-sm font-semibold uppercase tracking-widest text-bone-dim">
               Players {lobby.players.length}/{lobby.maxPlayers}
             </h2>
-            <ul className="space-y-1.5 short:space-y-1">
+            <ul className="divide-y divide-ink-700/60">
               {seats.map((p, i) => (
-                <Slot key={i} index={i} player={p} isLocal={p?.id === localId} />
+                // Your own ping is read live from your connection; everyone else's is what they report to the host.
+                <Slot key={i} index={i} player={p} isLocal={p?.id === localId} pingMs={p?.id === localId ? latencyMs : (p?.ping ?? 0)} />
               ))}
             </ul>
             <div className="flex flex-col gap-1.5">

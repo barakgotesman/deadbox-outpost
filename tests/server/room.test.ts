@@ -502,3 +502,50 @@ describe('away players and reconnecting', () => {
     expect(c.closed).not.toBeNull();
   });
 });
+
+describe('lobby pings', () => {
+  it('shows each player\'s reported ping in the lobby, at most about once a second', () => {
+    const { room, clock } = makeRoom();
+    const a = join(room, 'Ana');
+    const b = join(room, 'Ben');
+    // Nobody has reported anything yet, so no ping is shown.
+    expect(a.ofType('lobby').at(-1)?.players.every((p) => p.ping === undefined)).toBe(true);
+
+    clock.t = 2000;
+    a.say({ t: 'ping', ts: 1, rtt: 42.4 });
+    b.say({ t: 'ping', ts: 1, rtt: 130 });
+    const before = a.ofType('lobby').length;
+    room.tick(TICK_DT);
+    const lobby = a.ofType('lobby').at(-1);
+    expect(a.ofType('lobby').length).toBe(before + 1);
+    expect(lobby?.players.map((p) => p.ping)).toEqual([42, 130]);
+    // Everyone gets the same message.
+    expect(b.ofType('lobby').at(-1)).toEqual(lobby);
+
+    // A changed ping inside the throttle window waits; an unchanged one sends nothing.
+    clock.t = 2400;
+    a.say({ t: 'ping', ts: 2, rtt: 60 });
+    room.tick(TICK_DT);
+    expect(a.ofType('lobby').length).toBe(before + 1);
+    clock.t = 3000;
+    room.tick(TICK_DT);
+    expect(a.ofType('lobby').at(-1)?.players[0].ping).toBe(60);
+    const sent = a.ofType('lobby').length;
+    a.say({ t: 'ping', ts: 3, rtt: 60 });
+    clock.t = 5000;
+    room.tick(TICK_DT);
+    expect(a.ofType('lobby').length).toBe(sent);
+  });
+
+  it('clamps an absurd reported ping and ignores one from a stranger', () => {
+    const { room, clock } = makeRoom();
+    const a = join(room, 'Ana');
+    const stranger = new FakeConn();
+    stranger.handle = room.connect(stranger);
+    clock.t = 2000;
+    stranger.say({ t: 'ping', ts: 1, rtt: 10 });
+    a.say({ t: 'ping', ts: 1, rtt: 9_999_999 });
+    room.tick(TICK_DT);
+    expect(a.ofType('lobby').at(-1)?.players[0].ping).toBe(NET.maxReportedPingMs);
+  });
+});

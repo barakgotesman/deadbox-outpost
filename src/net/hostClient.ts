@@ -124,7 +124,11 @@ export class HostClient {
         roomCode: this.options.roomCode,
         resume: this.token ?? undefined,
       });
-      this.pingTimer = setInterval(() => this.send({ t: 'ping', ts: performance.now() }), this.options.pingIntervalMs ?? 2000);
+      // Each probe also reports the latest measured round trip, which the lobby shows next to our name.
+      this.pingTimer = setInterval(
+        () => this.send({ t: 'ping', ts: performance.now(), ...(this.latencyMs > 0 ? { rtt: Math.round(this.latencyMs) } : {}) }),
+        this.options.pingIntervalMs ?? 2000,
+      );
     };
     ws.onmessage = (text) => {
       if (ws !== this.ws) return;

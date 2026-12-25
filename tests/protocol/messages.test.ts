@@ -194,3 +194,33 @@ describe('snapshots', () => {
     expect((bytes * NET.snapshotRate * 8) / 1_000_000).toBeLessThan(3);
   });
 });
+
+describe('ping messages', () => {
+  it('accepts a plain probe and one that reports the measured round trip', () => {
+    expect(parseClientMessage(JSON.stringify({ t: 'ping', ts: 5 }))).toEqual({ t: 'ping', ts: 5 });
+    expect(parseClientMessage(JSON.stringify({ t: 'ping', ts: 5, rtt: 42 }))).toEqual({ t: 'ping', ts: 5, rtt: 42 });
+  });
+
+  it('rejects a non-numeric round trip', () => {
+    expect(parseClientMessage(JSON.stringify({ t: 'ping', ts: 5, rtt: 'fast' }))).toBeNull();
+  });
+
+  it('carries each player\'s ping in the lobby message, and still reads one without it', () => {
+    const lobby = {
+      t: 'lobby',
+      phase: 'lobby',
+      roomCode: 'ABCD',
+      mode: 'classic',
+      difficulty: 'intermediate',
+      maxPlayers: 4,
+      joinUrls: [],
+      players: [
+        { id: 0, name: 'Ana', isHost: true, connected: true, ping: 42 },
+        { id: 1, name: 'Ben', isHost: false, connected: true },
+      ],
+    };
+    const parsed = parseServerMessage(JSON.stringify(lobby));
+    expect(parsed?.t === 'lobby' && parsed.players.map((p) => p.ping)).toEqual([42, undefined]);
+    expect(parseServerMessage(JSON.stringify({ ...lobby, players: [{ ...lobby.players[0], ping: -1 }] }))).toBeNull();
+  });
+});

@@ -68,6 +68,8 @@ interface Member {
   lastInputAt: number;
   /** Clock time (ms) the connection dropped mid-match, or null while connected. The slot is held until the grace ends. */
   dropAt: number | null;
+  /** Round-trip time (ms) this player last reported, clamped; null until their first report. Shown in the lobby only. */
+  pingMs: number | null;
 }
 
 /** Stand-in connection for a member whose socket is gone: everything sent to it is discarded. */
@@ -135,6 +137,10 @@ export class Room {
   private members: Member[] = [];
   private pendingEvents: GameEvent[] = [];
   private ticksSinceSnapshot = 0;
+  /** True when a player's reported ping changed since the last lobby message. */
+  private pingsDirty = false;
+  /** Clock time (ms) of the last lobby message, for throttling ping updates. */
+  private lastLobbyAt = 0;
   private joinUrls: readonly string[];
   private readonly now: () => number;
   private readonly random: () => number;
@@ -231,6 +237,7 @@ export class Room {
   private dispatch(cs: ConnState, msg: ClientMessage): void {
     if (msg.t === 'ping') {
       this.send(cs.conn, { t: 'pong', ts: msg.ts });
+      if (cs.member && msg.rtt !== undefined) this.recordPing(cs.member, msg.rtt);
       return;
     }
     if (msg.t === 'hello') {
@@ -310,6 +317,7 @@ export class Room {
       token: this.makeToken(),
       lastInputAt: this.now(),
       dropAt: null,
+      pingMs: null,
     };
     cs.member = member;
     this.members.push(member);
@@ -400,6 +408,9 @@ export class Room {
    * @param dt Tick length in seconds.
    */
   tick(dt: number): void {
+    // Pings change all the time, so the lobby only hears about them about once a second, and only
+    // while it is on screen (nobody looks at them during a match).
+    if (this.pingsDirty && this.phase !== 'playing' && this.now() - this.lastLobbyAt >= NET.lobbyPingBroadcastMs) this.broadcastLobby();
     const state = this.state;
     if (this.phase !== 'playing' || !state) return;
 
@@ -572,12 +583,33 @@ export class Room {
       difficulty: this.difficulty,
       maxPlayers: NET.maxPlayers,
       joinUrls: [...this.joinUrls],
-      players: this.members.map((m) => ({ id: m.slot, name: m.name, isHost: m.isHost, connected: m.dropAt === null })),
+      players: this.members.map((m) => ({
+        id: m.slot,
+        name: m.name,
+        isHost: m.isHost,
+        connected: m.dropAt === null,
+        ...(m.pingMs !== null ? { ping: m.pingMs } : {}),
+      })),
     };
+  }
+
+  /**
+   * Remembers the round-trip time a player reported about themselves. The value is only shown, so it is
+   * clamped and rounded rather than trusted; a change marks the lobby for the next throttled update.
+   * @param member The player.
+   * @param rtt Reported round-trip time in ms.
+   */
+  private recordPing(member: Member, rtt: number): void {
+    const ms = Math.round(clamp(rtt, 0, NET.maxReportedPingMs));
+    if (ms === member.pingMs) return;
+    member.pingMs = ms;
+    this.pingsDirty = true;
   }
 
   /** Sends the lobby message to everyone. */
   private broadcastLobby(): void {
+    this.pingsDirty = false;
+    this.lastLobbyAt = this.now();
     const text = JSON.stringify(this.lobbyMessage());
     for (const m of this.members) m.conn.send(text);
   }

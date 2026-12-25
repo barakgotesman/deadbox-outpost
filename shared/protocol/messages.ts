@@ -64,8 +64,12 @@ export const inputSchema = z.object({
   ping: pingCommandSchema.nullable().optional(),
 });
 
-/** Latency probe; the host echoes `ts` back. */
-export const pingSchema = z.object({ t: z.literal('ping'), ts: finite });
+/**
+ * Latency probe; the host echoes `ts` back. `rtt` is the round-trip time (ms) the client measured with
+ * its earlier probes: the host shows it next to the player's name in the lobby. It is cosmetic (the host
+ * clamps it and never uses it for anything but display).
+ */
+export const pingSchema = z.object({ t: z.literal('ping'), ts: finite, rtt: finite.optional() });
 
 /** Leave the room politely. */
 export const leaveSchema = z.object({ t: z.literal('leave') });
@@ -122,6 +126,8 @@ export const lobbySchema = z.object({
         name: z.string().max(NET.nameMaxLength * 4),
         isHost: z.boolean(),
         connected: z.boolean(),
+        /** Round-trip time (ms) this player reports to the host; absent until their first measurement. */
+        ping: z.number().int().min(0).max(NET.maxReportedPingMs).optional(),
       }),
     )
     .max(NET.maxPlayers),
