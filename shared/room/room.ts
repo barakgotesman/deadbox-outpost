@@ -40,6 +40,11 @@ export interface RoomOptions {
   now: () => number;
   /** Random source in [0, 1) for the room code and match seed (never used inside the simulation). */
   random: () => number;
+  /**
+   * Called after the host left and everyone was sent home. The LAN host leaves it unset (its one room
+   * reopens empty); the cloud registry uses it to delete the room so its code stops working at once.
+   */
+  onHostLeft?: () => void;
 }
 
 /** One player who has joined the room. */
@@ -133,14 +138,16 @@ export class Room {
   private joinUrls: readonly string[];
   private readonly now: () => number;
   private readonly random: () => number;
+  private readonly onHostLeft: (() => void) | undefined;
 
   /**
-   * @param options Clock and random source, and optional join URLs.
+   * @param options Clock and random source, and optional join URLs and host-left callback.
    */
   constructor(options: RoomOptions) {
     this.joinUrls = options.joinUrls ?? [];
     this.now = options.now;
     this.random = options.random;
+    this.onHostLeft = options.onHostLeft;
     this.code = this.makeCode();
   }
 
@@ -481,7 +488,7 @@ export class Room {
     this.broadcastLobby();
   }
 
-  /** The host left: tell everyone, disconnect them and reopen an empty room. */
+  /** The host left: tell everyone, disconnect them and reopen an empty room (or let the owner delete it). */
   private closeRoom(): void {
     for (const m of this.members) {
       this.send(m.conn, { t: 'error', code: 'host_left', message: ERROR_TEXT.host_left });
@@ -491,6 +498,7 @@ export class Room {
     this.state = null;
     this.phase = 'lobby';
     this.pendingEvents = [];
+    this.onHostLeft?.();
   }
 
   /**

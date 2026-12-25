@@ -57,13 +57,23 @@ export class RoomRegistry {
     if (this.rooms.size >= this.maxRooms) return null;
     // Codes are random; with a few rooms out of ~1M codes a clash is rare, so a handful of tries is plenty.
     for (let attempt = 0; attempt < 10; attempt++) {
-      const room = new Room({ now: this.now, random: this.random });
+      // When the host leaves, the room is gone for good: its code must not hand a stranger a fresh room.
+      // Deleting from the map while `tick` iterates it is safe (Map iteration tolerates deletes).
+      const room: Room = new Room({ now: this.now, random: this.random, onHostLeft: () => this.remove(room) });
       if (this.rooms.has(room.code)) continue;
       room.listed = listed;
       this.rooms.set(room.code, { room, emptySince: this.now() });
       return room;
     }
     return null;
+  }
+
+  /**
+   * Deletes a room, if it is still the one registered under its code.
+   * @param room The room.
+   */
+  private remove(room: Room): void {
+    if (this.rooms.get(room.code)?.room === room) this.rooms.delete(room.code);
   }
 
   /**

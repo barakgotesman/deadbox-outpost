@@ -122,6 +122,30 @@ export function useOnlineConnection(mode: OnlineMode, onExit: () => void): Onlin
     return () => window.removeEventListener('beforeunload', warn);
   }, [hostingInTab]);
 
+  // Closing or reloading the tab runs no React cleanup, so say goodbye explicitly. Without this the host
+  // sees a plain drop: a match would keep running through the reconnect grace (and a host's room would
+  // only close after it) although the player is not coming back. A real network drop still gets the grace.
+  useEffect(() => {
+    /** Sends a polite `leave` before the page goes away. */
+    const onPageHide = (): void => {
+      leavingRef.current = true;
+      clientRef.current?.close();
+    };
+    /**
+     * A page restored from the back/forward cache still shows the room it left: start over cleanly.
+     * @param e The page-show event.
+     */
+    const onPageShow = (e: PageTransitionEvent): void => {
+      if (e.persisted) window.location.reload();
+    };
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, []);
+
   // Leaving the screen (or the page) always closes the connection.
   useEffect(
     () => () => {

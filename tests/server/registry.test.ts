@@ -60,18 +60,29 @@ describe('RoomRegistry', () => {
     expect(registry.get(used.code)).toBe(used);
   });
 
-  it('starts the idle clock when the last player leaves', () => {
-    let t = 0;
-    const registry = new RoomRegistry({ now: () => t, random: Math.random, idleMs: 1000 });
+  it('deletes a room as soon as its host leaves, so the code stops working', () => {
+    const registry = new RoomRegistry({ now: () => 0, random: Math.random });
     const room = registry.create()!;
-    const handle = join(registry, room.code, 'Ana');
-    t = 5000;
-    registry.sweep();
-    handle.disconnect();
-    t = 5500;
-    expect(registry.sweep()).toEqual([]);
-    t = 6500;
-    expect(registry.sweep()).toEqual([room.code]);
+    const host = join(registry, room.code, 'Ana');
+    join(registry, room.code, 'Ben');
+    host.receive(JSON.stringify({ t: 'start' }));
+    // Mid-match a dropped connection might come back, so the room waits out the reconnect grace...
+    host.disconnect();
+    expect(registry.get(room.code)).toBe(room);
+    // ...but a deliberate leave (Leave button or closing the tab) ends it at once.
+    const other = registry.create()!;
+    const otherHost = join(registry, other.code, 'Cy');
+    join(registry, other.code, 'Dee');
+    otherHost.receive(JSON.stringify({ t: 'start' }));
+    otherHost.receive(JSON.stringify({ t: 'leave' }));
+    expect(registry.get(other.code)).toBeUndefined();
+  });
+
+  it('deletes a room when the host drops out of the lobby', () => {
+    const registry = new RoomRegistry({ now: () => 0, random: Math.random });
+    const room = registry.create()!;
+    join(registry, room.code, 'Ana').disconnect();
+    expect(registry.get(room.code)).toBeUndefined();
   });
 
   it('lists public rooms that have a host, and hides private ones', () => {
