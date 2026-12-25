@@ -4,10 +4,9 @@ import type { GameMode } from '../../../shared/state/types';
 import { MuteButton } from '../audio/SoundControls';
 import { audio } from '../../services/audio/audioEngine';
 import { Button } from '../../components/Button';
+import { TextButton } from '../../components/TextButton';
 import { Panel } from '../../components/Panel';
 import type { LobbyMessage } from '../../../shared/protocol/messages';
-import { netHudFromPing } from '../../game/session/netStatus';
-import { ConnectionBadge } from '../hud/ConnectionStatus';
 import { ChoiceRow } from './ChoiceRow';
 import { ShareButtons } from './ShareButtons';
 import { Slot } from './Slot';
@@ -38,7 +37,8 @@ const MODES: readonly { id: GameMode; label: string }[] = [
 ];
 
 /**
- * Waiting room: the four seats, the room code and join links, and (for the host only) the Start button.
+ * Waiting room: the four seats with each player's ping, the room code and join links, and (for the host
+ * only) the Start button. Leave room is a danger button in the title bar, away from Start.
  * The room code and the seats sit side by side on wide and landscape-phone screens so nothing scrolls.
  * @param props Lobby state and handlers.
  */
@@ -55,7 +55,19 @@ export function Lobby({ lobby, localId, isHost, latencyMs, initialMode, initialD
   return (
     <main className="relative flex h-full flex-col items-center justify-center overflow-y-auto bg-ink-950 px-4 py-4 short:py-1">
       <MuteButton className="absolute right-3 top-3 z-20" />
-      <Panel striped title="Lobby" className="slam-in w-full max-w-3xl">
+      <Panel
+        striped
+        title={
+          // Leaving is a danger action, so it is a red text link in the corner, far from Start game.
+          <span className="flex items-center gap-4">
+            <TextButton tone="danger" onClick={onLeave} className="text-sm">
+              ‹ Leave room
+            </TextButton>
+            <span>Lobby</span>
+          </span>
+        }
+        className="slam-in w-full max-w-3xl"
+      >
         <div className="grid gap-5 p-5 short:gap-3 short:p-3 sm:grid-cols-2">
           <section aria-label="Room" className="flex flex-col items-center justify-center gap-2 text-center">
             <p className="font-stat text-sm font-semibold uppercase tracking-widest text-bone-dim">Room code</p>
@@ -99,8 +111,6 @@ export function Lobby({ lobby, localId, isHost, latencyMs, initialMode, initialD
                   Waiting for the host to start...
                 </p>
               )}
-              <Button onClick={onLeave}>Leave room</Button>
-              <ConnectionBadge net={netHudFromPing(latencyMs)} />
             </div>
           </section>
         </div>
