@@ -65,11 +65,15 @@ export function OnlineFlow({ mode, onExit, paused, setup }: OnlineFlowProps) {
   }
 
   const web = conn.backend === 'web';
-  const status = formStatus({ mode, web, message: conn.message, blockedBy: conn.blockedBy, needsCode: conn.needsCode, info: conn.info });
+  const cloud = conn.backend === 'cloud';
+  const status = formStatus({ mode, byCode: web || cloud, cloud, message: conn.message, blockedBy: conn.blockedBy, needsCode: conn.needsCode, info: conn.info });
   return (
     <JoinForm
       mode={mode}
       web={web}
+      cloud={cloud}
+      listed={conn.listed}
+      onListed={conn.setListed}
       name={conn.name}
       onName={conn.setName}
       roomCode={conn.roomCode}

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { nextStepHint, optionsTitle, startLabel, WAYS_TO_PLAY } from '../../src/features/menu/setupCopy';
 
 describe('setup copy', () => {
-  it('offers exactly three ways to play, each with an explanation', () => {
-    expect(WAYS_TO_PLAY.map((w) => w.id)).toEqual(['solo', 'host', 'join']);
+  it('offers the four ways to play, each with an explanation', () => {
+    expect(WAYS_TO_PLAY.map((w) => w.id)).toEqual(['solo', 'host', 'join', 'browse']);
     for (const w of WAYS_TO_PLAY) expect(w.text.length).toBeGreaterThan(10);
   });
 
@@ -13,9 +13,10 @@ describe('setup copy', () => {
     expect(optionsTitle('host')).toBe('Host a game');
   });
 
-  it('explains how friends join a hosted game, on a LAN host and on the static site', () => {
-    expect(nextStepHint('host', true, false)).toMatch(/Wi-Fi/);
-    expect(nextStepHint('host', false, false)).toMatch(/Keep this tab open/);
+  it('explains how friends join a hosted game, on a LAN host, the game server and the static site', () => {
+    expect(nextStepHint('host', 'lan', false)).toMatch(/Wi-Fi/);
+    expect(nextStepHint('host', 'cloud', false)).toMatch(/Browse rooms/);
+    expect(nextStepHint('host', 'web', false)).toMatch(/Keep this tab open/);
     expect(nextStepHint('host', null, false)).toMatch(/Join a game/);
   });
 

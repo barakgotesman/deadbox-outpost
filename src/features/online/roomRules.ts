@@ -15,6 +15,16 @@ export function codeFromLink(search: string): string {
 }
 
 /**
+ * True when a shared or Browse rooms link points at a room on the game server (`&via=server`), so the
+ * join goes there even on a page served by a LAN host.
+ * @param search `window.location.search`.
+ * @returns Whether the link names the game server.
+ */
+export function serverFromLink(search: string): boolean {
+  return new URLSearchParams(search).get('via') === 'server';
+}
+
+/**
  * Explains why the chosen action is not possible right now on a LAN host, or null when it is.
  * @param mode Open or join.
  * @param info Latest room status, or null while unknown.
@@ -73,8 +83,10 @@ export function describeClose(facts: CloseFacts): { message: string; endInfo: En
 /** What the join / open form needs to pick its status line. */
 export interface FormStatusFacts {
   mode: OnlineMode;
-  /** True on a static site (rooms live in the browser). */
-  web: boolean;
+  /** True when rooms are reached by code (the game server or a host's browser tab), false on a LAN host. */
+  byCode: boolean;
+  /** True when the room runs on the game server. */
+  cloud: boolean;
   /** Message from the last failed attempt, or null. */
   message: string | null;
   /** Why the action is blocked on a LAN host, or null. */
@@ -93,7 +105,7 @@ export function formStatus(f: FormStatusFacts): string {
   if (f.message) return f.message;
   if (f.blockedBy) return f.blockedBy;
   if (f.needsCode) return `Enter the ${NET.roomCodeLength}-letter room code from your friend.`;
-  if (f.mode === 'host') return 'Ready: you will be the host.';
-  if (f.web) return 'Ready to join.';
+  if (f.mode === 'host') return f.cloud ? 'Ready: your room will run on the game server.' : 'Ready: you will be the host.';
+  if (f.byCode) return 'Ready to join.';
   return `Room found (${f.info?.players ?? 0}/${f.info?.maxPlayers ?? NET.maxPlayers} players).`;
 }

@@ -7,6 +7,7 @@ import {
   type ErrorCode,
   type LobbyMessage,
   type RoomInfo,
+  type RoomListing,
   type ServerMessage,
 } from '../protocol/messages';
 import { encodeSnapshot } from '../protocol/snapshot';
@@ -123,6 +124,8 @@ export class Room {
   mode: GameMode = 'classic';
   /** Difficulty of the next (or current) match, chosen by the host when starting. */
   difficulty: Difficulty = DEFAULT_DIFFICULTY;
+  /** False for a private room: it is left out of public room lists but can still be joined by code. */
+  listed = true;
 
   private members: Member[] = [];
   private pendingEvents: GameEvent[] = [];
@@ -515,6 +518,7 @@ export class Room {
 
   /** Summary of the room for the pre-join status endpoint. */
   info(): RoomInfo {
+    const host = this.members.find((m) => m.isHost);
     return {
       hasHost: this.members.length > 0,
       phase: this.phase,
@@ -522,6 +526,28 @@ export class Room {
       maxPlayers: NET.maxPlayers,
       roomCode: this.code,
       joinUrls: [...this.joinUrls],
+      ...(host ? { hostName: host.name } : {}),
+      mode: this.mode,
+      difficulty: this.difficulty,
+    };
+  }
+
+  /**
+   * Describes the room for a public room list.
+   * @returns The listing, or null when the room has no host yet (nobody to join).
+   */
+  listing(): RoomListing | null {
+    const host = this.members.find((m) => m.isHost);
+    if (!host) return null;
+    return {
+      code: this.code,
+      hostName: host.name,
+      players: this.members.length,
+      maxPlayers: NET.maxPlayers,
+      phase: this.phase,
+      mode: this.mode,
+      difficulty: this.difficulty,
+      open: this.phase !== 'playing' && this.members.length < NET.maxPlayers,
     };
   }
 

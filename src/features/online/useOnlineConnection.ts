@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { NET } from '../../../shared/config/net';
 import type { LobbyMessage } from '../../../shared/protocol/messages';
 import { useRoomBackend, type Backend } from '../../hooks/useRoomBackend';
+import { cloudServerBase } from '../../net/cloudRooms';
 import { connectRoom, type RoomConnection } from '../../net/connectRoom';
 import type { HostClient } from '../../net/hostClient';
 import { loadPlayerName, savePlayerName } from '../../storage/profile';
-import { blocker, codeFromLink, describeClose } from './roomRules';
+import { blocker, codeFromLink, describeClose, serverFromLink } from './roomRules';
 import type { EndInfo, OnlineMode, Stage } from './types';
 
 /** Milliseconds between room-status checks while the form is open. */
@@ -39,7 +40,11 @@ export interface OnlineConnection {
   blockedBy: string | null;
   /** True while a join is missing its room code. */
   needsCode: boolean;
+  /** Where the room lives; a `via=server` link forces the game server. */
   backend: Backend;
+  /** Game server rooms only: false opens a private room, hidden from Browse rooms. */
+  listed: boolean;
+  setListed: (listed: boolean) => void;
   info: ReturnType<typeof useRoomBackend>['info'];
   lobby: LobbyMessage | null;
   /** This player's id and host flag, once the host welcomed them. */
@@ -76,6 +81,9 @@ export function useOnlineConnection(mode: OnlineMode, onExit: () => void): Onlin
   const [me, setMe] = useState<{ playerId: number; isHost: boolean } | null>(null);
   const [latencyMs, setLatencyMs] = useState(0);
   const [endInfo, setEndInfo] = useState<EndInfo | null>(null);
+  const [listed, setListed] = useState(true);
+  // A Browse rooms link to a game-server room joins there even when a LAN host served this page.
+  const [viaServer] = useState(() => mode === 'join' && serverFromLink(window.location.search) && cloudServerBase() !== null);
   // The connection is kept in a ref (for cleanup and handlers) and in state (so render can use it).
   const clientRef = useRef<HostClient | null>(null);
   const [client, setClient] = useState<HostClient | null>(null);
@@ -84,9 +92,13 @@ export function useOnlineConnection(mode: OnlineMode, onExit: () => void): Onlin
   const leavingRef = useRef(false);
 
   // While the form is open, keep checking the room so the buttons reflect reality.
-  const { backend, info, infoFailed } = useRoomBackend({ enabled: stage === 'form', pollMs: STATUS_POLL_MS });
+  const detected = useRoomBackend({ enabled: stage === 'form' && !viaServer, pollMs: STATUS_POLL_MS });
+  const { info, infoFailed } = detected;
+  const backend: Backend = viaServer ? 'cloud' : detected.backend;
   const web = backend === 'web';
-  const blockedBy = web ? null : backend === 'checking' ? 'Looking for the host...' : blocker(mode, info, infoFailed);
+  // On the game server and in browser-hosted rooms the code finds the room; only a LAN host has one fixed room to check.
+  const byCode = web || backend === 'cloud';
+  const blockedBy = byCode ? null : backend === 'checking' ? 'Looking for the host...' : blocker(mode, info, infoFailed);
   // Joining needs the room code the host sees in their lobby; hosting needs none.
   const needsCode = mode === 'join' && roomCode.trim().length < NET.roomCodeLength;
 
@@ -125,6 +137,8 @@ export function useOnlineConnection(mode: OnlineMode, onExit: () => void): Onlin
    * @returns Resolves once the connection is set up (or the attempt failed or was cancelled).
    */
   const connect = async (): Promise<void> => {
+    // The button is disabled while checking, so this only guards against a stale click.
+    if (backend === 'checking') return;
     if (needsCode) {
       setMessage(`Enter the ${NET.roomCodeLength}-letter room code from your friend.`);
       return;
@@ -141,9 +155,9 @@ export function useOnlineConnection(mode: OnlineMode, onExit: () => void): Onlin
     setStage('connecting');
     let opened: RoomConnection | null;
     try {
-      opened = await connectRoom({ web, mode, name: clean, roomCode: roomCode.trim(), cancelled: () => leavingRef.current });
+      opened = await connectRoom({ backend, listed, mode, name: clean, roomCode: roomCode.trim(), cancelled: () => leavingRef.current });
     } catch (e) {
-      setMessage(web && e instanceof Error ? e.message : 'Could not open a connection to the host.');
+      setMessage(byCode && e instanceof Error ? e.message : 'Could not open a connection to the host.');
       setStage('form');
       return;
     }
@@ -192,5 +206,5 @@ export function useOnlineConnection(mode: OnlineMode, onExit: () => void): Onlin
     void connect();
   };
 
-  return { stage, name, setName, roomCode, setRoomCode, message, blockedBy, needsCode, backend, info, lobby, me, client, latencyMs, endInfo, connect, retry, leave };
+  return { stage, name, setName, roomCode, setRoomCode, message, blockedBy, needsCode, backend, listed, setListed, info, lobby, me, client, latencyMs, endInfo, connect, retry, leave };
 }

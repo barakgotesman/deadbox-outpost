@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-server
+imagesRefs
+public
+src
+tests
+docs
+scripts
+.git
+.vercel
+.impeccable
+.env
+*.bat

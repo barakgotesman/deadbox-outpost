@@ -16,6 +16,7 @@ Original browser top-down zombie-survival shooter. Read `CLAUDE.md` for the full
 | `npm test` | Vitest (engine, state, protocol, server) |
 | `npm run host` | Builds, then runs the LAN host (room, lobby, authoritative match) on your network. Alias: `npm run play` |
 | `npm run host:local` | Same, but only this computer can connect |
+| `npm run server` | Builds and runs the cloud room server (many rooms, for Railway / Fly.io / Docker). Settings in `.env.example` |
 
 ### LAN co-op (up to 4 players)
 
@@ -44,10 +45,25 @@ Touch devices are forced into landscape (a rotate prompt pauses the game in port
 
 ## Playing with friends
 
-Press **Play** and choose **Play alone**, **Host a game** or **Join a game**. Hosting and playing alone then ask for the mode (Classic or Defence) and the difficulty; joining asks for the 4-letter code a friend gives you.
+Press **Play** and choose **Play alone**, **Host a game**, **Join a game** or **Browse rooms**. Hosting and playing alone then ask for the mode (Classic or Defence) and the difficulty; joining asks for the 4-letter code a friend gives you.
 
-- **On the deployed site:** the host's browser runs the game, nobody installs anything. The host opens a room and shares the 4-letter code (the lobby has **Copy code** and **Share link**; the link opens Join with the code filled in). Friends open the site, choose Join and enter the code. The host must keep the tab open. Rough internet needs: the host about 3 Mbit/s of upload for each friend (5 to be comfortable; a full horde of 300 zombies measured about 1.7 Mbit/s per friend), each friend about 3 Mbit/s of download and 1 Mbit/s of upload, and a ping below about 80 ms to feel smooth. Strict networks (some mobile data, school or work Wi-Fi) can block the direct connection.
+- **On the deployed site with the game server (preferred):** when the site was built with `VITE_ROOM_SERVER_URL` and that server answers, rooms run on the server (Railway now; see below). The host opens a room and shares the code; nobody's tab has to stay open for the others, and nobody needs a big upload. Rooms are public in **Browse rooms** unless the host ticks **Private room**; private rooms can still be joined by code.
+- **On the deployed site without a game server (fallback):** the host's browser runs the game, nobody installs anything. The host opens a room and shares the 4-letter code (the lobby has **Copy code** and **Share link**; the link opens Join with the code filled in). Friends open the site, choose Join and enter the code. The host must keep the tab open. Rough internet needs: the host about 3 Mbit/s of upload for each friend (5 to be comfortable; a full horde of 300 zombies measured about 1.7 Mbit/s per friend), each friend about 3 Mbit/s of download and 1 Mbit/s of upload, and a ping below about 80 ms to feel smooth. Strict networks (some mobile data, school or work Wi-Fi) can block the direct connection.
 - **On your own network:** `npm run host` serves the game from one computer for everyone on the same Wi-Fi (see above).
+
+**Browse rooms** (`/rooms`) lists every room the page can reach, refreshed every 3 seconds: the game server's public rooms (marked **Server**) and, when the page was opened from a LAN host's address, that host's room (marked **LAN**). Each row shows the host, mode and difficulty, players, whether it is **Open**, **Full** or **In match**, and the ping. A browser cannot scan your network, and the https site cannot reach `http://` LAN addresses, so LAN rooms only appear on a page served by the LAN host itself.
+
+### Game server on Railway (and later Fly.io)
+
+The cloud room server (`server/cloud.ts`, `server/roomServer.ts`) is provider-neutral: one Docker image configured only by environment variables, with a `/healthz` health check. The decision is recorded in [docs/decisions/0003-cloud-room-server.md](docs/decisions/0003-cloud-room-server.md).
+
+1. In Railway, create a service and deploy this folder with `railway up` (or connect the GitHub repo). Railway builds the `Dockerfile`; in the service settings set the healthcheck path to `/healthz`.
+2. **Pick the region:** service **Settings → Scale → Regions → EU West (Amsterdam)**. A US region adds roughly 100+ ms of ping from Israel or Europe.
+3. Set the variables: `ALLOWED_ORIGINS=https://deadbox-outpost.vercel.app`, `TRUST_PROXY=1`, optionally `REGION_LABEL=Europe` and `MAX_ROOMS`. Railway sets `PORT` itself.
+4. **Settings → Networking → Generate Domain**, then check that `https://<domain>/healthz` answers `{"ok":true,...}`.
+5. In Vercel, set `VITE_ROOM_SERVER_URL=https://<domain>` for Production and redeploy (it is read at build time).
+
+To move to Fly.io later: run `fly launch` in the project folder (it finds the `Dockerfile`), choose `ams` or `fra` as the primary region, `fly secrets set ALLOWED_ORIGINS=... TRUST_PROXY=1`, `fly deploy`, then point `VITE_ROOM_SERVER_URL` at the new address. No code changes are needed. To try it locally: `npm run server` (port 3000), then build with `VITE_ROOM_SERVER_URL=http://localhost:3000`, run `npx vite preview` and open `http://localhost:4173` (`npm run dev` always uses its own built-in LAN room instead).
 
 ## Defence mode
 
@@ -59,7 +75,7 @@ Only in `npm run dev`: add `?money` to the address (for example `http://localhos
 
 ## Pages and routes
 
-The app uses React Router. `/` is the main menu, `/play` a local run (it resumes the autosave; the menu's Play button starts fresh), `/room/host` and `/room/join` the LAN flow, and `/guide/...` the field guide: `how-to-play` (written for keyboard and mouse or touch, with a switch), `modes`, `weapons` and `enemies`. The guide pictures are drawn as SVG from the same part lists as the 3D models, and the stat bars read the game config, so they stay accurate when tuning changes. The old `/?room=host` address still works and redirects to `/room/host`.
+The app uses React Router. `/` is the main menu, `/play` a local run (it resumes the autosave; the menu's Play button starts fresh), `/room/host` and `/room/join` the online flow (LAN, game server or peer-to-peer), `/rooms` the room list, and `/guide/...` the field guide: `how-to-play` (written for keyboard and mouse or touch, with a switch), `modes`, `weapons` and `enemies`. The guide pictures are drawn as SVG from the same part lists as the 3D models, and the stat bars read the game config, so they stay accurate when tuning changes. The old `/?room=host` address still works and redirects to `/room/host`.
 
 The aim line (desktop only) shows how far the equipped weapon reaches and stops at trees, rocks and barrels. The system cursor is hidden while playing on desktop.
 
@@ -67,7 +83,7 @@ The aim line (desktop only) shows how far the equipped weapon reaches and stops 
 
 - `shared/` pure, deterministic simulation (config, engine, state). No DOM / Three.js.
 - `src/game/rendering/` Three.js only. `src/game/session/` fixed-timestep loop (`LocalSession`).
-- `src/features/` React screens and HUD. A screen is a thin component plus `use*` hooks and plain `.ts` rule modules beside it (for example `features/online/`: `OnlineFlow.tsx` switches screens, `useOnlineConnection.ts` holds the state and effects, `roomRules.ts` the pure rules). `src/hooks/` shared hooks. `src/net/` sockets and WebRTC. `src/storage/` browser storage. `src/dev/` dev-only overlay.
+- `src/features/` React screens and HUD. A screen is a thin component plus `use*` hooks and plain `.ts` rule modules beside it (for example `features/online/`: `OnlineFlow.tsx` switches screens, `useOnlineConnection.ts` holds the state and effects, `roomRules.ts` the pure rules). `src/hooks/` shared hooks. `src/net/` sockets, WebRTC and the game server client (`cloudRooms.ts`, `roomBrowser.ts`). `src/storage/` browser storage. `src/dev/` dev-only overlay.
 - ESLint enforces the boundaries: `shared/` may import neither `src/`, `server/`, React, Three.js nor Node, and uses no browser globals; `server/` imports only `shared/`; UI code opens no sockets and no storage; Three.js stays in `src/game/rendering/`.
 
 All art is procedural (primitives and canvas textures), so no third-party assets are used.

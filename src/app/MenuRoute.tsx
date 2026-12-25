@@ -24,6 +24,7 @@ export function MenuRoute() {
       onContinue={() => navigate('/play')}
       onOpenRoom={(mode, difficulty) => navigate('/room/host', { state: { mode, difficulty } })}
       onJoinRoom={() => navigate('/room/join')}
+      onBrowseRooms={() => navigate('/rooms')}
       onGuide={() => navigate('/guide/how-to-play')}
     />
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoomInfo } from '../../shared/protocol/messages';
-import { blocker, codeFromLink, describeClose, formStatus } from '../../src/features/online/roomRules';
+import { blocker, codeFromLink, describeClose, formStatus, serverFromLink } from '../../src/features/online/roomRules';
 import { CLOSE_ROOM_NOT_FOUND, CLOSE_TIMEOUT } from '../../src/net/closeCodes';
 
 /**
@@ -79,7 +79,7 @@ describe('describeClose', () => {
 });
 
 describe('formStatus', () => {
-  const base = { mode: 'join' as const, web: true, message: null, blockedBy: null, needsCode: false, info: null };
+  const base = { mode: 'join' as const, byCode: true, cloud: false, message: null, blockedBy: null, needsCode: false, info: null };
 
   it('shows the latest problem first, then what blocks, then the missing code', () => {
     expect(formStatus({ ...base, message: 'Enter a name first.', blockedBy: 'x', needsCode: true })).toBe('Enter a name first.');
@@ -89,7 +89,16 @@ describe('formStatus', () => {
 
   it('says what is ready when nothing is wrong', () => {
     expect(formStatus({ ...base, mode: 'host' })).toBe('Ready: you will be the host.');
+    expect(formStatus({ ...base, mode: 'host', cloud: true })).toBe('Ready: your room will run on the game server.');
     expect(formStatus(base)).toBe('Ready to join.');
-    expect(formStatus({ ...base, web: false, info: room({ players: 2 }) })).toBe('Room found (2/4 players).');
+    expect(formStatus({ ...base, byCode: false, info: room({ players: 2 }) })).toBe('Room found (2/4 players).');
+  });
+});
+
+describe('serverFromLink', () => {
+  it('is true only for links that name the game server', () => {
+    expect(serverFromLink('?code=ABCD&via=server')).toBe(true);
+    expect(serverFromLink('?code=ABCD')).toBe(false);
+    expect(serverFromLink('?via=lan')).toBe(false);
   });
 });

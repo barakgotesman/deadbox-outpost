@@ -271,8 +271,46 @@ export const roomInfoSchema = z.object({
   maxPlayers: z.number().int(),
   roomCode: z.string(),
   joinUrls: z.array(z.string().max(200)).max(8),
+  /** Host's display name, when there is a host (absent from older hosts). */
+  hostName: z.string().max(NET.nameMaxLength).optional(),
+  mode: modeSchema.optional(),
+  difficulty: difficultySchema.optional(),
 });
 export type RoomInfo = z.infer<typeof roomInfoSchema>;
+
+/** One public room as the cloud room server lists it on `GET /api/rooms` (the Browse rooms page). */
+export const roomListingSchema = z.object({
+  code: z.string().min(1).max(NET.roomCodeLength),
+  hostName: z.string().max(NET.nameMaxLength),
+  players: z.number().int().min(0).max(NET.maxPlayers),
+  maxPlayers: z.number().int().min(1).max(NET.maxPlayers),
+  phase: z.enum(['lobby', 'playing', 'over']),
+  mode: modeSchema,
+  difficulty: difficultySchema,
+  /** True when a new player can join right now: there is a host, no match is running and a seat is free. */
+  open: z.boolean(),
+});
+export type RoomListing = z.infer<typeof roomListingSchema>;
+
+/** Body of `GET /api/rooms`. */
+export const roomListSchema = z.object({ rooms: z.array(roomListingSchema).max(64) });
+
+/** Body of `POST /api/rooms` (optional: an empty body creates a listed room). */
+export const createRoomRequestSchema = z.object({ listed: z.boolean().optional() });
+
+/** Answer to `POST /api/rooms`. */
+export const createRoomResponseSchema = z.object({ code: z.string().min(1).max(NET.roomCodeLength) });
+
+/** Answer to `GET /healthz` on the cloud room server. */
+export const serverHealthSchema = z.object({
+  ok: z.boolean(),
+  protocol: z.number().int(),
+  rooms: z.number().int().min(0),
+  maxRooms: z.number().int().min(0),
+  /** Optional label such as "Europe", shown next to server rooms. */
+  region: z.string().max(40).optional(),
+});
+export type ServerHealth = z.infer<typeof serverHealthSchema>;
 
 /**
  * Parses an untrusted client message from raw socket text.

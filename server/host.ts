@@ -116,36 +116,62 @@ export interface AttachOptions {
 }
 
 /**
- * Connects an existing HTTP server to a room: accepts game sockets on `/ws`, runs the fixed-step
- * match loop and keeps the connections alive. Used by the standalone host and by the dev server.
+ * Decides which room a WebSocket upgrade is for: the room, `null` for a game path whose room does not
+ * exist (the socket is accepted and closed with the "room not found" code), or `'ignore'` for a path
+ * that is not a game socket at all.
+ */
+export type RoomResolver = (pathname: string) => Room | null | 'ignore';
+
+/** Options for {@link attachRoomSockets}. */
+export interface AttachRoomsOptions extends AttachOptions {
+  /** Maps an upgrade path to its room. */
+  resolve: RoomResolver;
+  /** Runs one fixed simulation tick in every room. */
+  tick: (dt: number) => void;
+  /** Returns false to refuse an upgrade from this page origin (header may be missing); all are allowed when absent. */
+  allowOrigin?: (origin: string | undefined) => boolean;
+}
+
+/**
+ * Connects an existing HTTP server to one or more rooms: accepts game sockets on the paths the resolver
+ * knows, runs the fixed-step match loop and keeps the connections alive. Shared by the LAN host, the dev
+ * server and the cloud room server.
  * @param http The HTTP server to listen on.
- * @param room The room that players join.
- * @param options Upgrade behaviour.
+ * @param options Room resolver, tick function, origin check and upgrade behaviour.
  * @returns A `stop` function that ends the loop and drops every connection.
  */
-export function attachGameSocket(http: Server, room: Room, options: AttachOptions): { stop(): void } {
+export function attachRoomSockets(http: Server, options: AttachRoomsOptions): { stop(): void } {
   // `noServer` plus our own `upgrade` listener: with `path` set, `ws` would reject every other upgrade
   // (and break Vite's hot-reload socket). `maxPayload` makes the socket reject oversized messages itself.
   const wss = new WebSocketServer({ noServer: true, maxPayload: NET.clientMessageMaxBytes });
   const alive = new WeakMap<WebSocket, boolean>();
 
   /**
-   * Accepts `/ws` upgrades.
+   * Accepts game socket upgrades.
    * @param req Upgrade request.
    * @param socket Raw socket.
    * @param head First bytes after the headers.
    */
   const onUpgrade = (req: IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void => {
     const pathname = (req.url ?? '').split('?')[0];
-    if (pathname === '/ws') {
-      wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
-    } else if (options.rejectOtherUpgrades) {
-      socket.destroy();
+    const room = options.resolve(pathname);
+    if (room === 'ignore') {
+      if (options.rejectOtherUpgrades) socket.destroy();
+      return;
     }
+    if (options.allowOrigin && !options.allowOrigin(req.headers.origin)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      // An unknown code still gets a real socket, so the browser can read the close code and say why.
+      if (!room) ws.close(NET.roomNotFoundCloseCode, 'room not found');
+      else wss.emit('connection', ws, room);
+    });
   };
   http.on('upgrade', onUpgrade);
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws: WebSocket, room: Room) => {
     alive.set(ws, true);
     const handle = room.connect({
       send: (text) => {
@@ -167,7 +193,7 @@ export function attachGameSocket(http: Server, room: Room, options: AttachOption
   });
 
   // Fixed-step loop: accumulate real time and run whole ticks, capping catch-up after a stall.
-  const stepper = new FixedStepper((dt) => room.tick(dt), performance.now());
+  const stepper = new FixedStepper(options.tick, performance.now());
   const loop = setInterval(() => stepper.advance(performance.now()), 8);
 
   // Keep-alive: ping everyone; a client that did not answer the previous ping is dead.
@@ -191,6 +217,21 @@ export function attachGameSocket(http: Server, room: Room, options: AttachOption
       wss.close();
     },
   };
+}
+
+/**
+ * Connects an existing HTTP server to a single room on `/ws` (the LAN host and the dev server).
+ * @param http The HTTP server to listen on.
+ * @param room The room that players join.
+ * @param options Upgrade behaviour.
+ * @returns A `stop` function that ends the loop and drops every connection.
+ */
+export function attachGameSocket(http: Server, room: Room, options: AttachOptions): { stop(): void } {
+  return attachRoomSockets(http, {
+    ...options,
+    resolve: (pathname) => (pathname === '/ws' ? room : 'ignore'),
+    tick: (dt) => room.tick(dt),
+  });
 }
 
 /**

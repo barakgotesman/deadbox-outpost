@@ -13,6 +13,11 @@ interface JoinFormProps {
   mode: OnlineMode;
   /** True on a static site (the host's tab runs the room). */
   web: boolean;
+  /** True when the room runs on the game server (offers the private-room choice). */
+  cloud: boolean;
+  /** False for a private room, hidden from Browse rooms. */
+  listed: boolean;
+  onListed: (listed: boolean) => void;
   name: string;
   onName: (name: string) => void;
   roomCode: string;
@@ -34,10 +39,10 @@ interface JoinFormProps {
 
 /**
  * The "Open room" / "Join room" form: name, room code (join only), status line, the LAN addresses a
- * host can share, and the submit and back buttons. It holds no state of its own.
+ * host can share, the private-room choice on the game server, and the submit and back buttons. It holds no state of its own.
  * @param props Field values, status and handlers.
  */
-export function JoinForm({ mode, web, name, onName, roomCode, onRoomCode, status, warn, blocked, needsCode, busy, info, onSubmit, onBack }: JoinFormProps) {
+export function JoinForm({ mode, web, cloud, listed, onListed, name, onName, roomCode, onRoomCode, status, warn, blocked, needsCode, busy, info, onSubmit, onBack }: JoinFormProps) {
   return (
     <main className="flex h-full flex-col items-center justify-center overflow-y-auto bg-ink-950 px-4 py-4 short:py-1">
       <Panel title={mode === 'host' ? 'Open room' : 'Join room'} className="slam-in w-full max-w-3xl">
@@ -72,6 +77,15 @@ export function JoinForm({ mode, web, name, onName, roomCode, onRoomCode, status
             </p>
           </div>
           <div className="flex flex-col justify-center gap-3 short:gap-2">
+            {mode === 'host' && cloud && (
+              <label className="flex cursor-pointer items-start gap-2 font-stat text-base leading-snug text-bone">
+                <input type="checkbox" checked={!listed} onChange={(e) => onListed(!e.target.checked)} className="mt-1 size-5 accent-hazard" />
+                <span>
+                  Private room
+                  <span className="block text-bone-dim">Hidden from Browse rooms. Only people with the code can join.</span>
+                </span>
+              </label>
+            )}
             {mode === 'host' && web && (
               <p className="font-stat text-base text-bone-dim">
                 You run the game in this tab, so keep it open. Needs about 3 Mbit/s upload for each friend you invite.

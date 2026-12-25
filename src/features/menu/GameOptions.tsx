@@ -4,7 +4,7 @@ import type { GameMode } from '../../../shared/state/types';
 import { Button } from '../../components/Button';
 import { Figure } from '../guide/Figure';
 import { ENEMY_VIEW, STRUCTURE_CAM, enemyBoxes, houseBoxes } from '../guide/figures';
-import { nextStepHint, startLabel, type PlayKind } from './setupCopy';
+import { nextStepHint, startLabel, type PlayKind, type RoomPlace } from './setupCopy';
 import { bestRunText, useBestRun } from './useBestRun';
 
 /** The two modes as shown on the mode cards. */
@@ -38,12 +38,13 @@ function ModeCard({ mode, title, text, selected, onPick }: { mode: GameMode; tit
 
 /** Props for {@link GameOptionsStep}. */
 interface GameOptionsProps {
-  /** Solo or host (join has no options). */
-  kind: Exclude<PlayKind, 'join'>;
+  /** Solo or host (join and browse have no options). */
+  kind: Exclude<PlayKind, 'join' | 'browse'>;
   mode: GameMode;
   difficulty: Difficulty;
   replacesSave: boolean;
-  lan: boolean | null;
+  /** Where online rooms live for this page, null while unknown. */
+  place: RoomPlace;
   onMode: (mode: GameMode) => void;
   onDifficulty: (difficulty: Difficulty) => void;
   onStart: () => void;
@@ -54,7 +55,7 @@ interface GameOptionsProps {
  * Second step of New game: pick the mode and difficulty, then one clear button to start. A line says what happens next.
  * @param props The chosen way, current choices and handlers.
  */
-export function GameOptionsStep({ kind, mode, difficulty, replacesSave, lan, onMode, onDifficulty, onStart, onBack }: GameOptionsProps) {
+export function GameOptionsStep({ kind, mode, difficulty, replacesSave, place, onMode, onDifficulty, onStart, onBack }: GameOptionsProps) {
   const best = useBestRun(mode, difficulty);
   return (
     <form
@@ -90,7 +91,7 @@ export function GameOptionsStep({ kind, mode, difficulty, replacesSave, lan, onM
         {kind === 'solo' && <p className="mt-1 font-stat text-sm font-semibold text-hazard">{bestRunText(mode, best)}</p>}
       </div>
       <p role="status" className="font-stat text-base leading-snug text-bone-dim short:text-sm">
-        {nextStepHint(kind, lan, replacesSave)}
+        {nextStepHint(kind, place, replacesSave)}
       </p>
       <div className="flex flex-wrap items-center justify-center gap-3 short:gap-2">
         <Button type="submit" variant="primary" autoFocus>

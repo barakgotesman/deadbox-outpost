@@ -8,6 +8,7 @@ interface SetupActions {
   onPlaySolo: (mode: GameMode, difficulty: Difficulty) => void;
   onOpenRoom: (mode: GameMode, difficulty: Difficulty) => void;
   onJoinRoom: () => void;
+  onBrowseRooms: () => void;
 }
 
 /** What the setup dialog shows and the changes it can make. */
@@ -18,7 +19,7 @@ export interface SetupFlow {
   difficulty: Difficulty;
   setMode: (mode: GameMode) => void;
   setDifficulty: (difficulty: Difficulty) => void;
-  /** Picks a way to play: solo and host go on to the options, join leaves for the code screen at once. */
+  /** Picks a way to play: solo and host go on to the options, join and browse leave the dialog at once. */
   choose: (kind: PlayKind) => void;
   /** Returns to the first step. */
   back: () => void;
@@ -31,7 +32,7 @@ export interface SetupFlow {
  * @param actions Where each choice leads.
  * @returns The current step's data and its handlers.
  */
-export function useSetupFlow({ onPlaySolo, onOpenRoom, onJoinRoom }: SetupActions): SetupFlow {
+export function useSetupFlow({ onPlaySolo, onOpenRoom, onJoinRoom, onBrowseRooms }: SetupActions): SetupFlow {
   const [kind, setKind] = useState<PlayKind | null>(null);
   const [mode, setMode] = useState<GameMode>('classic');
   const [difficulty, setDifficulty] = useState<Difficulty>(DEFAULT_DIFFICULTY);
@@ -45,6 +46,7 @@ export function useSetupFlow({ onPlaySolo, onOpenRoom, onJoinRoom }: SetupAction
     choose: (picked) => {
       // Joining needs no mode or difficulty (the host chooses), so it goes straight to the code screen.
       if (picked === 'join') onJoinRoom();
+      else if (picked === 'browse') onBrowseRooms();
       else setKind(picked);
     },
     back: () => setKind(null),

@@ -23,6 +23,8 @@ interface StartScreenProps {
   onOpenRoom: (mode: GameMode, difficulty: Difficulty) => void;
   /** Join a room somebody else opened. */
   onJoinRoom: () => void;
+  /** Open the list of rooms to join. */
+  onBrowseRooms: () => void;
   /** Open the field guide (how to play, modes, weapons, enemies). */
   onGuide: () => void;
 }
@@ -34,12 +36,12 @@ interface StartScreenProps {
  * A phone held sideways is short, so there the logo and the menu sit side by side and nothing scrolls.
  * @param props Saved run and start handlers.
  */
-export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, onGuide }: StartScreenProps) {
+export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, onBrowseRooms, onGuide }: StartScreenProps) {
   const [setupOpen, setSetupOpen] = useState(false);
   // Only the wording of the "Host a room" hint depends on this, so a failed check is a normal answer.
   const { backend } = useRoomBackend({ enabled: true, pollMs: 0 });
-  /** True when a LAN host serves this page, false on a static site, null until the check answers. */
-  const lan = backend === 'checking' ? null : backend === 'lan';
+  /** Where online rooms live for this page, null until the check answers. */
+  const place = backend === 'checking' ? null : backend;
   useEffect(() => {
     audio.playMusic('menu');
   }, []);
@@ -95,10 +97,11 @@ export function StartScreen({ save, onPlay, onContinue, onOpenRoom, onJoinRoom, 
       {setupOpen && (
         <SetupDialog
           replacesSave={save !== null}
-          lan={lan}
+          place={place}
           onPlaySolo={onPlay}
           onOpenRoom={onOpenRoom}
           onJoinRoom={onJoinRoom}
+          onBrowseRooms={onBrowseRooms}
           onClose={() => setSetupOpen(false)}
         />
       )}

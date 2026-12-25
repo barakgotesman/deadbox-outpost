@@ -41,4 +41,13 @@ export const NET = {
   stallAfterMs: 2000,
   /** Largest world coordinate accepted in an aim point (m); anything beyond is clamped. */
   maxAimCoordinate: 1000,
+  /** Close code sent when no room answers to a code (private range; the browser shows "No room has this code"). */
+  roomNotFoundCloseCode: 4404,
+  /** Cloud room server: most rooms one process runs at once (a busy room costs about 1 ms per tick). */
+  cloudMaxRooms: 8,
+  /** Cloud room server: an empty room (never joined, or everyone left) is deleted after this long (ms). */
+  cloudRoomIdleMs: 60_000,
+  /** Cloud room server: rooms one address may create per minute (sustained), and the burst on top. */
+  cloudCreatePerMinute: 6,
+  cloudCreateBurst: 3,
 } as const;
